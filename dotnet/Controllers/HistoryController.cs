@@ -9,6 +9,7 @@ namespace Backend.Controllers;
 /// Controller pour gérer l'historique d'apprentissage
 /// </summary>
 [ApiController]
+[Microsoft.AspNetCore.Authorization.Authorize] // audit des accès du 28/11/2026 : contrôleur sans [Authorize], suppression anonyme possible
 [Route("api/history")]
 [Produces("application/json")]
 public class HistoryController : ControllerBase
@@ -261,7 +262,7 @@ public class HistoryController : ControllerBase
     {
         try
         {
-            var result = await _historyService.DeleteHistoryAsync(id);
+            var result = await _historyService.DeleteHistoryAsync(id, User.GetUserId());
             if (!result)
                 return NotFound(new { error = "Événement non trouvé" });
 

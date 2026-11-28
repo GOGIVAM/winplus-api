@@ -132,6 +132,7 @@ public class PromoCodesController : ControllerBase
     /// Get all active promo codes (public)
     /// </summary>
     [HttpGet]
+    [Authorize(Policy = Backend.Extensions.AuthorizationPolicies.SubscriptionManagement)] // audit des accès du 28/11/2026 : codes réservés lisibles sans compte
     public async Task<IActionResult> GetAllPromoCodes()
     {
         try
@@ -183,6 +184,7 @@ public class PromoCodesController : ControllerBase
     /// Get promo code by code
     /// </summary>
     [HttpGet("{code}")]
+    [Authorize(Policy = Backend.Extensions.AuthorizationPolicies.SubscriptionManagement)] // audit des accès du 28/11/2026 : codes réservés lisibles sans compte
     public async Task<IActionResult> GetPromoCodeByCode(string code)
     {
         try

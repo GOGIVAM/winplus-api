@@ -20,7 +20,7 @@ public record AddGroupMemberRequest(string Email);
 /// </summary>
 [ApiController]
 [Route("api/institution")]
-[Authorize]
+[Authorize(Roles = "institution,admin")] // audit des accès du 28/11/2026 : un élève propriétaire d'un groupe d'étude lisait e-mails et notes de ses camarades
 public class InstitutionMobileController : ControllerBase
 {
     private readonly ApplicationDbContext _db;

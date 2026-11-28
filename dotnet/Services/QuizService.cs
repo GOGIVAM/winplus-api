@@ -35,11 +35,23 @@ public class QuizService : IQuizService
         _badges = badges;
     }
 
-    public async Task<QuizDto?> GetQuizByIdAsync(int id)
+    /// <summary>
+    /// Audit des accès du 28/11/2026 : les routes anonymes de liste et de
+    /// lecture servaient aussi les quiz tirés d'une épreuve payante (ExamId)
+    /// et les quiz personnels générés par WinAI pour un élève. Le catalogue
+    /// public se limite aux quiz publiés, hors épreuve et hors génération IA.
+    /// </summary>
+    public static readonly System.Linq.Expressions.Expression<Func<Quiz, bool>> PublicCatalog =
+        q => q.IsPublished && q.ExamId == null && !q.IsAIGenerated;
+    private static readonly Func<Quiz, bool> IsPublicCatalog = PublicCatalog.Compile();
+
+    public async Task<QuizDto?> GetQuizByIdAsync(int id, int? viewerUserId = null)
     {
         var quiz = await _context.Quizzes
             .AsNoTracking()
             .FirstOrDefaultAsync(q => q.Id == id && !q.IsDeleted);
+        // Sans compte : catalogue public seulement.
+        if (quiz != null && viewerUserId == null && !IsPublicCatalog(quiz)) quiz = null;
 
         return quiz != null ? MapToDto(quiz) : null;
     }
@@ -49,6 +61,7 @@ public class QuizService : IQuizService
         var quizzes = await _context.Quizzes
             .AsNoTracking()
             .Where(q => !q.IsDeleted)
+            .Where(PublicCatalog)
             .OrderByDescending(q => q.CreatedAt)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
@@ -61,7 +74,8 @@ public class QuizService : IQuizService
     {
         var query = _context.Quizzes
             .AsNoTracking()
-            .Where(q => !q.IsDeleted);
+            .Where(q => !q.IsDeleted)
+            .Where(PublicCatalog);
 
         // Filtres
         if (!string.IsNullOrEmpty(filter.Subject))
@@ -105,6 +119,7 @@ public class QuizService : IQuizService
         var quizzes = await _context.Quizzes
             .AsNoTracking()
             .Where(q => q.Subject == subject && !q.IsDeleted)
+            .Where(PublicCatalog)
             .OrderByDescending(q => q.CreatedAt)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
@@ -118,6 +133,7 @@ public class QuizService : IQuizService
         var quizzes = await _context.Quizzes
             .AsNoTracking()
             .Where(q => q.Difficulty == difficulty && !q.IsDeleted)
+            .Where(PublicCatalog)
             .OrderByDescending(q => q.CreatedAt)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
@@ -134,6 +150,7 @@ public class QuizService : IQuizService
                        (q.Title.Contains(searchTerm) ||
                         q.Description != null && q.Description.Contains(searchTerm) ||
                         q.Subject.Contains(searchTerm)))
+            .Where(PublicCatalog)
             .OrderByDescending(q => q.CreatedAt)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)

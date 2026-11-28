@@ -183,8 +183,21 @@ namespace Backend.Tests
             var c = Build();
             var s = await c.Svc.CreateAsync(Teacher, Req());
             await c.Svc.SetSummaryAsync(Teacher, s.Id, "Résumé");
-            Assert.Equal("Résumé", (await c.Svc.GetByIdAsync(s.Id))!.SummaryText);
+            Assert.Equal("Résumé", (await c.Svc.GetByIdAsync(s.Id, Teacher))!.SummaryText);
             await Assert.ThrowsAsync<KeyNotFoundException>(() => c.Svc.SetSummaryAsync(Stranger, s.Id, "x"));
+            c.Db.SessionEnrollments.Add(new SessionEnrollment { SessionId = s.Id, StudentId = Student, PaymentStatus = "paid" });
+            c.Db.SessionEnrollments.Add(new SessionEnrollment { SessionId = s.Id, StudentId = Student2, PaymentStatus = "pending" });
+            c.Db.SaveChanges();
+            // Audit des accès du 28/11/2026 : lien, transcription et compte rendu
+            // réservés à l'animateur et aux inscrits réglés ; revenu à l'animateur.
+            var paid = (await c.Svc.GetByIdAsync(s.Id, Student))!;
+            Assert.Equal("Résumé", paid.SummaryText);
+            Assert.Equal(0, paid.RevenueXaf);
+            Assert.Null((await c.Svc.GetByIdAsync(s.Id, Student2))!.SummaryText);
+            var stranger = (await c.Svc.GetByIdAsync(s.Id, Stranger))!;
+            Assert.Null(stranger.SummaryText);
+            Assert.Null(stranger.ExternalLink);
+            Assert.Null((await c.Svc.GetByIdAsync(s.Id))!.SummaryText);
             c.Db.Sessions.Single().IsDeleted = true;
             c.Db.SaveChanges();
             Assert.Null(await c.Svc.GetByIdAsync(s.Id));

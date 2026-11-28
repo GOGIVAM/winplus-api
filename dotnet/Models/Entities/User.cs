@@ -9,10 +9,12 @@ public class User
 {
     public int Id { get; set; }
     
+    [System.Text.Json.Serialization.JsonIgnore] // audit des accès du 28/11/2026
     public string? CognitoId { get; set; } // Optional - for Cognito users
     
     public required string Email { get; set; }
     
+    [System.Text.Json.Serialization.JsonIgnore] // audit des accès du 28/11/2026
     public string? PasswordHash { get; set; } // For local authentication
     
     public string? FirstName { get; set; }
@@ -45,8 +47,10 @@ public class User
 
     public DateTime? LastLoginAt { get; set; }
 
+    [System.Text.Json.Serialization.JsonIgnore] // audit des accès du 28/11/2026
     public string? VerificationCode { get; set; } // Code temporaire pour vérifier l'email
 
+    [System.Text.Json.Serialization.JsonIgnore]
     public DateTime? VerificationCodeExpiredAt { get; set; } // Expiration du code
     
     public string? ProfileImageUrl { get; set; }
@@ -157,7 +161,9 @@ public class User
 
     // Email change workflow
     public string? PendingEmail { get; set; } // New email pending verification
+    [System.Text.Json.Serialization.JsonIgnore] // audit des accès du 28/11/2026
     public string? EmailChangeToken { get; set; } // Verification token for email change
+    [System.Text.Json.Serialization.JsonIgnore]
     public DateTime? EmailChangeTokenExpiry { get; set; } // Expiry of verification token
     
     /// <summary>

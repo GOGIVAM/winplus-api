@@ -21,11 +21,21 @@ public class RevisionService : IRevisionService
         _fastApiClient = fastApiClient;
     }
 
-    public async Task<RevisionDto?> GetRevisionByIdAsync(int id)
+    /// <summary>
+    /// Audit des accès du 28/11/2026 : les fiches générées par WinAI pour un
+    /// élève (tirées de ses documents, de ses erreurs, de sa moyenne) étaient
+    /// servies à tous, sans compte, par les listes et la lecture par numéro.
+    /// Elles ne sont lues que par l'élève pour qui elles ont été générées.
+    /// </summary>
+    private static readonly System.Linq.Expressions.Expression<Func<Revision, bool>> NotPersonal = r => !r.IsAIGenerated;
+
+    public async Task<RevisionDto?> GetRevisionByIdAsync(int id, int? viewerUserId = null)
     {
         var revision = await _context.Revisions
             .AsNoTracking()
-            .FirstOrDefaultAsync(r => r.Id == id && !r.IsDeleted);
+            .FirstOrDefaultAsync(r => r.Id == id && !r.IsDeleted
+                && (!r.IsAIGenerated || (viewerUserId != null && (r.CreatedByUserId == viewerUserId
+                    || (r.CreatedByUserId == null && _context.RevisionEnrollments.Any(e => e.RevisionId == r.Id && e.UserId == viewerUserId))))));
 
         return revision != null ? MapToDto(revision) : null;
     }
@@ -35,6 +45,7 @@ public class RevisionService : IRevisionService
         var revisions = await _context.Revisions
             .AsNoTracking()
             .Where(r => !r.IsDeleted)
+            .Where(NotPersonal)
             .OrderByDescending(r => r.CreatedAt)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
@@ -47,7 +58,8 @@ public class RevisionService : IRevisionService
     {
         var query = _context.Revisions
             .AsNoTracking()
-            .Where(r => !r.IsDeleted);
+            .Where(r => !r.IsDeleted)
+            .Where(NotPersonal);
 
         // Filtres
         if (!string.IsNullOrEmpty(filter.Subject))
@@ -89,6 +101,7 @@ public class RevisionService : IRevisionService
         var revisions = await _context.Revisions
             .AsNoTracking()
             .Where(r => r.Subject == subject && !r.IsDeleted)
+            .Where(NotPersonal)
             .OrderByDescending(r => r.CreatedAt)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
@@ -114,6 +127,7 @@ public class RevisionService : IRevisionService
     {
         var revisions = await _context.Revisions
             .AsNoTracking()
+            .Where(NotPersonal)
             .Where(r => !r.IsDeleted &&
                        (r.Title.Contains(searchTerm) ||
                         r.Description != null && r.Description.Contains(searchTerm) ||
@@ -132,6 +146,7 @@ public class RevisionService : IRevisionService
         var revisions = await _context.Revisions
             .AsNoTracking()
             .Where(r => r.IsPublished && !r.IsDeleted)
+            .Where(NotPersonal)
             .OrderByDescending(r => r.CreatedAt)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
@@ -145,7 +160,7 @@ public class RevisionService : IRevisionService
         var revision = await _context.Revisions
             .FirstOrDefaultAsync(r => r.Id == revisionId && !r.IsDeleted);
 
-        if (revision == null)
+        if (revision == null || IsSomeoneElsesGenerated(revision, userId))
             throw new KeyNotFoundException($"Revision with id {revisionId} not found");
 
         // Vérifier s'il y a déjà une inscription
@@ -383,7 +398,7 @@ public class RevisionService : IRevisionService
         else
         {
             var revision = await _context.Revisions.FirstOrDefaultAsync(r => r.Id == revisionId && !r.IsDeleted);
-            if (revision == null)
+            if (revision == null || IsSomeoneElsesGenerated(revision, userId))
                 throw new KeyNotFoundException($"Revision with id {revisionId} not found");
 
             var enrollment = new RevisionEnrollment
@@ -621,10 +636,17 @@ public class RevisionService : IRevisionService
         return revisions.Select(MapToDto);
     }
 
+    // Audit des accès du 28/11/2026 : l'inscription (POST /start, possible sur
+    // n'importe quelle fiche) valait propriété, d'où la suppression des fiches
+    // des autres. Elle ne compte plus que pour les fiches historiques sans auteur.
     private async Task<bool> OwnsGeneratedRevisionAsync(int userId, Revision revision) =>
         revision.IsAIGenerated &&
         (revision.CreatedByUserId == userId ||
-         await _context.RevisionEnrollments.AnyAsync(e => e.RevisionId == revision.Id && e.UserId == userId));
+         (revision.CreatedByUserId == null &&
+          await _context.RevisionEnrollments.AnyAsync(e => e.RevisionId == revision.Id && e.UserId == userId)));
+
+    private static bool IsSomeoneElsesGenerated(Revision revision, int userId) =>
+        revision.IsAIGenerated && revision.CreatedByUserId != null && revision.CreatedByUserId != userId;
 
     public async Task HideRevisionAsync(int userId, int id, bool hide)
     {

@@ -16,7 +16,7 @@ public interface IHistoryService
     Task<HistoryListResponse> GetUserHistoryBySubjectAsync(int userId, int subjectId, int page = 1, int limit = 50);
     Task<HistoryListResponse> GetUserHistoryByDateRangeAsync(int userId, DateTime startDate, DateTime endDate, int page = 1, int limit = 50);
     Task<HistoryStatistics> GetUserStatisticsAsync(int userId);
-    Task<bool> DeleteHistoryAsync(int id);
+    Task<bool> DeleteHistoryAsync(int id, int userId);
     Task<bool> ClearUserHistoryAsync(int userId);
     Task<List<HistoryResponse>> GetRecentActivityAsync(int userId, int count = 10);
 }
@@ -191,11 +191,11 @@ public class HistoryService : IHistoryService
         }
     }
 
-    public async Task<bool> DeleteHistoryAsync(int id)
+    public async Task<bool> DeleteHistoryAsync(int id, int userId)
     {
         try
         {
-            var result = await _repository.DeleteAsync(id);
+            var result = await _repository.DeleteAsync(id, userId);
             if (result)
                 _logger.LogInformation("Événement d'historique supprimé: {HistoryId}", id);
             return result;

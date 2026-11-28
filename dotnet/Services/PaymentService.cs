@@ -95,13 +95,31 @@ public class PaymentService : IPaymentService
         // contournant le blocage de l'annulation directe (10.3, 10.6).
         // Le seul appelant anonyme (parcours invité) a été retiré (décision
         // 9.2) : un appelant connecté ne paie que ses propres commandes.
-        if (userId.HasValue && order.UserId != userId.Value)
+        // Audit des accès du 28/11/2026 : un appelant sans compte (alias
+        // /confirm sans [Authorize]) sautait ce contrôle et lançait un
+        // paiement sur la commande de n'importe qui. Le parcours invité
+        // n'existe plus : un compte est exigé.
+        if (!userId.HasValue || order.UserId != userId.Value)
             throw new UnauthorizedAccessException("Accès refusé : cette commande ne vous appartient pas.");
 
         var blockReason = OrderStatusRules.PaymentBlockReason(order.Status);
         if (blockReason != null)
             throw new OrderNotPayableException(blockReason);
         await EnsureBalancePartStillReservedAsync(orderId);
+
+        // Audit des accès du 28/11/2026 : le montant venait du client et
+        // n'était comparé à la commande que dans le webhook. La consultation
+        // du statut soldait donc une commande de 10 000 XAF payée 100 XAF.
+        // Le montant est désormais calculé ici : total de la commande moins la
+        // part déjà réglée par le solde (paiement combiné).
+        var expectedAmount = decimal.Round(order.TotalAmount, 0, MidpointRounding.AwayFromZero)
+                             - await BalancePartAsync(orderId);
+        if (expectedAmount <= 0)
+            throw new OrderNotPayableException("Cette commande n'a plus de montant à régler par Mobile Money.");
+        if (request.Amount != expectedAmount)
+            _logger.LogWarning("Montant client {Client} XAF ignoré pour la commande {OrderId} : {Expected} XAF attendus",
+                request.Amount, orderId, expectedAmount);
+        request.Amount = expectedAmount;
 
         // Résoudre l'email et le nom : depuis le compte si connecté, depuis la requête sinon
         string email;
@@ -593,8 +611,10 @@ public class PaymentService : IPaymentService
         var payment = await _repository.GetByIdAsync(paymentId)
             ?? throw new ArgumentException("Paiement introuvable");
 
-        // Anonymous can poll guest payments (UserId == null); logged-in users can poll their own
-        if (!isAdmin && payment.UserId != null && payment.UserId != requestingUserId)
+        // Audit des accès du 28/11/2026 : un paiement sans compte (ancien
+        // parcours invité) était lisible par n'importe qui, téléphone et
+        // e-mail compris. Seuls son titulaire et un administrateur le lisent.
+        if (!isAdmin && (payment.UserId == null || payment.UserId != requestingUserId))
             throw new UnauthorizedAccessException("Accès refusé");
 
         // Sync with NotchPay if still pending and reference exists
@@ -604,6 +624,32 @@ public class PaymentService : IPaymentService
             {
                 var tx = await _notchPay.GetTransactionStatusAsync(payment.NotchpayReference);
                 var newStatus = MapNotchPayStatus(tx.Status);
+
+                // Audit des accès du 28/11/2026 : même contrôle de montant que
+                // le webhook avant de solder la commande par ce chemin.
+                var mismatch = newStatus == "completed"
+                    ? await DetectAmountMismatchAsync(payment, new NotchPayWebhookTransaction
+                        { Status = tx.Status, Amount = tx.Amount, Currency = tx.Currency })
+                    : null;
+                if (mismatch != null)
+                {
+                    _logger.LogError("Synchronisation du paiement {PaymentId} refusée : {Reason}", payment.Id, mismatch);
+                    try
+                    {
+                        await _ntfy.PublishAdminAsync(
+                            title: "Écart de montant sur un paiement",
+                            message: $"Paiement #{payment.Id} (commande #{payment.OrderId}) : {mismatch}. " +
+                                     "La commande n'a pas été confirmée, vérification manuelle requise.",
+                            priority: "urgent",
+                            tags: new[] { "rotating_light", "moneybag" });
+                    }
+                    catch (Exception alertEx)
+                    {
+                        _logger.LogError(alertEx, "Échec de l'alerte administrateur pour le paiement {PaymentId}", payment.Id);
+                    }
+                    newStatus = null;
+                }
+
                 if (newStatus != null && newStatus != payment.Status)
                 {
                     payment.Status = newStatus;

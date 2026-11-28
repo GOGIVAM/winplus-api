@@ -304,6 +304,9 @@ async def content_fit_analysis(
     Analyse l'adéquation entre le profil d'un utilisateur et un contenu donné.
     Retourne : fit_score, explanation, warning, cta.
     """
+    # Audit des accès du 28/11/2026 : user_id du corps imposé au compte du jeton
+    # (défense en profondeur, le relais .NET l'impose aussi).
+    body.user_id = int(current_user.user_id)
     db = Database()
     session = db.SessionLocal()
     try:

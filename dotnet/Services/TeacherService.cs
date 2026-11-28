@@ -89,9 +89,14 @@ public class TeacherService : ITeacherService
     {
         try
         {
+            // Audit des accès du 28/11/2026 : la requête prenait les inscriptions
+            // de toute la plateforme et renvoyait les comptes complets. Elle se
+            // limite aux contenus dont le professeur est l'auteur.
+            limit = Math.Clamp(limit, 1, 50);
             var enrollments = await _context.Enrollments
                 .AsNoTracking()
-                .Where(e => e.EnrolledAt > DateTime.UtcNow.AddMonths(-1))
+                .Where(e => e.EnrolledAt > DateTime.UtcNow.AddMonths(-1)
+                            && _context.Subjects.Any(s => s.Id == e.SubjectId && s.AuthorUserId == teacherId))
                 .OrderByDescending(e => e.EnrolledAt)
                 .Take(limit)
                 .Select(e => e.UserId)

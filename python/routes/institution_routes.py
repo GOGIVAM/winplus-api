@@ -14,7 +14,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
-from sqlalchemy import func
+from sqlalchemy import func, text
 
 # Module 20 : contrôle de rôle ajouté sur les endpoints destinés à
 # l'institution, jusqu'ici protégés par la seule authentification n'importe
@@ -91,20 +91,38 @@ def _fetch_student_scores(session, student_ids: List[int]) -> List[Dict]:
     ]
 
 
-def _resolve_student_ids(session, institution_id: int, provided: List[int]) -> List[int]:
+def _resolve_student_ids(session, current_user: UserTokenData, institution_id: int,
+                         provided: List[int]) -> List[int]:
     """
-    Si provided est non vide, l'utilise directement.
-    Sinon, cherche les Users avec Role='student' (fallback pour tests locaux).
+    Élèves analysables : ceux rattachés à l'établissement, actifs et dont le
+    rattachement est accepté.
+
+    Audit des accès du 28/11/2026 : la liste fournie par le client était prise
+    telle quelle, et une liste vide donnait les 500 premiers élèves de la
+    plateforme. Un compte établissement est désormais borné à son propre
+    établissement (Users.InstitutionId), quel que soit institution_id. L'admin
+    et la tâche mensuelle (jeton de service) visent l'établissement demandé.
+    Une liste fournie ne sert qu'à restreindre ce périmètre.
     """
+    if current_user.is_service or (current_user.role or "").lower() == "admin":
+        inst_id = institution_id
+    else:
+        inst_id = session.execute(
+            text('SELECT "InstitutionId" FROM "Users" WHERE "Id" = :u'),
+            {"u": int(current_user.user_id)},
+        ).scalar()
+        if inst_id is None:
+            raise HTTPException(status_code=403, detail="Compte non rattaché à un établissement.")
+    rows = session.execute(
+        text('SELECT "StudentId" FROM "InstitutionStudents" '
+             'WHERE "InstitutionId" = :i AND "IsActive" = TRUE AND "ConfirmationStatus" = \'accepted\''),
+        {"i": int(inst_id)},
+    ).fetchall()
+    allowed = [int(r[0]) for r in rows]
     if provided:
-        return provided
-    rows = (
-        session.query(User.Id)
-        .filter(User.Role == "student")
-        .limit(500)
-        .all()
-    )
-    return [r.Id for r in rows]
+        allowed_set = set(allowed)
+        return [int(x) for x in provided if int(x) in allowed_set]
+    return allowed
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -124,7 +142,7 @@ async def class_prediction(
 ):
     session = _db.SessionLocal()
     try:
-        student_ids = _resolve_student_ids(session, body.institution_id, body.student_ids or [])
+        student_ids = _resolve_student_ids(session, current_user, body.institution_id, body.student_ids or [])
         if not student_ids:
             return {
                 "predicted_pass_rate": 0,
@@ -217,7 +235,7 @@ async def benchmark(
     session = _db.SessionLocal()
     try:
         provided_ids = [int(x) for x in student_ids.split(",") if x.strip().isdigit()] if student_ids else []
-        inst_student_ids = _resolve_student_ids(session, institution_id, provided_ids)
+        inst_student_ids = _resolve_student_ids(session, current_user, institution_id, provided_ids)
 
         inst_scores = _fetch_student_scores(session, inst_student_ids)
         inst_avg = round(sum(s["avg_score"] for s in inst_scores) / len(inst_scores), 1) if inst_scores else 0
@@ -316,7 +334,7 @@ async def action_plan(
 ):
     session = _db.SessionLocal()
     try:
-        student_ids = _resolve_student_ids(session, body.institution_id, body.student_ids or [])
+        student_ids = _resolve_student_ids(session, current_user, body.institution_id, body.student_ids or [])
         scores = _fetch_student_scores(session, student_ids)
 
         total = len(scores)
@@ -400,7 +418,7 @@ async def at_risk_students(
     session = _db.SessionLocal()
     try:
         provided_ids = [int(x) for x in student_ids.split(",") if x.strip().isdigit()] if student_ids else []
-        all_student_ids = _resolve_student_ids(session, institution_id, provided_ids)
+        all_student_ids = _resolve_student_ids(session, current_user, institution_id, provided_ids)
 
         if not all_student_ids:
             return {"students": [], "total_at_risk": 0}

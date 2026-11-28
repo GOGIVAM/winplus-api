@@ -363,12 +363,19 @@ public class InstitutionNetworkController : ControllerBase
             l.InstitutionId == myInstitutionId && l.TeacherId == req.TeacherId && l.Status == "accepted");
         if (!affiliated) return BadRequest(new { error = "Ce professeur n'est pas affilié à votre établissement." });
 
+        // Audit des accès du 28/11/2026 : un élève simplement importé (en
+        // attente, voire ayant refusé) suffisait, et un lien refusé par
+        // l'élève était repassé à « accepté ».
         var studentBelongs = await _db.InstitutionStudents.AnyAsync(s =>
-            s.InstitutionId == myInstitutionId && s.StudentId == req.StudentId);
-        if (!studentBelongs) return BadRequest(new { error = "Cet élève n'appartient pas à votre établissement." });
+            s.InstitutionId == myInstitutionId && s.StudentId == req.StudentId
+            && s.IsActive && s.ConfirmationStatus == InstitutionAttachmentStatuses.Accepted);
+        if (!studentBelongs) return BadRequest(new { error = "Cet élève n'a pas confirmé son rattachement à votre établissement." });
 
         var existing = await _db.TeacherStudentLinks.FirstOrDefaultAsync(l =>
             l.TeacherId == req.TeacherId && l.StudentId == req.StudentId);
+
+        if (existing != null && existing.Status == "rejected")
+            return BadRequest(new { error = "Cet élève a refusé ce professeur : le lien ne peut pas être imposé." });
 
         if (existing != null)
         {

@@ -213,6 +213,10 @@ public class ParentController : ControllerBase
                 .Where(l => l.ParentId == parentId && l.Status == "accepted")
                 .Select(l => (int?)l.StudentId)
                 .FirstOrDefaultAsync() ?? 0;
+            // Audit des accès du 28/11/2026 : childId partait au service sans contrôle du lien.
+            if (resolvedChildId == 0) return Ok(new { data = Array.Empty<object>(), success = true });
+            if (!await _db.ParentStudentLinks.AnyAsync(l => l.ParentId == parentId && l.StudentId == resolvedChildId && l.Status == "accepted"))
+                return StatusCode(403, new { success = false, code = "enfant_non_lie", error = "Cet enfant n'est pas lié à votre compte.", message = "Cet enfant n'est pas lié à votre compte." });
             var activities = await _parentService.GetChildActivitiesAsync(parentId, resolvedChildId, limit);
             return Ok(new { data = activities, success = true });
         }
@@ -289,6 +293,10 @@ public class ParentController : ControllerBase
                 .Where(l => l.ParentId == parentId && l.Status == "accepted")
                 .Select(l => (int?)l.StudentId)
                 .FirstOrDefaultAsync() ?? 0;
+            // Audit des accès du 28/11/2026 : childId partait au service sans contrôle du lien.
+            if (resolvedChildId == 0) return Ok(new { data = Array.Empty<object>(), success = true });
+            if (!await _db.ParentStudentLinks.AnyAsync(l => l.ParentId == parentId && l.StudentId == resolvedChildId && l.Status == "accepted"))
+                return StatusCode(403, new { success = false, code = "enfant_non_lie", error = "Cet enfant n'est pas lié à votre compte.", message = "Cet enfant n'est pas lié à votre compte." });
             var quizzes = await _parentService.GetChildQuizzesAsync(parentId, resolvedChildId, limit);
             return Ok(new { data = quizzes, success = true });
         }
@@ -318,6 +326,10 @@ public class ParentController : ControllerBase
                 .Where(l => l.ParentId == parentId && l.Status == "accepted")
                 .Select(l => (int?)l.StudentId)
                 .FirstOrDefaultAsync() ?? 0;
+            // Audit des accès du 28/11/2026 : childId partait au service sans contrôle du lien.
+            if (resolvedChildId == 0) return Ok(new { data = Array.Empty<object>(), success = true });
+            if (!await _db.ParentStudentLinks.AnyAsync(l => l.ParentId == parentId && l.StudentId == resolvedChildId && l.Status == "accepted"))
+                return StatusCode(403, new { success = false, code = "enfant_non_lie", error = "Cet enfant n'est pas lié à votre compte.", message = "Cet enfant n'est pas lié à votre compte." });
             var revisions = await _parentService.GetChildRevisionsAsync(parentId, resolvedChildId, limit);
             return Ok(new { data = revisions, success = true });
         }

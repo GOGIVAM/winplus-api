@@ -131,10 +131,15 @@ public class MessagesController : ControllerBase
             .Where(m => m.UserId == userId2).Select(m => m.StudyGroupId).ToListAsync();
         if (u1Groups.Intersect(u2Groups).Any()) return true;
 
-        // 5. Institution → élève (via InstitutionId sur User, ou InstitutionStudent)
+        // 5. Établissement ↔ élève rattaché et confirmé. Audit des accès du
+        // 28/11/2026 : InstitutionStudents.InstitutionId (clé de la table
+        // Institutions) était comparé à un User.Id ; le compte dont le numéro
+        // valait N joignait les élèves de l'établissement N, et les vrais
+        // comptes établissement n'étaient pas liés à leurs élèves.
         if (await _db.InstitutionStudents.AnyAsync(s =>
-            (s.InstitutionId == userId1 && s.StudentId == userId2) ||
-            (s.InstitutionId == userId2 && s.StudentId == userId1)))
+            s.IsActive && s.ConfirmationStatus == InstitutionAttachmentStatuses.Accepted &&
+            ((s.StudentId == userId2 && _db.Users.Any(u => u.Id == userId1 && u.Role == "institution" && u.InstitutionId == s.InstitutionId)) ||
+             (s.StudentId == userId1 && _db.Users.Any(u => u.Id == userId2 && u.Role == "institution" && u.InstitutionId == s.InstitutionId)))))
             return true;
 
         // 6. Professeur ↔ élève inscrit à une de ses formations (Module 9,
@@ -151,8 +156,16 @@ public class MessagesController : ControllerBase
         // stade. Un profil répétiteur actif est public et bookable par
         // n'importe qui : le rendre injoignable en message contredirait le
         // bouton "Message" affiché sur sa fiche publique.
-        if (await _db.TutorProfiles.AnyAsync(p => p.IsActive &&
-            (p.UserId == userId1 || p.UserId == userId2)))
+        // Audit des accès du 28/11/2026 : la règle valait dans les deux sens,
+        // et un profil répétiteur activé en libre-service ouvrait l'écriture à
+        // tous les comptes (mineurs compris). userId1 est toujours
+        // l'expéditeur : on écrit librement À un répétiteur actif ; le
+        // répétiteur ne répond qu'à quelqu'un qui lui a écrit (règle 8 pour
+        // les réservations).
+        if (await _db.TutorProfiles.AnyAsync(p => p.IsActive && p.UserId == userId2))
+            return true;
+        if (await _db.TutorProfiles.AnyAsync(p => p.UserId == userId1) &&
+            await _db.DirectMessages.AnyAsync(m => m.FromUserId == userId2 && m.ToUserId == userId1))
             return true;
 
         // 8. Élève ayant déjà réservé une séance avec ce répétiteur (couvre le
@@ -212,13 +225,25 @@ public class MessagesController : ControllerBase
                 .Select(m => m.UserId).ToListAsync();
             contactIds.UnionWith(groupMemberIds);
 
-            // 5. Institution (via InstitutionStudent.InstitutionId)
-            var instStudents = await _db.InstitutionStudents
-                .Where(s => s.InstitutionId == me).Select(s => s.StudentId).ToListAsync();
-            var instForStudent = await _db.InstitutionStudents
-                .Where(s => s.StudentId == me).Select(s => s.InstitutionId).ToListAsync();
-            contactIds.UnionWith(instStudents);
-            contactIds.UnionWith(instForStudent);
+            // 5. Établissement ↔ élèves rattachés et confirmés (audit des accès
+            // du 28/11/2026 : l'identifiant d'établissement était confondu avec
+            // un identifiant de compte, voir AreLinkedAsync).
+            var myInstitutionId = await _db.Users.Where(u => u.Id == me && u.Role == "institution")
+                .Select(u => u.InstitutionId).FirstOrDefaultAsync();
+            if (myInstitutionId is int myInst)
+            {
+                var instStudents = await _db.InstitutionStudents
+                    .Where(s => s.InstitutionId == myInst && s.IsActive && s.ConfirmationStatus == InstitutionAttachmentStatuses.Accepted)
+                    .Select(s => s.StudentId).ToListAsync();
+                contactIds.UnionWith(instStudents);
+            }
+            var myInstitutions = await _db.InstitutionStudents
+                .Where(s => s.StudentId == me && s.IsActive && s.ConfirmationStatus == InstitutionAttachmentStatuses.Accepted)
+                .Select(s => s.InstitutionId).ToListAsync();
+            var instAccounts = await _db.Users
+                .Where(u => u.Role == "institution" && u.InstitutionId != null && myInstitutions.Contains(u.InstitutionId.Value))
+                .Select(u => u.Id).ToListAsync();
+            contactIds.UnionWith(instAccounts);
 
             contactIds.Remove(me);
 

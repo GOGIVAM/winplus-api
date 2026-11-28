@@ -36,6 +36,15 @@ def env(monkeypatch, sqlite_database):
     monkeypatch.setattr(ins, "_db", db)
     monkeypatch.setattr(ins, "date", FrozenDate)
     monkeypatch.setattr(ins, "datetime", FrozenDatetime)
+    # Le périmètre réel (InstitutionStudents, audit du 28/11/2026) est testé à part
+    # (test_resolve_student_ids_*) : ici, la liste fournie ou les élèves de la base.
+
+    def fake_resolve(session, current_user, institution_id, provided):
+        if provided:
+            return list(provided)
+        return [r.Id for r in session.query(dbm.User.Id).filter(dbm.User.Role == "student").all()]
+
+    monkeypatch.setattr(ins, "_resolve_student_ids", fake_resolve)
     app = FastAPI()
     app.include_router(ins.institution_router, prefix="/api")
     client = TestClient(app, raise_server_exceptions=False)
@@ -105,12 +114,38 @@ def test_fetch_scores_averages_per_student_and_keeps_the_last_day(env):
     assert rows[2]["avg_score"] == 90.0
 
 
-def test_resolve_student_ids_prefers_the_provided_list_then_falls_back_on_students(env):
-    student(env, 1), student(env, 2), student(env, 3, role="teacher")
-    session = env.db.get_session()
+def _scope_session():
+    """Base SQLite dédiée : Users.InstitutionId et InstitutionStudents (tables .NET)."""
+    from sqlalchemy import create_engine, text
+    from sqlalchemy.orm import sessionmaker
+    engine = create_engine("sqlite://")
+    with engine.begin() as c:
+        c.execute(text('CREATE TABLE "Users" ("Id" INTEGER PRIMARY KEY, "InstitutionId" INTEGER)'))
+        c.execute(text('CREATE TABLE "InstitutionStudents" ("Id" INTEGER PRIMARY KEY, "InstitutionId" INTEGER, '
+                       '"StudentId" INTEGER, "IsActive" BOOLEAN, "ConfirmationStatus" TEXT)'))
+        c.execute(text('INSERT INTO "Users" VALUES (50, 9), (51, NULL)'))
+        c.execute(text("INSERT INTO \"InstitutionStudents\" VALUES "
+                       "(1, 9, 1, 1, 'accepted'), (2, 9, 2, 1, 'accepted'), (3, 9, 3, 1, 'pending'), "
+                       "(4, 9, 4, 0, 'accepted'), (5, 9, 5, 1, 'refused'), (6, 7, 6, 1, 'accepted')"))
+    return sessionmaker(bind=engine)()
+
+
+def test_resolve_student_ids_is_bounded_to_the_callers_institution():
+    from auth import UserTokenData
+    session = _scope_session()
+    inst = UserTokenData(50, "i@x.test", "institution")
     try:
-        assert ins._resolve_student_ids(session, 9, [7, 8]) == [7, 8]
-        assert sorted(ins._resolve_student_ids(session, 9, [])) == [1, 2]
+        # institution_id du client ignoré (7) : seuls les élèves acceptés et actifs de l'établissement 9
+        assert ins._resolve_student_ids(session, inst, 7, []) == [1, 2]
+        # une liste fournie ne fait que restreindre : 6 (autre établissement) et 3 (en attente) écartés
+        assert ins._resolve_student_ids(session, inst, 9, [6, 3, 2, 999]) == [2]
+        # admin et jeton de service visent l'établissement demandé
+        assert ins._resolve_student_ids(session, UserTokenData(1, "a@x.test", "admin"), 7, []) == [6]
+        assert ins._resolve_student_ids(session, UserTokenData(0, "", "service", is_service=True), 9, []) == [1, 2]
+        # compte établissement sans établissement : refus
+        with pytest.raises(Exception) as exc:
+            ins._resolve_student_ids(session, UserTokenData(51, "x@x.test", "institution"), 9, [])
+        assert getattr(exc.value, "status_code", None) == 403
     finally:
         session.close()
 

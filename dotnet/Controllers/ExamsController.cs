@@ -113,7 +113,7 @@ public class ExamsController : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Roles = "admin,teacher")]
+    [Authorize(Policy = "AdminOnly")] // audit des accès du 28/11/2026 : tout compte professeur modifiait ou supprimait toutes les épreuves
     public async Task<IActionResult> Create([FromBody] CreateExamRequestDto dto)
     {
         try
@@ -129,7 +129,7 @@ public class ExamsController : ControllerBase
     }
 
     [HttpPut("{id:int}")]
-    [Authorize(Roles = "admin,teacher")]
+    [Authorize(Policy = "AdminOnly")] // audit des accès du 28/11/2026 : tout compte professeur modifiait ou supprimait toutes les épreuves
     public async Task<IActionResult> Update(int id, [FromBody] UpdateExamRequestDto dto)
     {
         try
@@ -145,7 +145,7 @@ public class ExamsController : ControllerBase
     }
 
     [HttpDelete("{id:int}")]
-    [Authorize(Roles = "admin,teacher")]
+    [Authorize(Policy = "AdminOnly")] // audit des accès du 28/11/2026 : tout compte professeur modifiait ou supprimait toutes les épreuves
     public async Task<IActionResult> Delete(int id)
     {
         try

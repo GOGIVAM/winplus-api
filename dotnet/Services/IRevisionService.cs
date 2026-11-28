@@ -10,7 +10,7 @@ public interface IRevisionService
     /// <summary>
     /// Récupère une révision par son ID
     /// </summary>
-    Task<RevisionDto?> GetRevisionByIdAsync(int id);
+    Task<RevisionDto?> GetRevisionByIdAsync(int id, int? viewerUserId = null);
 
     /// <summary>
     /// Récupère toutes les révisions avec pagination

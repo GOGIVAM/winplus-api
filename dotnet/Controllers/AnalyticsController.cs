@@ -123,6 +123,9 @@ public class AnalyticsController : ControllerBase
         {
             if (userId <= 0)
                 return BadRequest(new { error = "Invalid user ID" });
+            // Audit des accès du 28/11/2026 : analytique de n'importe quel compte.
+            if (userId != User.GetUserId() && !User.IsInRole("admin"))
+                return StatusCode(403, new { error = "Accès refusé.", message = "Accès refusé." });
 
             var response = await _analyticsService.GetUserAnalyticsAsync(userId);
             return Ok(response);
@@ -143,6 +146,7 @@ public class AnalyticsController : ControllerBase
     /// <response code="401">Non autorisé</response>
     /// <response code="500">Erreur serveur</response>
     [HttpGet("recent")]
+    [Microsoft.AspNetCore.Authorization.Authorize(Policy = "AdminOnly")] // audit des accès du 28/11/2026
     [ProducesResponseType(typeof(List<AnalyticsEventResponse>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]

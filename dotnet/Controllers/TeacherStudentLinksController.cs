@@ -31,15 +31,24 @@ public class TeacherStudentLinksController : ControllerBase
             return BadRequest(new { error = "Requête trop courte" });
 
         var me = User.GetUserId();
-        var lq = q.ToLower();
+        var lq = q.Trim().ToLower();
+
+        // Audit des accès du 28/11/2026 : tout compte aspirait l'annuaire par
+        // morceaux d'e-mail ou de téléphone, e-mails renvoyés. Désormais :
+        // nom (3 caractères au moins) ou e-mail exact ; pas de téléphone ni
+        // d'e-mail dans la réponse ; un élève ne cherche que des professeurs,
+        // un professeur des élèves et des professeurs ; les autres rôles, rien.
+        var role = User.GetUserRole();
+        if (role != "student" && role != "teacher" && role != "admin")
+            return Ok(Array.Empty<object>());
+        var roles = role == "student" ? new[] { "teacher" } : new[] { "student", "teacher" };
+        var byName = lq.Length >= 3;
 
         var users = await _db.Users
             .AsNoTracking()
-            .Where(u => u.Id != me &&
-                        (u.Role == "student" || u.Role == "teacher") &&
-                        (u.Email.ToLower().Contains(lq) ||
-                         (u.FirstName + " " + u.LastName).ToLower().Contains(lq) ||
-                         (u.Phone != null && u.Phone.Contains(q))))
+            .Where(u => u.Id != me && !u.IsDeleted && roles.Contains(u.Role) &&
+                        (u.Email.ToLower() == lq ||
+                         (byName && (u.FirstName + " " + u.LastName).ToLower().Contains(lq))))
             .Select(u => new
             {
                 u.Id,
@@ -47,7 +56,6 @@ public class TeacherStudentLinksController : ControllerBase
                 u.LastName,
                 u.Role,
                 u.AvatarUrl,
-                u.Email,
             })
             .Take(10)
             .ToListAsync();

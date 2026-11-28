@@ -38,7 +38,7 @@ public class AssignClassContentRequest
 /// </summary>
 [ApiController]
 [Route("api/teacher/classes")]
-[Authorize]
+[Authorize(Roles = "teacher,admin")] // audit des accès du 28/11/2026 : tout compte créait une classe et y ajoutait n'importe qui
 public class TeacherClassesController : ControllerBase
 {
     private readonly ApplicationDbContext _db;
@@ -387,6 +387,25 @@ public class TeacherClassesController : ControllerBase
 
             if (studentId == null)
                 return BadRequest(new { success = false, error = "studentId ou email requis." });
+
+            // Audit des accès du 28/11/2026 : n'importe quel compte (identifiant
+            // séquentiel ou e-mail) entrait dans la classe sans aucun accord,
+            // ce qui ouvrait sa fiche, ses notes et la messagerie privée.
+            // Seul un élève déjà lié au professeur peut être ajouté : lien
+            // professeur-élève accepté, ou élève confirmé d'un établissement
+            // auquel le professeur est affilié.
+            var targetId = studentId.Value;
+            var isStudent = await _db.Users.AnyAsync(u => u.Id == targetId && !u.IsDeleted && u.Role == "student");
+            var linked = isStudent && (
+                await _db.TeacherStudentLinks.AnyAsync(l => l.TeacherId == teacherId && l.StudentId == targetId && l.Status == "accepted")
+                || await _db.InstitutionStudents.AnyAsync(s => s.StudentId == targetId && s.IsActive
+                       && s.ConfirmationStatus == InstitutionAttachmentStatuses.Accepted
+                       && _db.InstitutionTeacherLinks.Any(l => l.InstitutionId == s.InstitutionId && l.TeacherId == teacherId && l.Status == "accepted")));
+            if (!linked)
+            {
+                var msg = "Cet élève doit d'abord accepter votre demande de liaison avant d'être ajouté à une classe.";
+                return StatusCode(403, new { success = false, code = "lien_requis", error = msg, message = msg });
+            }
 
             var already = await _db.TeacherClassStudents
                 .AnyAsync(cs => cs.TeacherClassId == id && cs.StudentId == studentId);

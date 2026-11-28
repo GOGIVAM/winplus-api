@@ -189,7 +189,7 @@ public class CertificatesController : ControllerBase
     /// Get all certificates for a subject (admin endpoint)
     /// </summary>
     [HttpGet("subject/{subjectId}")]
-    [Authorize]
+    [Authorize(Policy = "AdminOnly")] // audit des accès du 28/11/2026 : identités, notes et codes de vérification ouverts à tout compte
     public async Task<ActionResult<ApiResponse<List<CertificateDto>>>> GetSubjectCertificates(int subjectId)
     {
         try

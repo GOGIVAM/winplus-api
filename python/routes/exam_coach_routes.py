@@ -169,6 +169,9 @@ async def generate_plan(
     current_user: UserTokenData = Depends(verify_token),
 ):
     """Génère un plan de révision Ebbinghaus personnalisé et le stocke en BD."""
+    # Audit des accès du 28/11/2026 : user_id du corps imposé au compte du jeton
+    # (défense en profondeur, le relais .NET l'impose aussi).
+    body.user_id = int(current_user.user_id)
     try:
         exam_dt = date.fromisoformat(body.exam_date)
     except ValueError:
@@ -254,6 +257,9 @@ async def recalibrate_plan(
     current_user: UserTokenData = Depends(verify_token),
 ):
     """Recalibre un plan existant à partir des résultats de la semaine écoulée."""
+    # Audit des accès du 28/11/2026 : user_id du corps imposé au compte du jeton
+    # (défense en profondeur, le relais .NET l'impose aussi).
+    body.user_id = int(current_user.user_id)
     session = None
     try:
         db = Database()
@@ -481,6 +487,9 @@ async def predict_grade(
     Prédit la note probable de l'étudiant sur un sujet donné.
     Retourne: predicted_grade (/20), confidence, grade_range, key_topics_to_master.
     """
+    # Audit des accès du 28/11/2026 : user_id du corps imposé au compte du jeton
+    # (défense en profondeur, le relais .NET l'impose aussi).
+    body.user_id = int(current_user.user_id)
     db_obj = Database()
     session = db_obj.SessionLocal()
     try:

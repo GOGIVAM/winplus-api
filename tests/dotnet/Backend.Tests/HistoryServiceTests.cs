@@ -137,11 +137,12 @@ namespace Backend.Tests
         public async Task La_suppression_et_l_effacement_renvoient_le_resultat_du_depot()
         {
             var (svc, repo) = Build();
-            repo.Setup(r => r.DeleteAsync(1)).ReturnsAsync(true);
-            repo.Setup(r => r.DeleteAsync(2)).ReturnsAsync(false);
+            // Audit des accès du 28/11/2026 : la suppression passe le titulaire au dépôt.
+            repo.Setup(r => r.DeleteAsync(1, 9)).ReturnsAsync(true);
+            repo.Setup(r => r.DeleteAsync(2, 9)).ReturnsAsync(false);
             repo.Setup(r => r.DeleteByUserIdAsync(9)).ReturnsAsync(true);
-            Assert.True(await svc.DeleteHistoryAsync(1));
-            Assert.False(await svc.DeleteHistoryAsync(2));
+            Assert.True(await svc.DeleteHistoryAsync(1, 9));
+            Assert.False(await svc.DeleteHistoryAsync(2, 9));
             Assert.True(await svc.ClearUserHistoryAsync(9));
         }
 

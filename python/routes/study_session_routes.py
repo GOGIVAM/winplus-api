@@ -60,6 +60,9 @@ async def generate_session(
     2. Quiz progressif (5 questions easy→hard)
     3. Prompt pour la synthèse finale
     """
+    # Audit des accès du 28/11/2026 : user_id du corps imposé au compte du jeton
+    # (défense en profondeur, le relais .NET l'impose aussi).
+    body.user_id = int(current_user.user_id)
     db_obj = Database()
     session = db_obj.SessionLocal()
     try:
@@ -162,6 +165,9 @@ async def generate_phase2_quiz(
     Phase 2  Quiz interactif : génère 3 questions QCM via DeepSeek
     basées sur le sujet de la session.
     """
+    # Audit des accès du 28/11/2026 : user_id du corps imposé au compte du jeton
+    # (défense en profondeur, le relais .NET l'impose aussi).
+    body.user_id = int(current_user.user_id)
     db_obj = Database()
     session = db_obj.SessionLocal()
     try:
@@ -242,6 +248,9 @@ async def generate_phase3_summary(
     Phase 3  Synthèse : génère un résumé des points clés (3-5 bullet points)
     et, si un score est fourni, commente la performance de l'étudiant.
     """
+    # Audit des accès du 28/11/2026 : user_id du corps imposé au compte du jeton
+    # (défense en profondeur, le relais .NET l'impose aussi).
+    body.user_id = int(current_user.user_id)
     db_obj = Database()
     session = db_obj.SessionLocal()
     try:
@@ -335,6 +344,9 @@ async def complete_session(
     """
     Enregistre une session d'étude terminée et met à jour le score journalier.
     """
+    # Audit des accès du 28/11/2026 : user_id du corps imposé au compte du jeton
+    # (défense en profondeur, le relais .NET l'impose aussi).
+    body.user_id = int(current_user.user_id)
     db_obj = Database()
     session = db_obj.SessionLocal()
     try:

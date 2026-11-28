@@ -55,7 +55,9 @@ public class QuizzesController : ControllerBase
     [ProducesResponseType(404)]
     public async Task<ActionResult<QuizDto>> GetQuizById(int id)
     {
-        var quiz = await _quizService.GetQuizByIdAsync(id);
+        int? viewer = null;
+        if (User.Identity?.IsAuthenticated == true) { try { viewer = User.GetUserId(); } catch { viewer = null; } }
+        var quiz = await _quizService.GetQuizByIdAsync(id, viewer);
         if (quiz == null)
             return NotFound(new { message = "Quiz not found" });
 

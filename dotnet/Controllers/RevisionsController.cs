@@ -64,7 +64,9 @@ public class RevisionsController : ControllerBase
     [ProducesResponseType(404)]
     public async Task<ActionResult<RevisionDto>> GetRevisionById(int id)
     {
-        var revision = await _revisionService.GetRevisionByIdAsync(id);
+        int? viewer = null;
+        if (User.Identity?.IsAuthenticated == true) { try { viewer = User.GetUserId(); } catch { viewer = null; } }
+        var revision = await _revisionService.GetRevisionByIdAsync(id, viewer);
         if (revision == null)
             return NotFound(new { message = "Revision not found" });
 

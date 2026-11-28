@@ -17,7 +17,7 @@ public interface IHistoryRepository
     Task<int> GetTotalCountByUserAsync(int userId);
     Task<LearningHistory> CreateAsync(LearningHistory history);
     Task<LearningHistory> UpdateAsync(LearningHistory history);
-    Task<bool> DeleteAsync(int id);
+    Task<bool> DeleteAsync(int id, int userId);
     Task<bool> DeleteByUserIdAsync(int userId);
     Task<List<LearningHistory>> GetRecentActivityAsync(int userId, int count = 10);
     Task<int> GetCompletedCoursesCountAsync(int userId);
@@ -114,9 +114,10 @@ public class HistoryRepository : IHistoryRepository
         return history;
     }
 
-    public async Task<bool> DeleteAsync(int id)
+    public async Task<bool> DeleteAsync(int id, int userId)
     {
-        var history = await GetByIdAsync(id);
+        // Audit des accès du 28/11/2026 : seul le titulaire supprime ses événements.
+        var history = await _context.LearningHistories.FirstOrDefaultAsync(h => h.Id == id && h.UserId == userId);
         if (history == null) return false;
 
         _context.LearningHistories.Remove(history);

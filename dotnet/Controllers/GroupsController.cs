@@ -48,6 +48,11 @@ public class GroupsController : ControllerBase
             return BadRequest(new { error = "Le nom du groupe est requis." });
 
         var me = User.GetUserId();
+        // Audit des accès du 28/11/2026 : n'importe quelle classe de la
+        // plateforme était importée (liste nominative et contact des élèves).
+        if (req.FromClassId.HasValue &&
+            !await _db.TeacherClasses.AnyAsync(c => c.Id == req.FromClassId.Value && c.TeacherId == me))
+            return StatusCode(403, new { error = "Classe non autorisée.", message = "Classe non autorisée." });
         var group = new ChatGroup { Name = req.Name.Trim(), PhotoUrl = req.PhotoUrl, CreatorId = me };
         _db.ChatGroups.Add(group);
         await _db.SaveChangesAsync();
@@ -90,13 +95,13 @@ public class GroupsController : ControllerBase
         var me = User.GetUserId();
         var term = (q ?? string.Empty).Trim().TrimStart('@', '#').ToLower();
         if (term.Length == 0) return Ok(Array.Empty<object>());
-        var numericId = int.TryParse(term, out var n) && n > 0 ? n : 0;
+        // Audit des accès du 28/11/2026 : la recherche par numéro d'utilisateur
+        // permettait de parcourir les comptes (#1, #2…) : retirée.
 
         var users = await _db.Users.AsNoTracking()
             .Where(u => u.Id != me && !u.IsDeleted && u.IsActive &&
                         (u.Email.ToLower() == term ||
-                         (u.Username != null && u.Username.ToLower() == term) ||
-                         (numericId > 0 && u.Id == numericId)))
+                         (u.Username != null && u.Username.ToLower() == term)))
             .Select(u => new { id = u.Id, firstName = u.FirstName, lastName = u.LastName, username = u.Username, role = u.Role, avatarUrl = u.AvatarUrl })
             .Take(5)
             .ToListAsync();

@@ -82,7 +82,25 @@ public class TeachingSessionService : ITeachingSessionService
     public async Task<TeachingSessionDto?> GetByIdAsync(int id, int? viewerUserId = null)
     {
         var session = await _context.Sessions.AsNoTracking().FirstOrDefaultAsync(s => s.Id == id && !s.IsDeleted);
-        return session == null ? null : await MapToDtoAsync(session);
+        if (session == null) return null;
+        var dto = await MapToDtoAsync(session);
+        // Audit des accès du 28/11/2026 : la fiche partait entière à tout compte
+        // (lien de la séance payante, transcription, compte rendu, revenu).
+        if (viewerUserId != session.CreatedBy)
+        {
+            dto.RevenueXaf = 0;
+            var entitled = viewerUserId is int v && await _context.SessionEnrollments.AsNoTracking()
+                .AnyAsync(e => e.SessionId == id && e.StudentId == v && (e.PaymentStatus == "free" || e.PaymentStatus == "paid"));
+            if (!entitled) HidePrivate(dto);
+        }
+        return dto;
+    }
+
+    private static void HidePrivate(TeachingSessionDto dto)
+    {
+        dto.ExternalLink = null;
+        dto.TranscriptText = null;
+        dto.SummaryText = null;
     }
 
     public async Task<TeachingSessionDto> CancelAsync(int teacherId, int sessionId, CancelSessionRequestDto request)
@@ -194,7 +212,11 @@ public class TeachingSessionService : ITeachingSessionService
 
         _context.SessionEnrollments.Add(enrollment);
         await _context.SaveChangesAsync();
-        return await MapToDtoAsync(session);
+        // Audit des accès du 28/11/2026 : le lien de la séance partait avant le paiement.
+        var dto = await MapToDtoAsync(session);
+        dto.RevenueXaf = 0;
+        if (enrollment.PaymentStatus != "free" && enrollment.PaymentStatus != "paid") HidePrivate(dto);
+        return dto;
     }
 
     public async Task SetSummaryAsync(int teacherId, int sessionId, string summaryText)

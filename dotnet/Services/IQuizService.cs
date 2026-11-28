@@ -10,7 +10,7 @@ public interface IQuizService
     /// <summary>
     /// Récupère un quiz par son ID
     /// </summary>
-    Task<QuizDto?> GetQuizByIdAsync(int id);
+    Task<QuizDto?> GetQuizByIdAsync(int id, int? viewerUserId = null);
 
     /// <summary>
     /// Récupère tous les quiz avec pagination

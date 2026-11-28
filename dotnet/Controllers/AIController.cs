@@ -512,8 +512,12 @@ namespace Backend.Controllers;
         /// Proxy → Python /api/exam-coach/generate
         /// </summary>
         [HttpPost("exam-coach/generate")]
-        public async Task<IActionResult> ExamCoachGenerate([FromBody] object body, CancellationToken ct)
+        public async Task<IActionResult> ExamCoachGenerate([FromBody] System.Text.Json.Nodes.JsonObject body, CancellationToken ct)
         {
+            // Audit des accès du 28/11/2026 : user_id venait du client et Python
+            // lisait ou écrivait les données de ce compte. Il est imposé ici.
+            if (body == null) return BadRequest(new { message = "Corps de requête manquant" });
+            body["user_id"] = GetCurrentUserId();
             // Lot 9.7b (18.17) : fonction activable par plan, débitée sur le budget WinAI.
             var ticket = await Gate.BeginAsync(GetCurrentUserId(), EntitlementCatalog.AiExamCoach, ct);
             if (!ticket.Allowed) return ticket.Refusal!;
@@ -533,8 +537,12 @@ namespace Backend.Controllers;
         /// Proxy → Python /api/exam-coach/recalibrate
         /// </summary>
         [HttpPost("exam-coach/recalibrate")]
-        public async Task<IActionResult> ExamCoachRecalibrate([FromBody] object body, CancellationToken ct)
+        public async Task<IActionResult> ExamCoachRecalibrate([FromBody] System.Text.Json.Nodes.JsonObject body, CancellationToken ct)
         {
+            // Audit des accès du 28/11/2026 : user_id venait du client et Python
+            // lisait ou écrivait les données de ce compte. Il est imposé ici.
+            if (body == null) return BadRequest(new { message = "Corps de requête manquant" });
+            body["user_id"] = GetCurrentUserId();
             // Lot 9.7b (18.17) : fonction activable par plan, débitée sur le budget WinAI.
             var ticket = await Gate.BeginAsync(GetCurrentUserId(), EntitlementCatalog.AiExamCoach, ct);
             if (!ticket.Allowed) return ticket.Refusal!;
@@ -665,8 +673,12 @@ namespace Backend.Controllers;
         /// Proxy → Python /api/exam-coach/predict-grade
         /// </summary>
         [HttpPost("predict-grade")]
-        public async Task<IActionResult> PredictGrade([FromBody] object body, CancellationToken ct)
+        public async Task<IActionResult> PredictGrade([FromBody] System.Text.Json.Nodes.JsonObject body, CancellationToken ct)
         {
+            // Audit des accès du 28/11/2026 : user_id venait du client et Python
+            // lisait ou écrivait les données de ce compte. Il est imposé ici.
+            if (body == null) return BadRequest(new { message = "Corps de requête manquant" });
+            body["user_id"] = GetCurrentUserId();
             var httpClient = _httpClientFactory.CreateClient("FastApiClient");
             using var req = new HttpRequestMessage(HttpMethod.Post, "/api/exam-coach/predict-grade");
             req.Content = JsonContent.Create(body);
@@ -885,8 +897,12 @@ namespace Backend.Controllers;
         /// Proxy → Python /api/study-session/generate
         /// </summary>
         [HttpPost("study-session/generate")]
-        public async Task<IActionResult> StudySessionGenerate([FromBody] object body, CancellationToken ct)
+        public async Task<IActionResult> StudySessionGenerate([FromBody] System.Text.Json.Nodes.JsonObject body, CancellationToken ct)
         {
+            // Audit des accès du 28/11/2026 : user_id venait du client et Python
+            // lisait ou écrivait les données de ce compte. Il est imposé ici.
+            if (body == null) return BadRequest(new { message = "Corps de requête manquant" });
+            body["user_id"] = GetCurrentUserId();
             // Lot 9.7b (18.17) : fonction activable par plan, débitée sur le budget WinAI.
             var ticket = await Gate.BeginAsync(GetCurrentUserId(), EntitlementCatalog.AiStudySession, ct);
             if (!ticket.Allowed) return ticket.Refusal!;
@@ -910,8 +926,12 @@ namespace Backend.Controllers;
         /// chaque session terminée.
         /// </summary>
         [HttpPost("study-session/complete")]
-        public async Task<IActionResult> StudySessionComplete([FromBody] object body, CancellationToken ct)
+        public async Task<IActionResult> StudySessionComplete([FromBody] System.Text.Json.Nodes.JsonObject body, CancellationToken ct)
         {
+            // Audit des accès du 28/11/2026 : user_id venait du client et Python
+            // lisait ou écrivait les données de ce compte. Il est imposé ici.
+            if (body == null) return BadRequest(new { message = "Corps de requête manquant" });
+            body["user_id"] = GetCurrentUserId();
             var httpClient = _httpClientFactory.CreateClient("FastApiClient");
             using var req = new HttpRequestMessage(HttpMethod.Post, "/api/study-session/complete");
             req.Content = JsonContent.Create(body);
@@ -931,8 +951,12 @@ namespace Backend.Controllers;
         /// même relais de jeton, même gestion d'erreur.
         /// </summary>
         [HttpPost("study-session/phase2/quiz")]
-        public async Task<IActionResult> StudySessionPhase2Quiz([FromBody] object body, CancellationToken ct)
+        public async Task<IActionResult> StudySessionPhase2Quiz([FromBody] System.Text.Json.Nodes.JsonObject body, CancellationToken ct)
         {
+            // Audit des accès du 28/11/2026 : user_id venait du client et Python
+            // lisait ou écrivait les données de ce compte. Il est imposé ici.
+            if (body == null) return BadRequest(new { message = "Corps de requête manquant" });
+            body["user_id"] = GetCurrentUserId();
             // Lot 9.7b (18.17) : fonction activable par plan, débitée sur le budget WinAI.
             var ticket = await Gate.BeginAsync(GetCurrentUserId(), EntitlementCatalog.AiStudySession, ct);
             if (!ticket.Allowed) return ticket.Refusal!;
@@ -955,8 +979,12 @@ namespace Backend.Controllers;
         /// d'être que le relais phase2 ci-dessus : aucun relais n'existait.
         /// </summary>
         [HttpPost("study-session/phase3/summary")]
-        public async Task<IActionResult> StudySessionPhase3Summary([FromBody] object body, CancellationToken ct)
+        public async Task<IActionResult> StudySessionPhase3Summary([FromBody] System.Text.Json.Nodes.JsonObject body, CancellationToken ct)
         {
+            // Audit des accès du 28/11/2026 : user_id venait du client et Python
+            // lisait ou écrivait les données de ce compte. Il est imposé ici.
+            if (body == null) return BadRequest(new { message = "Corps de requête manquant" });
+            body["user_id"] = GetCurrentUserId();
             // Lot 9.7b (18.17) : fonction activable par plan, débitée sur le budget WinAI.
             var ticket = await Gate.BeginAsync(GetCurrentUserId(), EntitlementCatalog.AiStudySession, ct);
             if (!ticket.Allowed) return ticket.Refusal!;
@@ -1087,8 +1115,12 @@ namespace Backend.Controllers;
 
         /// <summary>POST /api/ai/content-fit-analysis  adéquation contenu/profil utilisateur</summary>
         [HttpPost("content-fit-analysis")]
-        public async Task<IActionResult> ContentFitAnalysis([FromBody] object body, CancellationToken ct)
+        public async Task<IActionResult> ContentFitAnalysis([FromBody] System.Text.Json.Nodes.JsonObject body, CancellationToken ct)
         {
+            // Audit des accès du 28/11/2026 : user_id venait du client et Python
+            // lisait ou écrivait les données de ce compte. Il est imposé ici.
+            if (body == null) return BadRequest(new { message = "Corps de requête manquant" });
+            body["user_id"] = GetCurrentUserId();
             var client = _httpClientFactory.CreateClient("FastApiClient");
             using var req = new HttpRequestMessage(HttpMethod.Post, "/api/ai/content-fit-analysis");
             req.Content = JsonContent.Create(body);

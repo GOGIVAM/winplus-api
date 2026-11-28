@@ -46,8 +46,12 @@ public class InstitutionController : ControllerBase
         int userId;
         try { userId = User.GetUserId(); } catch { return (null, null); }
         var me = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => new { u.Role, u.InstitutionId }).FirstOrDefaultAsync();
-        if (me == null || !string.Equals(me.Role, "institution", StringComparison.OrdinalIgnoreCase) || me.InstitutionId is not int iid)
-            return (null, null);
+        if (me == null) return (Unauthorized(), null);
+        if (string.Equals(me.Role, "admin", StringComparison.OrdinalIgnoreCase)) return (null, null);
+        // Audit des accès du 28/11/2026 : tout compte non établissement, ou
+        // établissement sans rattachement, passait cette porte sans contrôle.
+        if (!string.Equals(me.Role, "institution", StringComparison.OrdinalIgnoreCase) || me.InstitutionId is not int iid)
+            return (StatusCode(403, new { success = false, code = "etablissement_requis", error = "Réservé aux comptes d'établissement.", message = "Réservé aux comptes d'établissement." }), null);
         var licenses = HttpContext.RequestServices.GetRequiredService<Backend.Services.Entitlements.InstitutionLicenseService>();
         var (budget, used) = await licenses.AiBudgetAsync(iid);
         if (budget <= 0)

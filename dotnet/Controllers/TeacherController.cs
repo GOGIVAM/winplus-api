@@ -267,8 +267,14 @@ public class TeacherController : ControllerBase
     {
         try
         {
+            // Audit des accès du 28/11/2026 : route ouverte à tout compte, qui
+            // renvoyait les entités User brutes (hash du mot de passe compris).
+            var role = User.GetUserRole();
+            if (role != "teacher" && role != "admin")
+                return StatusCode(403, new { success = false, code = "role_requis", error = "Réservé aux professeurs.", message = "Réservé aux professeurs." });
             var teacherId = User.GetUserId();
-            var students = await _teacherService.GetTeacherStudentsAsync(teacherId, limit);
+            var students = (await _teacherService.GetTeacherStudentsAsync(teacherId, limit))
+                .Select(u => new { u.Id, u.FirstName, u.LastName, u.AvatarUrl, u.Level });
             return Ok(new { data = students, success = true });
         }
         catch (Exception ex)
