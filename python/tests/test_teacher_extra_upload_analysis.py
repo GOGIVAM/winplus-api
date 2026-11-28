@@ -13,6 +13,14 @@ from fastapi.testclient import TestClient
 import routes.teacher_extra_routes as tx
 
 
+@pytest.fixture(autouse=True)
+def _public_urls(monkeypatch, request):
+    """Les adresses de test (x.test) ne se résolvent pas : le contrôle des adresses
+    internes (audit du 28/11/2026) est testé à part, dans test_internal_urls_*."""
+    if "internal_urls" not in request.node.name:
+        monkeypatch.setattr(tx, "_assert_public_url", lambda url: None)
+
+
 def fake_module(monkeypatch, name, **attrs):
     module = ModuleType(name)
     for key, value in attrs.items():
@@ -60,13 +68,29 @@ class FakeResponse:
 def test_download_returns_the_bytes_and_the_content_type(monkeypatch):
     seen = {}
 
-    def get(url, timeout, stream):
-        seen.update(url=url, timeout=timeout, stream=stream)
+    def get(url, timeout, stream, allow_redirects):
+        seen.update(url=url, timeout=timeout, stream=stream, allow_redirects=allow_redirects)
         return FakeResponse([b"ab", b"cd"], {"content-type": "application/pdf"})
 
     monkeypatch.setattr(tx._requests, "get", get)
     assert tx._download_for_analysis("https://x.test/a.pdf") == (b"abcd", "application/pdf")
-    assert seen == {"url": "https://x.test/a.pdf", "timeout": 20, "stream": True}
+    assert seen == {"url": "https://x.test/a.pdf", "timeout": 20, "stream": True, "allow_redirects": False}
+
+
+@pytest.mark.parametrize("url", ["http://127.0.0.1:5001/api/admin", "http://169.254.169.254/latest/meta-data/",
+                                 "http://10.0.0.5/x.pdf", "http://localhost/x", "file:///etc/passwd", "ftp://a.b/c"])
+def test_internal_urls_are_refused_before_any_download(monkeypatch, url):
+    calls = []
+    monkeypatch.setattr(tx._requests, "get", lambda *a, **k: calls.append(a))
+    with pytest.raises(HTTPException) as exc:
+        tx._download_for_analysis(url)
+    assert exc.value.status_code == 400 and calls == []
+
+
+def test_internal_urls_check_lets_a_public_address_through(monkeypatch):
+    import socket
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: [(2, 1, 6, "", ("52.95.150.1", 443))])
+    tx._assert_public_url("https://winplus-files.s3.eu-north-1.amazonaws.com/a.pdf")
 
 
 def test_download_without_content_type(monkeypatch):

@@ -202,10 +202,15 @@ public class InstitutionStudentsController : ControllerBase
                     isActive  = s.IsActive,
                     // Suivi 17.14 : confirmation du rattachement par l'élève (tutorat).
                     confirmationStatus = s.ConfirmationStatus,
-                    lastLoginAt = s.Student.LastLoginAt,
-                    avgScore  = _db.QuizAttempts
-                        .Where(a => a.UserId == s.StudentId && a.IsCompleted)
-                        .Average(a => (decimal?)a.Score)
+                    // Audit des accès du 28/11/2026 : l'import d'un simple e-mail
+                    // donnait aussitôt la dernière connexion et la moyenne d'un
+                    // élève. Ces données attendent l'accord de l'élève.
+                    lastLoginAt = s.ConfirmationStatus == InstitutionAttachmentStatuses.Accepted ? s.Student.LastLoginAt : null,
+                    avgScore  = s.ConfirmationStatus == InstitutionAttachmentStatuses.Accepted
+                        ? _db.QuizAttempts
+                            .Where(a => a.UserId == s.StudentId && a.IsCompleted)
+                            .Average(a => (decimal?)a.Score)
+                        : null
                 })
                 .ToListAsync();
 
@@ -337,7 +342,7 @@ public class InstitutionStudentsController : ControllerBase
                 return StatusCode(403, new { success = false, error = "Accès refusé à cette institution." });
 
             var studentIds = await _db.InstitutionStudents.AsNoTracking()
-                .Where(s => s.InstitutionId == institutionId)
+                .Where(s => s.InstitutionId == institutionId && s.ConfirmationStatus == InstitutionAttachmentStatuses.Accepted) // audit des accès du 28/11/2026
                 .Select(s => s.StudentId)
                 .ToListAsync();
 
@@ -390,7 +395,7 @@ public class InstitutionStudentsController : ControllerBase
             if (top is < 1 or > 20) top = 6;
 
             var studentIds = await _db.InstitutionStudents.AsNoTracking()
-                .Where(s => s.InstitutionId == institutionId)
+                .Where(s => s.InstitutionId == institutionId && s.ConfirmationStatus == InstitutionAttachmentStatuses.Accepted) // audit des accès du 28/11/2026
                 .Select(s => s.StudentId)
                 .ToListAsync();
 
@@ -430,8 +435,9 @@ public class InstitutionStudentsController : ControllerBase
             var days = period is 7 or 30 or 90 or 365 ? period : 30;
             var since = DateTime.UtcNow.Date.AddDays(-days);
 
+            // Audit des accès du 28/11/2026 : rapports sur les seuls élèves confirmés.
             var links = await _db.InstitutionStudents.AsNoTracking()
-                .Where(s => s.InstitutionId == institutionId)
+                .Where(s => s.InstitutionId == institutionId && s.ConfirmationStatus == InstitutionAttachmentStatuses.Accepted)
                 .Select(s => new { s.StudentId, s.GroupName, s.Level })
                 .ToListAsync();
 

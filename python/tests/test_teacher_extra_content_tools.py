@@ -264,7 +264,7 @@ def _ago(days):
 
 
 def _enroll(env, *user_ids, subject=5):
-    env.db.add(dbm.Subject(Id=subject, Title="Analyse"),
+    env.db.add(dbm.Subject(Id=subject, Title="Analyse", AuthorUserId=3),
                *[dbm.Enrollment(Id=i + 1, UserId=u, SubjectId=subject) for i, u in enumerate(user_ids)])
 
 
@@ -274,6 +274,7 @@ def _score(env, id_, user, value, subject=5, days=5):
 
 
 def test_class_analysis_without_students(env, headers_for, monkeypatch):
+    env.db.add(dbm.Subject(Id=5, Title="A", AuthorUserId=3))
     calls = fake_json(monkeypatch, {})
     body = env.post(URL_CLASS, json={"teacher_id": 3, "content_id": 5}, headers=teacher(headers_for)).json()
     assert body["student_count"] == 0 and body["avg_score"] == 0.0 and "Aucun apprenant" in body["common_mistakes"][0]
@@ -317,7 +318,7 @@ def test_class_analysis_falls_back_on_all_scores_of_the_students_when_none_match
 
 
 def test_class_analysis_ignores_deleted_enrollments(env, headers_for, monkeypatch):
-    env.db.add(dbm.Subject(Id=5, Title="A"), dbm.Enrollment(Id=1, UserId=1, SubjectId=5, IsDeleted=True))
+    env.db.add(dbm.Subject(Id=5, Title="A", AuthorUserId=3), dbm.Enrollment(Id=1, UserId=1, SubjectId=5, IsDeleted=True))
     fake_json(monkeypatch, None)
     assert env.post(URL_CLASS, json={"teacher_id": 3, "content_id": 5}, headers=teacher(headers_for)).json()["student_count"] == 0
 
@@ -335,12 +336,11 @@ def test_class_analysis_database_failure_is_a_500(env, headers_for, monkeypatch)
     assert r.status_code == 500 and r.json()["detail"] == "Analyse collective indisponible"
 
 
-@pytest.mark.xfail(strict=False, reason="class-analysis lit teacher_id dans le corps sans le comparer au jeton ni vérifier que "
-                   "le professeur est propriétaire du contenu : tout professeur analyse la classe d'un autre. 403 attendu.")
 def test_a_teacher_cannot_analyse_a_content_he_does_not_own(env, headers_for, monkeypatch):
+    # Audit des accès du 28/11/2026 : le contenu 5 appartient au professeur 3.
     _enroll(env, 1)
     fake_json(monkeypatch, None)
-    r = env.post(URL_CLASS, json={"teacher_id": 99, "content_id": 5}, headers=teacher(headers_for, 3))
+    r = env.post(URL_CLASS, json={"teacher_id": 4, "content_id": 5}, headers=teacher(headers_for, 4))
     assert r.status_code == 403
 
 
@@ -357,14 +357,14 @@ def test_impact_of_an_unknown_content_is_404(env, headers_for):
 
 
 def test_impact_without_learners_is_zero_but_reports_the_rating(env, headers_for):
-    env.db.add(dbm.Subject(Id=5, Title="A", AverageRating=3.5))
+    env.db.add(dbm.Subject(Id=5, Title="A", AuthorUserId=3, AverageRating=3.5))
     body = _impact(env, headers_for).json()
     assert body["impact_score"] == 0 and body["avg_rating"] == 3.5 and "Aucun apprenant" in body["interpretation"]
 
 
 def test_impact_weighs_completion_improvement_retention_and_rating(env, headers_for):
     enrolled = _ago(40)
-    env.db.add(dbm.Subject(Id=5, Title="A", AverageRating=4.0),
+    env.db.add(dbm.Subject(Id=5, Title="A", AuthorUserId=3, AverageRating=4.0),
                dbm.Enrollment(Id=1, UserId=1, SubjectId=5, EnrolledAt=enrolled, IsCompleted=True),
                dbm.Enrollment(Id=2, UserId=2, SubjectId=5, EnrolledAt=enrolled),
                dbm.DailyScore(Id=1, UserId=1, Date=Clock.current.date(), AverageScore=50, CreatedAt=enrolled - timedelta(days=10)),
@@ -378,7 +378,7 @@ def test_impact_weighs_completion_improvement_retention_and_rating(env, headers_
 
 @pytest.mark.parametrize("completed,rating,band", [(True, 5.0, "Bon impact"), (False, 0.0, "Impact limité")])
 def test_impact_interpretation_bands(env, headers_for, completed, rating, band):
-    env.db.add(dbm.Subject(Id=5, Title="A", AverageRating=rating),
+    env.db.add(dbm.Subject(Id=5, Title="A", AuthorUserId=3, AverageRating=rating),
                dbm.Enrollment(Id=1, UserId=1, SubjectId=5, EnrolledAt=_ago(5), IsCompleted=completed))
     body = _impact(env, headers_for).json()
     assert body["interpretation"].startswith(band)
@@ -387,7 +387,7 @@ def test_impact_interpretation_bands(env, headers_for, completed, rating, band):
 
 def test_impact_score_stays_between_zero_and_one_hundred(env, headers_for):
     enrolled = _ago(40)
-    env.db.add(dbm.Subject(Id=5, Title="A", AverageRating=5.0),
+    env.db.add(dbm.Subject(Id=5, Title="A", AuthorUserId=3, AverageRating=5.0),
                dbm.Enrollment(Id=1, UserId=1, SubjectId=5, EnrolledAt=enrolled, IsCompleted=True),
                dbm.DailyScore(Id=1, UserId=1, Date=Clock.current.date(), AverageScore=0, CreatedAt=enrolled - timedelta(days=1)),
                dbm.DailyScore(Id=2, UserId=1, Date=Clock.current.date(), AverageScore=100, CreatedAt=enrolled + timedelta(days=1)),

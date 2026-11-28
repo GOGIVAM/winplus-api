@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -66,7 +67,15 @@ public class TutorInsightsController : ControllerBase
     /// <summary>Enregistre la fiche (générée puis éventuellement éditée par le répétiteur) avant partage.</summary>
     [HttpPut("revision-sheet/{studentUserId:int}")]
     public async Task<IActionResult> SaveRevisionSheet(int studentUserId, [FromBody] SaveRevisionSheetRequest request)
-        => Ok(await _insights.SaveRevisionSheetAsync(User.GetUserId(), studentUserId, request.Subject, request.Content));
+    {
+        // Audit des accès du 28/11/2026 : tout compte écrivait une fiche pour
+        // n'importe quel élève. Il faut une séance réalisée avec cet élève.
+        var me = User.GetUserId();
+        var db = HttpContext.RequestServices.GetRequiredService<Backend.Data.ApplicationDbContext>();
+        if (!await db.TutorBookings.AnyAsync(b => b.TutorProfile!.UserId == me && b.StudentUserId == studentUserId && b.Status == "completed"))
+            return NotFound(new { message = "Aucune séance réalisée avec cet élève." });
+        return Ok(await _insights.SaveRevisionSheetAsync(me, studentUserId, request.Subject, request.Content));
+    }
 
     /// <summary>Dernier rapport mensuel de coaching WinAI disponible.</summary>
     [HttpGet("coaching-report/latest")]

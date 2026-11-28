@@ -509,6 +509,19 @@ public class CustomAuthService : ICustomAuthService
                 };
             }
 
+            // Audit des accès du 28/11/2026 : ce chemin ouvre une session sans mot
+            // de passe ni double authentification. Il ne sert qu'à la première
+            // vérification d'un compte actif.
+            if (user.IsEmailVerified || user.IsDeleted || !user.IsActive)
+            {
+                return new AuthResult
+                {
+                    Success = false,
+                    Message = "Cette adresse est déjà vérifiée : connectez-vous avec votre mot de passe.",
+                    Errors = new() { { "verification_code", "already_verified" } }
+                };
+            }
+
             // Get most recent verification token (verify_email purpose only)
             var token = _dbContext.EmailVerificationTokens
                 .Where(t => t.UserId == userId && !t.IsVerified && t.Purpose == "verify_email")
@@ -636,6 +649,12 @@ public class CustomAuthService : ICustomAuthService
                     Errors = new() { { "email", "User not found" } }
                 };
             }
+
+            // Audit des accès du 28/11/2026 : sur un compte déjà vérifié, un renvoi
+            // remettait le compteur d'essais à zéro pour le chemin ci-dessus.
+            // Réponse identique, rien n'est envoyé.
+            if (user.IsEmailVerified)
+                return new AuthResult { Success = true, Message = "Verification code sent to your email" };
 
             // Delete old verification tokens
             var oldTokens = _dbContext.EmailVerificationTokens
@@ -1185,8 +1204,8 @@ public class CustomAuthService : ICustomAuthService
 
     private string GenerateVerificationCode()
     {
-        var random = new Random();
-        return random.Next(100000, 999999).ToString();
+        // Audit des accès du 28/11/2026 : générateur cryptographique (Random n'est pas imprévisible).
+        return System.Security.Cryptography.RandomNumberGenerator.GetInt32(100000, 1000000).ToString();
     }
 
     private bool ValidatePasswordComplexity(string password)

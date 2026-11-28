@@ -378,6 +378,18 @@ class ClassAnalysisResponse(BaseModel):
     recommended_actions: List[str]
     student_count: int
 
+def _assert_owns_content(session, current_user: UserTokenData, content_id: int) -> None:
+    """Audit des accès du 28/11/2026 : tout professeur lisait l'audience, la
+    complétion et les scores du contenu d'un autre. Auteur ou admin seulement."""
+    if (current_user.role or "").lower() == "admin":
+        return
+    row = session.query(Subject.AuthorUserId).filter(Subject.Id == content_id).first()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Contenu introuvable")
+    if row[0] is None or int(row[0]) != int(current_user.user_id):
+        raise HTTPException(status_code=403, detail="Ce contenu ne vous appartient pas.")
+
+
 @teacher_ai_router.post("/teacher/class-analysis", response_model=ClassAnalysisResponse)
 async def get_class_analysis(
     body: ClassAnalysisRequest,
@@ -389,6 +401,7 @@ async def get_class_analysis(
     cutoff_90 = now - timedelta(days=90)
 
     try:
+        _assert_owns_content(session, current_user, body.content_id)
         enrollments = (
             session.query(Enrollment)
             .filter(Enrollment.SubjectId == body.content_id, Enrollment.IsDeleted == False)
@@ -513,6 +526,8 @@ async def get_class_analysis(
             "student_count": student_count,
         }
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"class_analysis error for content {body.content_id}: {e}")
         raise HTTPException(status_code=500, detail="Analyse collective indisponible")
@@ -544,6 +559,7 @@ async def get_content_impact(
         subject = session.query(Subject).filter(Subject.Id == content_id).first()
         if not subject:
             raise HTTPException(status_code=404, detail="Contenu introuvable")
+        _assert_owns_content(session, current_user, content_id)
 
         enrollments = (
             session.query(Enrollment)
@@ -2359,11 +2375,36 @@ class AnalyzeContentUploadResponse(BaseModel):
     extraction_warning: Optional[str] = None
 
 
+def _assert_public_url(file_url: str) -> None:
+    """
+    Audit des accès du 28/11/2026 : file_url vient du client et était
+    téléchargé tel quel (requête forgée vers 127.0.0.1, le réseau interne ou
+    les métadonnées de l'instance). Seules les adresses http(s) dont toutes
+    les résolutions sont publiques passent.
+    """
+    import ipaddress
+    import socket
+    from urllib.parse import urlparse
+
+    parsed = urlparse(file_url or "")
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        raise HTTPException(status_code=400, detail="Adresse de fichier invalide.")
+    try:
+        infos = socket.getaddrinfo(parsed.hostname, parsed.port or (443 if parsed.scheme == "https" else 80))
+    except Exception:
+        raise HTTPException(status_code=502, detail="Fichier déposé injoignable pour l'analyse automatique.")
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if not ip.is_global or ip.is_multicast:
+            raise HTTPException(status_code=400, detail="Adresse de fichier non autorisée.")
+
+
 def _download_for_analysis(file_url: str) -> tuple[bytes, Optional[str]]:
     """Télécharge le fichier déposé pour analyse. Lève HTTPException si trop
     volumineux ou injoignable  jamais d'attente indéfinie (cas limite Module 8)."""
+    _assert_public_url(file_url)
     try:
-        resp = _requests.get(file_url, timeout=_ANALYSIS_DOWNLOAD_TIMEOUT_S, stream=True)
+        resp = _requests.get(file_url, timeout=_ANALYSIS_DOWNLOAD_TIMEOUT_S, stream=True, allow_redirects=False)
         resp.raise_for_status()
     except Exception as e:
         logger.warning(f"[Module8] Téléchargement du fichier à analyser échoué : {e}")

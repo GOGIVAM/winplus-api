@@ -82,6 +82,12 @@ public class AnnouncementController : ControllerBase
         try
         {
             var announcement = await _announcementService.GetAnnouncementByIdAsync(id);
+            // Audit des accès du 28/11/2026 : brouillons et annonces programmées
+            // lisibles sans compte par leur numéro. Hors admin : publiées seulement.
+            var isAdmin = User.Identity?.IsAuthenticated == true && User.IsInRole("admin");
+            if (announcement != null && !isAdmin &&
+                (!announcement.IsPublished || announcement.PublishedAt > DateTime.UtcNow))
+                announcement = null;
             if (announcement == null)
                 return NotFound(new { success = false, error = "Announcement not found" });
 

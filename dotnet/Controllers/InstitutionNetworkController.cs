@@ -315,7 +315,8 @@ public class InstitutionNetworkController : ControllerBase
             .ToListAsync();
 
         var students = await _db.InstitutionStudents.AsNoTracking()
-            .Where(s => institutionIds.Contains(s.InstitutionId) && s.Student != null && !s.Student.IsDeleted)
+            .Where(s => institutionIds.Contains(s.InstitutionId) && s.Student != null && !s.Student.IsDeleted
+                && s.IsActive && s.ConfirmationStatus == InstitutionAttachmentStatuses.Accepted) // audit des accès du 28/11/2026
             .Select(s => new
             {
                 s.StudentId,

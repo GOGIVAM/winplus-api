@@ -70,7 +70,8 @@ public class InstitutionBulletinsController : ControllerBase
                 .Where(m => m.StudyGroupId == req.GroupId && m.Role != InstitutionTeachersController.TeacherRole && m.UserId != me)
                 .Select(m => m.UserId).ToListAsync();
             var own = await _db.InstitutionStudents.AsNoTracking()
-                .Where(s => s.InstitutionId == institutionId && members.Contains(s.StudentId) && s.IsActive)
+                .Where(s => s.InstitutionId == institutionId && members.Contains(s.StudentId) && s.IsActive
+                    && s.ConfirmationStatus == InstitutionAttachmentStatuses.Accepted)
                 .Select(s => s.StudentId).ToListAsync();
 
             var list = new List<BulletinData>();
@@ -207,7 +208,8 @@ public class InstitutionBulletinsController : ControllerBase
         await _db.Users.Where(u => u.Id == userId).Select(u => u.InstitutionId).FirstOrDefaultAsync();
 
     private Task<bool> IsOwnStudentAsync(int institutionId, int studentId) =>
-        _db.InstitutionStudents.AnyAsync(s => s.InstitutionId == institutionId && s.StudentId == studentId && s.IsActive);
+        _db.InstitutionStudents.AnyAsync(s => s.InstitutionId == institutionId && s.StudentId == studentId && s.IsActive
+            && s.ConfirmationStatus == InstitutionAttachmentStatuses.Accepted); // audit des accès du 28/11/2026
 
     private async Task<BulletinData?> ComputeAsync(int institutionId, int ownerUserId, int studentId, DateTime from, DateTime to)
     {

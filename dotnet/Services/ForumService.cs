@@ -176,11 +176,11 @@ public class ForumService : IForumService
     public async Task<ForumPostListResponse> GetPostsAsync(int threadId)
     {
         var thread = await _db.ForumThreads.FindAsync(threadId);
-        if (thread != null && !thread.IsDeleted)
-        {
-            thread.ViewsCount += 1;
-            await _db.SaveChangesAsync();
-        }
+        // Audit des accès du 28/11/2026 : les réponses d'un sujet supprimé restaient servies.
+        if (thread == null || thread.IsDeleted)
+            throw new KeyNotFoundException("Sujet introuvable.");
+        thread.ViewsCount += 1;
+        await _db.SaveChangesAsync();
 
         var posts = await _db.ForumPosts
             .Where(p => p.ThreadId == threadId && !p.IsDeleted && !p.IsHidden)

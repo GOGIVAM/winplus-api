@@ -60,6 +60,8 @@ public class QuizzesController : ControllerBase
         var quiz = await _quizService.GetQuizByIdAsync(id, viewer);
         if (quiz == null)
             return NotFound(new { message = "Quiz not found" });
+        if (viewer is int v && !await CanUseExamQuizAsync(id, v))
+            return ExamAccessRequired();
 
         return Ok(quiz);
     }
@@ -224,6 +226,8 @@ public class QuizzesController : ControllerBase
             if (userId == 0)
                 return Unauthorized(new { message = "User not authenticated" });
 
+            if (!await CanUseExamQuizAsync(quizId, userId))
+                return ExamAccessRequired();
             var result = await _quizService.SubmitQuizAttemptAsync(quizId, userId, request);
             try { await _dailyScore.UpsertDailyScoreAsync(userId, (decimal)result.Score); } catch { /* best-effort */ }
             return Ok(result);
@@ -299,6 +303,67 @@ public class QuizzesController : ControllerBase
         var attempts = await _quizService.GetUserAllQuizAttemptsAsync(userId, page, pageSize);
         return Ok(attempts);
     }
+
+    /// <summary>
+    /// Audit des accès du 28/11/2026 : un quiz tiré d'une épreuve payante
+    /// (ExamId) reprend les énoncés du PDF, et sa soumission renvoie le
+    /// corrigé. Il se lisait et se soumettait sans achat. Accès : admin,
+    /// épreuve gratuite ou couverte (achat, abonnement, auteur), auteur du
+    /// quiz, ou élève à qui il a été donné (devoir d'établissement dans un de
+    /// ses groupes, examen blanc de son établissement, devoir de sa classe).
+    /// Les autres quiz gardent les contrôles existants.
+    /// </summary>
+    private async Task<bool> CanUseExamQuizAsync(int quizId, int userId)
+    {
+        var services = HttpContext.RequestServices;
+        var db = services.GetRequiredService<Backend.Data.ApplicationDbContext>();
+        var quiz = await db.Quizzes.AsNoTracking().Where(q => q.Id == quizId)
+            .Select(q => new { q.ExamId, q.CreatedByUserId }).FirstOrDefaultAsync();
+        if (quiz == null) return true;
+        if (Backend.Extensions.ClaimsPrincipalExtensions.IsAdmin(User) || quiz.CreatedByUserId == userId) return true;
+
+        // Quiz d'une formation (examen final ou quiz de leçon hors aperçu) :
+        // formation gratuite, instructeur, ou inscription active.
+        var courseIds = await db.Courses.AsNoTracking().Where(c => c.FinalExamQuizId == quizId).Select(c => c.Id)
+            .Union(db.CourseLessons.AsNoTracking().Where(l => l.QuizId == quizId && !l.IsPreview).Select(l => l.CourseId))
+            .ToListAsync();
+        if (courseIds.Count > 0)
+            return await db.Courses.AnyAsync(c => courseIds.Contains(c.Id) && (c.IsFree || c.Price <= 0 || c.InstructorId == userId))
+                || await db.CourseEnrollments.AnyAsync(e => courseIds.Contains(e.CourseId) && e.UserId == userId && e.IsActive);
+
+        if (quiz.ExamId is not int examId) return true;
+
+        var subjectId = await db.Exams.AsNoTracking().Where(e => e.Id == examId).Select(e => e.SubjectId).FirstOrDefaultAsync();
+        if (subjectId is int sid)
+        {
+            var subject = await db.Subjects.FirstOrDefaultAsync(s => s.Id == sid);
+            if (subject == null || subject.Price <= 0
+                || await services.GetRequiredService<IContentAccessService>().HasPaidContentAccessAsync(userId, subject, false))
+                return true;
+        }
+        else return true; // épreuve sans sujet : jamais vendue
+
+        // Celui qui a donné le quiz (devoir, examen blanc, devoir de classe) le prévisualise.
+        if (await db.InstitutionHomework.AnyAsync(h => h.QuizId == quizId && h.CreatedByUserId == userId)
+            || await db.InstitutionMockExams.AnyAsync(m => m.QuizId == quizId && m.CreatedByUserId == userId)
+            || await db.Assignments.AnyAsync(a => a.QuizId == quizId && a.TeacherId == userId))
+            return true;
+        if (await db.InstitutionHomework.AnyAsync(h => h.QuizId == quizId
+                && db.StudyGroupMembers.Any(m => m.StudyGroupId == h.StudyGroupId && m.UserId == userId)))
+            return true;
+        if (await db.InstitutionMockExams.AnyAsync(m => m.QuizId == quizId
+                && db.InstitutionStudents.Any(s => s.InstitutionId == m.InstitutionId && s.StudentId == userId && s.IsActive)))
+            return true;
+        return await db.Assignments.AnyAsync(a => a.QuizId == quizId
+                && db.TeacherClassStudents.Any(cs => cs.TeacherClassId == a.TeacherClassId && cs.StudentId == userId));
+    }
+
+    private ObjectResult ExamAccessRequired() => StatusCode(403, new
+    {
+        code = "exam_access_required",
+        error = "exam_access_required",
+        message = "Achetez cette épreuve ou un abonnement qui la couvre pour lancer l'évaluation.",
+    });
 
     /// <summary>
     /// « Mode évaluation » : récupère le quiz chronométré rattaché à cette
