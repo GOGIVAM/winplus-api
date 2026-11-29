@@ -10,15 +10,19 @@ jobs:
     # true) : c'est alors build-images.yml qui déploie (deploy/docker/deploy.sh).
     if: vars.DOCKER_DEPLOY_PROD != 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Deploy via SSH
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: 56.228.79.206
-          username: ubuntu
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          script_stop: true
-          script: |
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        # Sans action tierce (appleboy/ssh-action bloquée par la politique des
+        # actions du compte) : même méthode que build-images.yml.
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          ssh-keyscan -T 15 56.228.79.206 >> ~/.ssh/known_hosts 2>/dev/null
+          S="/tmp/winplus-deploy-${GITHUB_RUN_ID}-${GITHUB_JOB}.sh"
+          ssh -i ~/.ssh/deploy -o BatchMode=yes ubuntu@56.228.79.206 "cat > $S" <<'REMOTE'
             set -e
             cd ~/winplus-repo
             OLD_HEAD=$(git rev-parse HEAD)
@@ -57,3 +61,6 @@ jobs:
             sleep 2
             sudo systemctl is-active winplus-fastapi
             sudo systemctl is-active winplus-backend
+
+          REMOTE
+          ssh -i ~/.ssh/deploy -o BatchMode=yes -o ServerAliveInterval=30 ubuntu@56.228.79.206 "bash -e $S < /dev/null; rc=\$?; rm -f $S; exit \$rc"

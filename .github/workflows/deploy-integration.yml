@@ -31,19 +31,24 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Mise a jour du clone (winplus-tests)
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: 56.228.79.206
-          username: ubuntu
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          script_stop: true
-          script: |
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        # Sans action tierce (appleboy/ssh-action bloquée par la politique des
+        # actions du compte) : même méthode que build-images.yml.
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          ssh-keyscan -T 15 56.228.79.206 >> ~/.ssh/known_hosts 2>/dev/null
+          S="/tmp/winplus-deploy-${GITHUB_RUN_ID}-${GITHUB_JOB}.sh"
+          ssh -i ~/.ssh/deploy -o BatchMode=yes ubuntu@56.228.79.206 "cat > $S" <<'REMOTE'
             set -e
             cd ~/winplus-integration-repo
             git fetch -q origin develop
             git checkout -q develop
             git reset -q --hard origin/develop
             git log --oneline -1
+          REMOTE
+          ssh -i ~/.ssh/deploy -o BatchMode=yes -o ServerAliveInterval=30 ubuntu@56.228.79.206 "bash -e $S < /dev/null; rc=\$?; rm -f $S; exit \$rc"
 
   deploy:
     if: vars.DOCKER_DEPLOY_INTEGRATION != 'true'
@@ -51,14 +56,16 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Deploy via SSH (integration)
-        uses: appleboy/ssh-action@v1.0.3
-        with:
-          host: 56.228.79.206
-          username: ubuntu
-          key: ${{ secrets.DEPLOY_SSH_KEY }}
-          script_stop: true
-          command_timeout: 15m
-          script: |
+        env:
+          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        # Sans action tierce (appleboy/ssh-action bloquée par la politique des
+        # actions du compte) : même méthode que build-images.yml.
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
+          ssh-keyscan -T 15 56.228.79.206 >> ~/.ssh/known_hosts 2>/dev/null
+          S="/tmp/winplus-deploy-${GITHUB_RUN_ID}-${GITHUB_JOB}.sh"
+          ssh -i ~/.ssh/deploy -o BatchMode=yes ubuntu@56.228.79.206 "cat > $S" <<'REMOTE'
             set -e
             cd ~/winplus-integration-repo
             git fetch origin develop
@@ -101,3 +108,6 @@ jobs:
               sleep 3
             done
             echo "API d'integration absente apres 90 s"; exit 1
+
+          REMOTE
+          ssh -i ~/.ssh/deploy -o BatchMode=yes -o ServerAliveInterval=30 ubuntu@56.228.79.206 "bash -e $S < /dev/null; rc=\$?; rm -f $S; exit \$rc"
