@@ -48,9 +48,8 @@ public static partial class ApiMessageCatalog
         Add("order.not_yours", "Accès refusé : cette commande ne vous appartient pas.", "Access denied: this order is not yours.");
         Add("order.refund_only_completed", "Seules les commandes complétées peuvent faire l'objet d'un remboursement.", "Only completed orders can be refunded.");
         Add("order.topup_not_refundable",
-            "Une recharge de portefeuille ne fait pas l'objet d'un remboursement : le montant est disponible sur votre solde et peut être retiré.",
-            "A wallet top-up cannot be refunded: the amount is available in your balance and can be withdrawn.",
-            "Une recharge de portefeuille ne fait pas l'objet d'un remboursement : le montant est disponible sur ton solde et peut être retiré.");
+            "Une recharge de portefeuille ne fait pas l'objet d'un remboursement : le montant est disponible sur ton solde et peut être retiré.",
+            "A wallet top-up cannot be refunded: the amount is available in your balance and can be withdrawn.");
         Add("order.balance_payment_in_progress", "Un autre paiement sur votre solde est en cours de traitement. Réessayez dans un instant.",
             "Another payment from your balance is being processed. Try again in a moment.");
         AddPattern("order.refund_not_pending", "Cette commande n'est plus en attente de remboursement (statut actuel : {0}).",
@@ -63,11 +62,13 @@ public static partial class ApiMessageCatalog
             "Erreur lors de l'initiation du paiement");
         Add("payment.service_unavailable", "Service de paiement temporairement indisponible. Réessayez dans quelques instants.",
             "The payment service is temporarily unavailable. Try again in a few moments.",
-            "Service de paiement indisponible", "Service de paiement temporairement indisponible. Réessaie dans quelques instants.");
+            "Service de paiement indisponible");
+        AddVariant("payment.service_unavailable", "Service de paiement temporairement indisponible. Réessaie dans quelques instants.",
+            "The payment service is temporarily unavailable. Try again in a few moments.");
         Add("payment.rate_limited", "Trop de tentatives de paiement. Veuillez réessayer dans 10 minutes.", "Too many payment attempts. Please try again in 10 minutes.");
         Add("payment.max_attempts", "Nombre maximum de tentatives atteint.", "Maximum number of attempts reached.");
-        Add("payment.mobile_money_refused", "Le paiement Mobile Money a été refusé. Vérifiez le numéro et réessayez.",
-            "The Mobile Money payment was declined. Check the number and try again.", "Le paiement Mobile Money a été refusé. Vérifie le numéro et réessaie.");
+        Add("payment.mobile_money_refused", "Le paiement Mobile Money a été refusé. Vérifie le numéro et réessaie.",
+            "The Mobile Money payment was declined. Check the number and try again.");
         Add("payment.refund_exceeds", "Le montant du remboursement ne peut pas dépasser le montant du paiement.", "The refund amount cannot exceed the payment amount.");
         Add("payment.cancel_not_allowed", "Les paiements complétés ou remboursés ne peuvent pas être annulés.", "Completed or refunded payments cannot be cancelled.");
         Add("payment.refund_only_completed", "Seuls les paiements complétés peuvent être remboursés.", "Only completed payments can be refunded.");
@@ -91,11 +92,11 @@ public static partial class ApiMessageCatalog
         AddPattern("wallet.topup_above_provider_limit", "Montant supérieur à la limite de NotchPay ({0} FCFA).", "Amount above the NotchPay limit ({0} FCFA).");
         Add("wallet.phone_invalid", "Numéro Mobile Money invalide : 9 chiffres commençant par 6.", "Invalid Mobile Money number: 9 digits starting with 6.",
             "Numéro Mobile Money invalide : 9 chiffres commençant par 6 (ex. 6XXXXXXXX).");
-        Add("wallet.operator_invalid", "Opérateur invalide : choisissez MTN MoMo ou Orange Money.", "Invalid operator: choose MTN MoMo or Orange Money.",
-            "Opérateur invalide : choisis MTN MoMo ou Orange Money.");
-        Add("wallet.concurrent_operation", "Une autre opération sur votre solde est en cours. Réessayez dans un instant.",
-            "Another operation on your balance is in progress. Try again in a moment.",
-            "Une autre opération sur ton solde est en cours. Réessaie dans un instant.", "Opération concurrente en cours sur ce portefeuille. Réessaie.");
+        Add("wallet.operator_invalid", "Opérateur invalide : choisis MTN MoMo ou Orange Money.", "Invalid operator: choose MTN MoMo or Orange Money.");
+        Add("wallet.concurrent_operation", "Une autre opération sur ton solde est en cours. Réessaie dans un instant.",
+            "Another operation on your balance is in progress. Try again in a moment.");
+        AddVariant("wallet.concurrent_operation", "Opération concurrente en cours sur ce portefeuille. Réessaie.",
+            "Another operation on this wallet is in progress. Try again.");
         Add("wallet.debit_amount_invalid", "Montant de débit invalide.", "Invalid debit amount.");
         Add("wallet.debit_individual_only", "Un débit porte toujours sur un portefeuille individuel.", "A debit always applies to an individual wallet.");
         Add("wallet.entry_amount_zero", "Une écriture de portefeuille porte un montant non nul.", "A wallet entry must have a non-zero amount.");

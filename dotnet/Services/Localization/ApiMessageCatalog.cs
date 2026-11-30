@@ -36,6 +36,7 @@ public static partial class ApiMessageCatalog
         RegisterCommon();
         RegisterAuth();
         RegisterPayments();
+        RegisterTutoring();
     }
 
     /// <summary>Texte ramené à sa forme de comparaison : casse, espaces et point final ignorés.</summary>
@@ -56,6 +57,12 @@ public static partial class ApiMessageCatalog
         foreach (var text in aliases.Append(fr).Append(en))
             ByText.TryAdd(Normalize(text), message);
     }
+
+    /// <summary>
+    /// Autre rédaction française du même refus, qui doit RESTER telle quelle en français : le tutoiement des écrans de
+    /// l'élève et du professeur est voulu, le catalogue ne le transforme pas en vouvoiement. Même code, même anglais.
+    /// </summary>
+    private static void AddVariant(string code, string fr, string en) => ByText.TryAdd(Normalize(fr), new ApiMessage(code, fr, en));
 
     /// <summary>
     /// Déclare un message à valeur insérée. Dans les gabarits, <c>{0}</c>, <c>{1}</c>… désignent les valeurs ; le

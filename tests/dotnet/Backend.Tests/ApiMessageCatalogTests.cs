@@ -22,7 +22,10 @@ namespace Backend.Tests
         [InlineData("Commande non trouvée", "order.not_found", "Commande introuvable.", "Order not found.")]
         [InlineData("Internal server error", "common.server_error", "Une erreur est survenue sur le serveur. Réessayez dans un instant.", "Something went wrong on the server. Try again in a moment.")]
         [InlineData("Invalid email or password", "auth.invalid_credentials", "E-mail ou mot de passe incorrect.", "Incorrect email or password.")]
-        [InlineData("  Trop de tentatives.   Demande un nouveau code. ", "auth.code_too_many_attempts", "Trop de tentatives. Demandez un nouveau code.", "Too many attempts. Request a new code.")]
+        [InlineData("Too many failed attempts. Please request a new code.", "auth.code_too_many_attempts", "Trop de tentatives. Demandez un nouveau code.", "Too many attempts. Request a new code.")]
+        // Le tutoiement d'un écran est voulu : la rédaction française d'origine reste telle quelle.
+        [InlineData("  Trop de tentatives.   Demande un nouveau code. ", "auth.code_too_many_attempts", "Trop de tentatives. Demande un nouveau code.", "Too many attempts. Request a new code.")]
+        [InlineData("Une autre opération sur ton solde est en cours. Réessaie dans un instant.", "wallet.concurrent_operation", "Une autre opération sur ton solde est en cours. Réessaie dans un instant.", "Another operation on your balance is in progress. Try again in a moment.")]
         public void Texte_connu_dans_une_langue_ou_l_autre_donne_le_meme_code_et_les_deux_redactions(string texte, string code, string fr, string en)
         {
             var m = ApiMessageCatalog.Find(texte);
@@ -120,6 +123,11 @@ namespace Backend.Tests
             "Controllers/SimulatedPaymentsController.cs", "Controllers/WalletController.cs", "Controllers/WithdrawalsController.cs",
             "Controllers/SubscriptionsController.cs", "Controllers/PromoCodesController.cs", "Controllers/AdminRefundsController.cs",
             "Controllers/AdminWithdrawalsController.cs", "Controllers/AdminWalletController.cs", "Controllers/AdminOrdersController.cs",
+            // Tutorat
+            "Controllers/TutorProfileController.cs", "Controllers/TutorBookingController.cs", "Controllers/TutorReviewController.cs", "Controllers/TutorAssignmentController.cs",
+            "Controllers/TutorInsightsController.cs", "Controllers/TutorSessionMaterialController.cs", "Controllers/TutorVerificationController.cs",
+            "Controllers/AdminTutorVerificationController.cs", "Controllers/AdminTutorReviewsController.cs", "Controllers/AdminSupervisionController.cs", "Controllers/TutorEngagementController.cs",
+            "Controllers/TutorPolicyController.cs", "Controllers/VisioController.cs",
         };
 
         private static string RacineDotnet()
@@ -162,7 +170,7 @@ namespace Backend.Tests
             foreach (var rel in FichiersConvertis)
             {
                 var chemin = Path.Combine(racine, rel.Replace('/', Path.DirectorySeparatorChar));
-                if (!File.Exists(chemin)) continue;
+                Assert.True(File.Exists(chemin), "contrôleur déclaré converti mais introuvable : " + rel);
                 foreach (var ligne in File.ReadLines(chemin))
                 {
                     if (ligne.Contains("_logger")) continue;

@@ -52,10 +52,12 @@ public static partial class ApiMessageCatalog
         Add("auth.token_refreshed", "Session prolongée.", "Token refreshed successfully.");
         Add("auth.code_required", "Le code est requis.", "The code is required.");
         Add("auth.code_incorrect", "Code incorrect.", "Incorrect code.", "Invalid verification code");
-        Add("auth.code_expired", "Code expiré. Demandez un nouveau code.", "This code has expired. Request a new one.", "Code expiré. Demande un nouveau code.", "Verification code has expired");
+        Add("auth.code_expired", "Code expiré. Demandez un nouveau code.", "This code has expired. Request a new one.", "Verification code has expired");
+        AddVariant("auth.code_expired", "Code expiré. Demande un nouveau code.", "This code has expired. Request a new one.");
         Add("auth.code_missing", "Aucun code en attente.", "No code is pending.", "No verification code found");
         Add("auth.code_too_many_attempts", "Trop de tentatives. Demandez un nouveau code.", "Too many attempts. Request a new code.",
-            "Trop de tentatives. Demande un nouveau code.", "Too many failed attempts. Please request a new code.");
+            "Too many failed attempts. Please request a new code.");
+        AddVariant("auth.code_too_many_attempts", "Trop de tentatives. Demande un nouveau code.", "Too many attempts. Request a new code.");
         Add("auth.code_sent", "Code de confirmation envoyé par e-mail.", "Confirmation code sent by email.", "Code de confirmation envoyé par email.", "Verification code sent to your email");
         Add("auth.code_send_failed", "Le code n'a pas pu être envoyé. Réessayez dans un instant.", "The code could not be sent. Try again in a moment.", "Erreur lors de l'envoi du code.");
         Add("auth.verification_error", "La vérification n'a pas abouti. Réessayez dans un instant.", "Verification failed. Try again in a moment.",
