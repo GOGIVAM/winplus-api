@@ -55,7 +55,7 @@ def frozen(monkeypatch):
 @pytest.fixture
 def env(monkeypatch, sqlite_database):
     db = sqlite_database(ec, [dbm.ExamCoachPlanAI, dbm.QuizAttempt, dbm.DailyScore, dbm.LearningHistory,
-                              dbm.Enrollment, dbm.Subject])
+                              dbm.Enrollment, dbm.Subject, dbm.ParentStudentLink])
     app = FastAPI()
     app.include_router(ec.exam_coach_router, prefix="/api/exam-coach")
     client = TestClient(app, raise_server_exceptions=False)
@@ -541,3 +541,26 @@ def test_micro_intervention_reports_failure_without_an_http_error(env, headers_f
     monkeypatch.setattr(ec, "Database", lambda: Db())
     r = env.get("/api/exam-coach/micro-intervention/7", headers=headers_for(7))
     assert r.status_code == 200 and r.json() == {"success": False, "trigger": False, "data": None}
+
+
+# ── Veille parentale (30/11) ────────────────────────────────────────────────
+
+def test_a_linked_parent_generates_the_plan_of_the_child_not_his_own(env, headers_for):
+    env.analyzer({"success": False})
+    env.db.add(dbm.ParentStudentLink(Id=1, ParentId=5, StudentId=20, Status="accepted"))
+    r = env.post(URL_GEN, json={**GEN, "user_id": 20, "exam_date": iso(40)}, headers=headers_for(5, "parent"))
+    assert r.status_code == 200
+    assert [row.UserId for row in env.db.all(dbm.ExamCoachPlanAI)] == [20]
+
+
+def test_an_unlinked_parent_cannot_generate_for_a_child(env, headers_for):
+    env.analyzer({"success": False})
+    r = env.post(URL_GEN, json={**GEN, "user_id": 20, "exam_date": iso(40)}, headers=headers_for(5, "parent"))
+    assert r.status_code == 403
+    assert env.db.all(dbm.ExamCoachPlanAI) == []
+
+
+def test_a_student_asking_for_someone_else_still_gets_his_own_plan(env, headers_for):
+    env.analyzer({"success": False})
+    env.post(URL_GEN, json={**GEN, "user_id": 20, "exam_date": iso(40)}, headers=headers_for(7))
+    assert [row.UserId for row in env.db.all(dbm.ExamCoachPlanAI)] == [7]
