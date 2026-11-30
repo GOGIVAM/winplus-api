@@ -116,6 +116,9 @@ public static partial class ApiMessageCatalog
         Add("link.own_invitation", "Vous ne pouvez pas accepter votre propre invitation.", "You cannot accept your own invitation.");
         Add("link.teacher_student_only", "La liaison doit être entre un professeur et un élève.", "The link must be between a teacher and a student.");
 
+        Add("group.members_related_only", "Tu ne peux ajouter que des personnes avec qui tu es déjà en relation (lien, classe, groupe ou conversation).",
+            "You can only add people you are already connected with (link, class, group or conversation).");
+
         // Devoirs
         Add("homework.not_found", "Devoir introuvable.", "Homework not found.");
         Add("homework.not_found_or_not_allowed", "Devoir introuvable ou non autorisé.", "Homework not found or not allowed.");
