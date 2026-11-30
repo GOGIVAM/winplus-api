@@ -16,7 +16,9 @@ namespace Backend.Controllers;
 [ApiController]
 [Route("api/teacher")]
 [Produces("application/json")]
-[Authorize]
+// Espace professeur : réservé aux professeurs (répétiteurs compris) et à l'administration,
+// comme TeacherClassesController (audit des accès du 30/11 : élèves et établissements y entraient).
+[Authorize(Roles = "teacher,admin")]
 public class TeacherController : ControllerBase
 {
     private readonly ITeacherService _teacherService;
