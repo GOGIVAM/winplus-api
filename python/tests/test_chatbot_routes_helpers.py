@@ -237,10 +237,18 @@ def test_catalog_block_is_added_only_for_students_asking_about_it(loaders):
     assert "[Catalogue]" not in teacher and loaders["catalog"] == 1
 
 
-def test_role_comes_from_the_context_then_from_the_token(loaders):
-    assert cb._build_prompt_from_request(ChatbotContextRequest(role="parent"), _user(7, "student"), "")[1] == "parent"
+def test_role_comes_from_the_token_never_from_the_context(loaders):
+    # Audit du 30/11 : un élève qui envoyait user_context.role="teacher" obtenait la consigne professeur.
+    assert cb._build_prompt_from_request(ChatbotContextRequest(role="parent"), _user(7, "student"), "")[1] == "student"
+    assert cb._build_prompt_from_request(ChatbotContextRequest(role="teacher"), _user(7, "student"), "")[1] == "student"
     assert cb._build_prompt_from_request(None, _user(7, "teacher"), "")[1] == "teacher"
     assert cb._build_prompt_from_request(ChatbotContextRequest(role=None), _user(7, "admin"), "")[1] == "admin"
+
+
+def test_a_student_posing_as_teacher_keeps_the_student_guards(loaders):
+    cb._build_prompt_from_request(ChatbotContextRequest(role="teacher"), _user(7, "student"), "Tu as des annales ?")
+    assert loaders["mistakes"] == [7]          # garde-fous élève appliqués
+    assert loaders["teacher"] == []            # aucun profil professeur chargé
 
 
 def test_quiz_mistakes_are_loaded_for_students_only(loaders):
