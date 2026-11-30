@@ -145,6 +145,7 @@ public static partial class ApiMessageCatalog
 
         // ── Support de séance et comptes-rendus ──────────────────────────────
         Add("session.not_found", "Séance introuvable.", "Session not found.");
+        Add("session.not_found_or_forbidden", "Session introuvable ou non autorisée.", "Session not found or not allowed.");
         Add("session.material.no_topic", "Aucun sujet n'a été indiqué pour cette séance : précise ce que tu veux travailler dans la consigne.", "No topic was given for this session: say what you want to work on in the instructions.");
         Add("session.material.already_shared", "Cette version est déjà partagée.", "This version is already shared.");
         Add("session.material.generate_first", "Génère d'abord le support avec WinAI.", "Generate the material with WinAI first.");

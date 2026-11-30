@@ -16,6 +16,9 @@ public interface ITeachingSessionService
     Task<TeachingSessionDto> EnrollAsync(int studentId, int sessionId, EnrollSessionRequestDto request);
     Task SetSummaryAsync(int teacherId, int sessionId, string summaryText);
 
+    /// <summary>La séance existe et a été créée par ce professeur (même règle que SetSummaryAsync).</summary>
+    Task<bool> IsCreatedByAsync(int teacherId, int sessionId);
+
     /// <summary>
     /// Module 18 : traite une notification NotchPay dont la référence porte le
     /// préfixe "SESS-" (inscription à une session payante), sur le modèle de
