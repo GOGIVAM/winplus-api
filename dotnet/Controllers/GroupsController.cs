@@ -70,17 +70,21 @@ public class GroupsController : ControllerBase
         // Seulement des comptes existants : un identifiant inconnu faisait
         // échouer tout l'enregistrement (clé étrangère) après création du groupe.
         var requested = memberIds.ToList();
-        var validIds = await _db.Users.AsNoTracking()
+        var existingIds = await _db.Users.AsNoTracking()
             .Where(u => requested.Contains(u.Id) && !u.IsDeleted)
             .Select(u => u.Id)
             .ToListAsync();
+        // Audit des accès du 30/11 (décision de Georges) : seules les personnes déjà en relation avec le
+        // créateur sont ajoutées ; les autres sont ignorées et comptées dans la réponse.
+        var linked = await Backend.Services.GroupMemberRelations.LinkedAmongAsync(_db, me, existingIds);
+        var validIds = existingIds.Where(linked.Contains).ToList();
 
         _db.ChatGroupMembers.Add(new ChatGroupMember { ChatGroupId = group.Id, UserId = me, Role = "admin" });
         foreach (var uid in validIds)
             _db.ChatGroupMembers.Add(new ChatGroupMember { ChatGroupId = group.Id, UserId = uid, Role = "member" });
         await _db.SaveChangesAsync();
 
-        return Ok(new { id = group.Id, name = group.Name, memberCount = validIds.Count + 1 });
+        return Ok(new { id = group.Id, name = group.Name, memberCount = validIds.Count + 1, notLinked = requested.Count - validIds.Count });
     }
 
     /// <summary>
@@ -129,13 +133,23 @@ public class GroupsController : ControllerBase
             .Where(u => requested.Contains(u.Id) && !u.IsDeleted)
             .Select(u => u.Id)
             .ToListAsync();
-        var toAdd = valid.Except(existing).ToList();
+        // Audit des accès du 30/11 (décision de Georges) : seules les personnes en relation avec
+        // l'administrateur qui ajoute peuvent l'être ; les autres sont ignorées.
+        var linked = await Backend.Services.GroupMemberRelations.LinkedAmongAsync(_db, me, valid);
+        var toAdd = valid.Where(linked.Contains).Except(existing).ToList();
+        var notLinked = valid.Count(v => !linked.Contains(v) && !existing.Contains(v));
+        if (toAdd.Count == 0 && notLinked > 0)
+            return StatusCode(403, new
+            {
+                error = "Tu ne peux ajouter que des personnes avec qui tu es déjà en relation (lien, classe, groupe ou conversation).",
+                notLinked,
+            });
 
         foreach (var uid in toAdd)
             _db.ChatGroupMembers.Add(new ChatGroupMember { ChatGroupId = id, UserId = uid, Role = "member" });
         await _db.SaveChangesAsync();
 
-        return Ok(new { added = toAdd.Count });
+        return Ok(new { added = toAdd.Count, notLinked });
     }
 
     /// <summary>Mes groupes.</summary>
