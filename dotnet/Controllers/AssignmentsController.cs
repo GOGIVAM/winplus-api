@@ -146,7 +146,11 @@ public class AssignmentsController : ControllerBase
     public async Task<IActionResult> DismissSimilarity([FromBody] DismissSimilarityRequest request)
     {
         var teacherId = User.GetUserId();
-        await _service.DismissSimilarityAsync(teacherId, request.SubmissionAId, request.SubmissionBId);
+        try
+        {
+            await _service.DismissSimilarityAsync(teacherId, request.SubmissionAId, request.SubmissionBId);
+        }
+        catch (KeyNotFoundException ex) { return NotFound(new { success = false, error = ex.Message }); }
         return Ok(new { success = true });
     }
 }

@@ -377,6 +377,13 @@ public class AssignmentService : IAssignmentService
     public async Task DismissSimilarityAsync(int teacherId, int submissionAId, int submissionBId)
     {
         var (idA, idB) = submissionAId < submissionBId ? (submissionAId, submissionBId) : (submissionBId, submissionAId);
+        // Audit des accès du 30/11 : un professeur écartait la similarité entre les copies d'un autre.
+        // Les deux copies doivent relever de devoirs de l'appelant.
+        var owned = await _context.Submissions.AsNoTracking()
+            .Where(s => (s.Id == idA || s.Id == idB) && _context.Assignments.Any(a => a.Id == s.AssignmentId && a.TeacherId == teacherId))
+            .Select(s => s.Id).Distinct().CountAsync();
+        if (idA == idB || owned != 2)
+            throw new KeyNotFoundException("Copies introuvables ou non autorisées.");
         var exists = await _context.SubmissionSimilarityDismissals.AnyAsync(d => d.SubmissionAId == idA && d.SubmissionBId == idB);
         if (!exists)
         {
