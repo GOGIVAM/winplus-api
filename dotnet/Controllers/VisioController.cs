@@ -74,7 +74,38 @@ public class VisioController : ControllerBase
     private sealed record Seance(string Titre, DateTime Debut, DateTime Fin, int AnimateurId, bool Animateur, IReadOnlyList<int> Participants,
         string? Salle = null, bool Enregistrable = true, TimeSpan? Ouverture = null, TimeSpan? Marge = null);
 
-    private static bool TypeValide(string? type) => type is "seance" or "tutorat" or "entretien";
+    private static bool TypeValide(string? type) => type is "seance" or "tutorat" or "entretien" or "rdv";
+
+    /// <summary>
+    /// Salle d'un rendez-vous parent-professeur : dérivée du secret de la visio, de l'identifiant et de la date de
+    /// réservation. Imprévisible sans le secret, propre à chaque réservation (une nouvelle réservation, nouvelle salle),
+    /// sans colonne en base.
+    /// </summary>
+    public static string SalleRendezVous(string? secret, int meetingId, DateTime reserveLe)
+    {
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret ?? ""));
+        var empreinte = hmac.ComputeHash(Encoding.UTF8.GetBytes($"rdv:{meetingId}:{DateTime.SpecifyKind(reserveLe, DateTimeKind.Utc).Ticks}"));
+        return $"winplus-rdv-{meetingId}-{Convert.ToHexString(empreinte, 0, 12).ToLowerInvariant()}";
+    }
+
+    /// <summary>
+    /// Rendez-vous parent-professeur en visio (30/11/2026), réservé et pas annulé : l'enseignant anime, le parent participe.
+    /// Personne d'autre n'y entre, pas même l'enfant ; jamais enregistré (conversation privée sur un élève).
+    /// Ouvert 15 min avant, fermé 30 min après la fin du créneau, comme l'entretien de vérification.
+    /// </summary>
+    private async Task<Seance?> SeanceRendezVous(int id, int me)
+    {
+        var m = await _db.ParentTeacherMeetings.AsNoTracking()
+            .Where(x => x.Id == id && x.Status == "booked" && x.Slot != null && !x.Slot.IsDeleted && x.Slot.Mode == "visio")
+            .Select(x => new { x.TeacherUserId, x.ParentUserId, x.CreatedAt, x.Slot!.StartsAt, x.Slot.DurationMinutes, ChildFirstName = x.Child != null ? x.Child.FirstName : null })
+            .FirstOrDefaultAsync();
+        if (m == null || (m.TeacherUserId != me && m.ParentUserId != me)) return null;
+        var debut = DateTime.SpecifyKind(m.StartsAt, DateTimeKind.Utc);
+        var fin = debut.AddMinutes(m.DurationMinutes > 0 ? m.DurationMinutes : 15);
+        var titre = string.IsNullOrWhiteSpace(m.ChildFirstName) ? "Rendez-vous parent-professeur" : $"Rendez-vous parent-professeur : {m.ChildFirstName}";
+        return new Seance(titre, debut, fin, m.TeacherUserId, m.TeacherUserId == me, new List<int> { m.ParentUserId },
+            Salle: SalleRendezVous(_config["Visio:AppSecret"], id, m.CreatedAt), Enregistrable: false, Ouverture: OuvertureEntretien, Marge: MargeEntretien);
+    }
 
     /// <summary>Entretien de vérification : salle ouverte 15 min avant, fermée 30 min après la fin prévue.</summary>
     private static readonly TimeSpan OuvertureEntretien = TimeSpan.FromMinutes(15);
@@ -86,6 +117,7 @@ public class VisioController : ControllerBase
         "seance" => await SeanceEnseignement(id, me),
         "tutorat" => await SeanceTutorat(id, me),
         "entretien" => await SeanceEntretien(id, me),
+        "rdv" => await SeanceRendezVous(id, me),
         _ => null,
     };
 
@@ -545,6 +577,35 @@ public class VisioController : ControllerBase
                     enAttentePaiement = false, etat, enregistrements = 0,
                 });
             }
+        }
+
+        // Rendez-vous parent-professeur en visio (30/11/2026) : l'enseignant et le parent.
+        var rdvs = await _db.ParentTeacherMeetings.AsNoTracking()
+            .Where(x => x.Status == "booked" && (x.TeacherUserId == me || x.ParentUserId == me)
+                && x.Slot != null && !x.Slot.IsDeleted && x.Slot.Mode == "visio" && x.Slot.StartsAt >= depuis && x.Slot.StartsAt <= jusqua)
+            .Select(x => new
+            {
+                x.Id, x.TeacherUserId, x.Slot!.StartsAt, x.Slot.DurationMinutes,
+                Teacher = x.Teacher != null ? (x.Teacher.FirstName + " " + x.Teacher.LastName).Trim() : "",
+                Parent = x.Parent != null ? (x.Parent.FirstName + " " + x.Parent.LastName).Trim() : "",
+                Child = x.Child != null ? x.Child.FirstName : null,
+            })
+            .ToListAsync();
+        foreach (var x in rdvs)
+        {
+            var debut = DateTime.SpecifyKind(x.StartsAt, DateTimeKind.Utc);
+            var fin = debut.AddMinutes(x.DurationMinutes > 0 ? x.DurationMinutes : 15);
+            var etat = now < debut - OuvertureEntretien ? "a_venir" : now > fin + MargeEntretien ? "terminee" : "ouverte";
+            var enseignant = x.TeacherUserId == me;
+            liste.Add(new
+            {
+                type = "rdv", id = x.Id,
+                titre = string.IsNullOrWhiteSpace(x.Child) ? "Rendez-vous parent-professeur" : $"Rendez-vous parent-professeur : {x.Child}",
+                matiere = (string?)null, debut, fin,
+                role = enseignant ? "animateur" : "participant",
+                animateur = enseignant ? x.Parent : x.Teacher, enfant = (string?)null,
+                enAttentePaiement = false, etat, enregistrements = 0,
+            });
         }
 
         var tries = liste.Cast<dynamic>()

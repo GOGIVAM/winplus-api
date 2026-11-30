@@ -22,6 +22,8 @@ namespace Backend.Controllers;
 /// Les deux :
 ///   GET    /api/meetings/mine                rendez-vous à venir
 ///   POST   /api/meetings/{id}/cancel         annuler (l'autre partie est prévenue)
+/// Mode visio (30/11/2026) : le rendez-vous se tient dans la visio WinPlus (VisioController, type « rdv »), salle
+/// privée de l'enseignant et du parent ; « visioPath » dans /mine.
 /// </summary>
 [ApiController]
 [Route("api/meetings")]
@@ -205,8 +207,10 @@ public class ParentTeacherMeetingsController : ControllerBase
         await Notify(slot.TeacherUserId, new("Nouveau rendez-vous parent", "New parent appointment"),
             new($"{Name(parent)} (parent de {child?.FirstName}) a réservé le {Fmt(slot.StartsAt)}" + (meeting.Topic != null ? $" : « {meeting.Topic} »." : "."),
                 $"{Name(parent)} (parent of {child?.FirstName}) has booked {FmtEn(slot.StartsAt)}" + (meeting.Topic != null ? $": \"{meeting.Topic}\"." : ".")), meeting.Id);
+        var visio = slot.Mode == "visio";
         await Notify(me, new("Rendez-vous confirmé", "Appointment confirmed"),
-            new($"Rendez-vous avec {Name(slot.Teacher)} le {Fmt(slot.StartsAt)}.", $"Appointment with {Name(slot.Teacher)} on {FmtEn(slot.StartsAt)}."), meeting.Id);
+            new($"Rendez-vous avec {Name(slot.Teacher)} le {Fmt(slot.StartsAt)}." + (visio ? " Il se tient dans la visio WinPlus : bouton « Rejoindre » de vos rendez-vous, 15 minutes avant." : ""),
+                $"Appointment with {Name(slot.Teacher)} on {FmtEn(slot.StartsAt)}." + (visio ? " It takes place in the WinPlus video room: Join button in your appointments, 15 minutes before." : "")), meeting.Id);
         return Ok(new { data = new { meeting.Id }, success = true });
     }
 
@@ -226,6 +230,8 @@ public class ParentTeacherMeetingsController : ControllerBase
             {
                 m.Id, startsAt = m.Slot!.StartsAt, m.Slot.DurationMinutes, m.Slot.Mode, m.Slot.Location, m.Topic,
                 teacher = Name(m.Teacher), parent = Name(m.Parent), child = Name(m.Child), asTeacher = m.TeacherUserId == me,
+                // Visio WinPlus (30/11/2026) : salle privée de l'enseignant et du parent, ouverte 15 min avant.
+                visioPath = m.Slot.Mode == "visio" ? $"/visio/rdv/{m.Id}" : null,
             }),
             success = true,
         });
