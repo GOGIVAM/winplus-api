@@ -8,7 +8,8 @@ Utilise SQLAlchemy ORM pour PostgreSQL avec les schémas ASP.NET.
 
 import os
 from sqlalchemy import create_engine, Column, Integer, String, Boolean, Numeric, DateTime, Date, Text, ForeignKey, func, and_, or_, desc, text
-from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy import JSON
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker, relationship
 from datetime import datetime
@@ -252,6 +253,8 @@ class ChatMessage(Base):
     ConversationId = Column(Integer, ForeignKey('Conversations.Id'), nullable=False)
     Role = Column(String(20), nullable=False)
     Content = Column(Text, nullable=False)
+    # Colonne jsonb existante (pièces jointes ; cartes de répétiteurs recommandés par WinAI, type « tutors »).
+    Attachments = Column(JSON().with_variant(JSONB(), "postgresql"), nullable=True)
     TokensUsed = Column(Integer)
     GenerationTimeMs = Column(Integer)
     CreatedAt = Column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)

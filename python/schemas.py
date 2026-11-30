@@ -256,6 +256,9 @@ class ChatbotContextRequest(BaseModel):
     force_language: Optional[str] = None                       # "french" | "english" | "pidgin"
     recent_activity: Optional[List[Dict[str, Any]]] = []       # [{"type": "quiz", "subjectTitle": "Maths", "score": 58}]
     navigation_history: Optional[List[Dict[str, Any]]] = []    # [{"path": "/subjects/1", "title": "Trigonométrie"}]
+    # Recommandation de répétiteurs (30/11/2026) : critères et répétiteurs choisis par l'API .NET (recherche publique).
+    # WinAI ne présente que cette liste ; None quand le message ne demande pas de répétiteur.
+    tutor_request: Optional[Dict[str, Any]] = None
 
 
 class ChatRequest(BaseModel):

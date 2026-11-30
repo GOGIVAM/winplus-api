@@ -30,6 +30,8 @@ public class ChatbotController : ControllerBase
     /// <summary>Lot 9.7a (18.2) : température et longueur maximale réglables dans l'admin.</summary>
     private readonly IPlatformSettings? _platformSettings;
 
+    private readonly ITutorRecommendationService? _tutorRecommendations;
+
     public ChatbotController(
         IChatbotService chatbotService,
         ApplicationDbContext dbContext,
@@ -37,9 +39,11 @@ public class ChatbotController : ControllerBase
         ITokenTopUpService topUp,
         IHttpClientFactory httpClientFactory,
         ILogger<ChatbotController> logger,
-        IPlatformSettings? platformSettings = null)
+        IPlatformSettings? platformSettings = null,
+        ITutorRecommendationService? tutorRecommendations = null)
     {
         _platformSettings = platformSettings;
+        _tutorRecommendations = tutorRecommendations;
         _chatbotService = chatbotService;
         _dbContext = dbContext;
         _aiQuota = aiQuota;
@@ -587,6 +591,34 @@ public class ChatbotController : ControllerBase
     /// POST /api/chatbot/stream
     /// SSE  crée la conversation/message utilisateur, proxie le stream FastAPI, ré-émet les chunks.
     /// </summary>
+    private static readonly JsonSerializerOptions CamelCase = new(JsonSerializerDefaults.Web);
+
+    /// <summary>
+    /// Ce que WinAI reçoit d'une recommandation : critères appliqués et cartes (mêmes champs que le client, en snake_case
+    /// côté Python). Le service Python l'ajoute à la consigne et l'enregistre avec le message de WinAI (cartes rejouées
+    /// à la réouverture de la conversation).
+    /// </summary>
+    public static object TutorRequestForAi(TutorRecommendation r) => new
+    {
+        for_student_first_name = r.ForStudentFirstName,
+        subject = r.Subject,
+        subject_source = r.SubjectSource,
+        weak_subjects = r.WeakSubjects,
+        level = r.Level,
+        city = r.City,
+        mode = r.Mode,
+        max_hourly_rate_xaf = r.MaxHourlyRateXaf,
+        relaxed = r.Relaxed,
+        tutors = r.Tutors.Select(t => new
+        {
+            user_id = t.UserId, name = t.Name, avatar_url = t.AvatarUrl, title = t.Title,
+            from_hourly_rate_xaf = t.FromHourlyRateXaf, average_rating = t.AverageRating, review_count = t.ReviewCount,
+            subjects = t.Subjects, levels = t.Levels, is_diploma_verified = t.IsDiplomaVerified,
+            is_in_person_verified = t.IsInPersonVerified, offers_online = t.OffersOnline, offers_in_person = t.OffersInPerson,
+            endorsed_by_institutions = t.EndorsedByInstitutions, next_available_slot = t.NextAvailableSlot, subject = t.Subject,
+        }),
+    };
+
     [HttpPost("stream")]
     public async Task StreamChat([FromBody] StreamChatRequest request, CancellationToken cancellationToken)
     {
@@ -792,6 +824,18 @@ public class ChatbotController : ControllerBase
             // IChatbotService.GetLiveProfileContextAsync).
             var liveProfile = await _chatbotService.GetLiveProfileContextAsync(userId);
 
+            // Recommandation de répétiteurs (30/11/2026) : demande d'un élève, ou d'un parent pour son enfant lié.
+            // Le choix est fait ici par la recherche publique des répétiteurs ; WinAI ne présente que cette liste.
+            TutorRecommendation? tutorRecommendation = null;
+            if (_tutorRecommendations != null && _tutorRecommendations.IsTutorRequest(request.Message))
+            {
+                try { tutorRecommendation = await _tutorRecommendations.RecommendAsync(userId, request.Message, cancellationToken); }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    _logger.LogWarning(ex, "Recommandation de répétiteurs impossible pour {UserId}", userId);
+                }
+            }
+
             // Module 13 (lot 6) : ce même endpoint est le chemin principal du
             // frontend web pour l'onglet WinAI parent (ParentWinAITab.tsx),
             // qui envoie déjà un `user_context.role`/`child_ids` dans le
@@ -838,6 +882,7 @@ public class ChatbotController : ControllerBase
                     enrolled_subjects = liveProfile.EnrolledSubjects.Select(s => new { id = s.SubjectId, title = s.Title }),
                     enrolled_courses = liveProfile.EnrolledCourses.Select(c => new { id = c.CourseId, title = c.Title }),
                     force_language = string.IsNullOrEmpty(request.ForceLanguage) ? null : request.ForceLanguage,
+                    tutor_request = tutorRecommendation == null ? null : TutorRequestForAi(tutorRecommendation),
                 }
             };
 
@@ -859,6 +904,13 @@ public class ChatbotController : ControllerBase
                 await Response.WriteAsync("data: {\"error\": \"AI service unavailable\"}\n\ndata: [DONE]\n\n", cancellationToken);
                 await Response.Body.FlushAsync(cancellationToken);
                 return;
+            }
+
+            // Cartes des répétiteurs recommandés, envoyées avant la réponse : le client les attache au message de WinAI.
+            if (tutorRecommendation is { Tutors.Count: > 0 })
+            {
+                await Response.WriteAsync("data: " + JsonSerializer.Serialize(new { tutors = tutorRecommendation.Tutors }, CamelCase) + "\n\n", cancellationToken);
+                await Response.Body.FlushAsync(cancellationToken);
             }
 
             using var stream = await fastApiRes.Content.ReadAsStreamAsync(cancellationToken);

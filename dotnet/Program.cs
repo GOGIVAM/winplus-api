@@ -490,6 +490,8 @@ builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<IExamService, ExamService>();
 builder.Services.AddScoped<IQuizService, QuizService>();
 builder.Services.AddScoped<ITutorProfileService, TutorProfileService>();
+// Recommandation de répétiteurs par WinAI dans le chat (30/11/2026).
+builder.Services.AddScoped<ITutorRecommendationService, TutorRecommendationService>();
 builder.Services.AddScoped<IAssignmentService, AssignmentService>();
 builder.Services.AddScoped<ITeachingSessionService, TeachingSessionService>();
 builder.Services.AddScoped<ITutorRefundService, TutorRefundService>();
