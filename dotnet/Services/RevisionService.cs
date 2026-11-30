@@ -29,22 +29,22 @@ public class RevisionService : IRevisionService
     /// </summary>
     private static readonly System.Linq.Expressions.Expression<Func<Revision, bool>> NotPersonal = r => !r.IsAIGenerated;
 
-    public async Task<RevisionDto?> GetRevisionByIdAsync(int id, int? viewerUserId = null)
+    public async Task<RevisionDto?> GetRevisionByIdAsync(int id, int? viewerUserId = null, bool includeUnpublished = false)
     {
         var revision = await _context.Revisions
             .AsNoTracking()
-            .FirstOrDefaultAsync(r => r.Id == id && !r.IsDeleted
+            .FirstOrDefaultAsync(r => r.Id == id && !r.IsDeleted && (includeUnpublished || r.IsPublished)
                 && (!r.IsAIGenerated || (viewerUserId != null && (r.CreatedByUserId == viewerUserId
                     || (r.CreatedByUserId == null && _context.RevisionEnrollments.Any(e => e.RevisionId == r.Id && e.UserId == viewerUserId))))));
 
         return revision != null ? MapToDto(revision) : null;
     }
 
-    public async Task<IEnumerable<RevisionDto>> GetAllRevisionsAsync(int page = 1, int pageSize = 20)
+    public async Task<IEnumerable<RevisionDto>> GetAllRevisionsAsync(int page = 1, int pageSize = 20, bool includeUnpublished = false)
     {
         var revisions = await _context.Revisions
             .AsNoTracking()
-            .Where(r => !r.IsDeleted)
+            .Where(r => !r.IsDeleted && (includeUnpublished || r.IsPublished))
             .Where(NotPersonal)
             .OrderByDescending(r => r.CreatedAt)
             .Skip((page - 1) * pageSize)
@@ -54,11 +54,11 @@ public class RevisionService : IRevisionService
         return revisions.Select(MapToDto);
     }
 
-    public async Task<IEnumerable<RevisionDto>> GetRevisionsAsync(RevisionSearchFilterDto filter)
+    public async Task<IEnumerable<RevisionDto>> GetRevisionsAsync(RevisionSearchFilterDto filter, bool includeUnpublished = false)
     {
         var query = _context.Revisions
             .AsNoTracking()
-            .Where(r => !r.IsDeleted)
+            .Where(r => !r.IsDeleted && (includeUnpublished || r.IsPublished))
             .Where(NotPersonal);
 
         // Filtres
@@ -96,11 +96,11 @@ public class RevisionService : IRevisionService
         return revisions.Select(MapToDto);
     }
 
-    public async Task<IEnumerable<RevisionDto>> GetRevisionsBySubjectAsync(string subject, int page = 1, int pageSize = 20)
+    public async Task<IEnumerable<RevisionDto>> GetRevisionsBySubjectAsync(string subject, int page = 1, int pageSize = 20, bool includeUnpublished = false)
     {
         var revisions = await _context.Revisions
             .AsNoTracking()
-            .Where(r => r.Subject == subject && !r.IsDeleted)
+            .Where(r => r.Subject == subject && !r.IsDeleted && (includeUnpublished || r.IsPublished))
             .Where(NotPersonal)
             .OrderByDescending(r => r.CreatedAt)
             .Skip((page - 1) * pageSize)
@@ -123,12 +123,12 @@ public class RevisionService : IRevisionService
         return revisions.Select(MapToDto);
     }
 
-    public async Task<IEnumerable<RevisionDto>> SearchRevisionsAsync(string searchTerm, int page = 1, int pageSize = 20)
+    public async Task<IEnumerable<RevisionDto>> SearchRevisionsAsync(string searchTerm, int page = 1, int pageSize = 20, bool includeUnpublished = false)
     {
         var revisions = await _context.Revisions
             .AsNoTracking()
             .Where(NotPersonal)
-            .Where(r => !r.IsDeleted &&
+            .Where(r => !r.IsDeleted && (includeUnpublished || r.IsPublished) &&
                        (r.Title.Contains(searchTerm) ||
                         r.Description != null && r.Description.Contains(searchTerm) ||
                         r.Topic.Contains(searchTerm) ||
