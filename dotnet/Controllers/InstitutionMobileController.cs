@@ -194,8 +194,11 @@ public class InstitutionMobileController : ControllerBase
             var ownerInstitutionId = await _db.Users.AsNoTracking()
                 .Where(u => u.Id == userId).Select(u => u.InstitutionId).FirstOrDefaultAsync();
             var user = await _db.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == email);
+            // T19 (30/11, consentement) : l'élève doit avoir accepté son rattachement et être actif, comme pour
+            // les annonces ; un élève importé mais pas encore confirmé n'est pas mis dans un groupe à son insu.
             var isOwnStudent = user != null && ownerInstitutionId != null && await _db.InstitutionStudents
-                .AnyAsync(s => s.InstitutionId == ownerInstitutionId && s.StudentId == user.Id);
+                .AnyAsync(s => s.InstitutionId == ownerInstitutionId && s.StudentId == user.Id
+                            && s.IsActive && s.ConfirmationStatus == InstitutionAttachmentStatuses.Accepted);
             if (user == null || !isOwnStudent)
                 return NotFound(new { error = "Aucun élève de votre établissement avec cette adresse. Importez-le d'abord dans l'annuaire." });
 
