@@ -7,6 +7,8 @@ using Backend.Extensions;
 using Backend.Models.DTOs;
 using Backend.Services;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 /// <summary>
@@ -1465,9 +1467,11 @@ public class AdminController : ControllerBase
     }
 
     /// <summary>GET /admin/support/threads/{userId}/messages  Messages d'un fil support</summary>
-    [HttpGet("support/threads/{userId:int}/messages")]
-    public async Task<IActionResult> GetSupportThreadMessages(int userId)
+    [HttpGet("support/threads/{userId:entityref}/messages")]
+    public async Task<IActionResult> GetSupportThreadMessages([FromRoute(Name = "userId")] string userIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(userIdRef) is not { } userId) return NotFound();
         try
         {
             var adminIds = await _db.Users
@@ -1506,9 +1510,11 @@ public class AdminController : ControllerBase
     }
 
     /// <summary>POST /admin/support/threads/{userId}/reply  Répondre à un utilisateur</summary>
-    [HttpPost("support/threads/{userId:int}/reply")]
-    public async Task<IActionResult> ReplySupportThread(int userId, [FromBody] SendSupportReply req)
+    [HttpPost("support/threads/{userId:entityref}/reply")]
+    public async Task<IActionResult> ReplySupportThread([FromRoute(Name = "userId")] string userIdRef, [FromBody] SendSupportReply req)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(userIdRef) is not { } userId) return NotFound();
         try
         {
             if (string.IsNullOrWhiteSpace(req.Content))

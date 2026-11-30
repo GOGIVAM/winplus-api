@@ -4,6 +4,8 @@ using Backend.Models.DTOs;
 using Backend.Services;
 using Backend.Extensions;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 /// <summary>
@@ -113,12 +115,14 @@ public class AnalyticsController : ControllerBase
     /// <response code="200">Analytics retournées</response>
     /// <response code="404">Utilisateur non trouvé</response>
     /// <response code="500">Erreur serveur</response>
-    [HttpGet("user/{userId}")]
+    [HttpGet("user/{userId:entityref}")]
     [ProducesResponseType(typeof(UserAnalyticsResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<IActionResult> GetUserAnalytics(int userId)
+    public async Task<IActionResult> GetUserAnalytics([FromRoute(Name = "userId")] string userIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(userIdRef) is not { } userId) return NotFound();
         try
         {
             if (userId <= 0)

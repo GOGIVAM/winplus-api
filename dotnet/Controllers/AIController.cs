@@ -16,6 +16,8 @@ using Backend.Services;
 using Backend.Services.Entitlements;
 using Microsoft.Extensions.DependencyInjection;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 [ApiController]
@@ -199,12 +201,14 @@ namespace Backend.Controllers;
         /// de son point de vue, d'où le crash "Cannot read properties of
         /// undefined (reading 'length')" une fois le 404 corrigé.
         /// </summary>
-        [HttpGet("learning-path/{userId:int}")]
+        [HttpGet("learning-path/{userId:entityref}")]
         [ProducesResponseType(200)]
         [ProducesResponseType(404)]
         [ProducesResponseType(500)]
-        public async Task<IActionResult> GetLearningPath(int userId)
+        public async Task<IActionResult> GetLearningPath([FromRoute(Name = "userId")] string userIdRef)
         {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(userIdRef) is not { } userId) return NotFound();
             // Données d'un élève : lui, ses parents liés ou l'administration.
             if (!await CanReadUserDataAsync(userId))
                 return StatusCode(403, new { message = "Accès refusé à ces données." });
@@ -248,9 +252,11 @@ namespace Backend.Controllers;
         /// GET /api/ai/success-prediction/{userId}
         /// Proxy → Python /api/success-prediction/{userId}
         /// </summary>
-        [HttpGet("success-prediction/{userId:int}")]
-        public async Task<IActionResult> GetSuccessPrediction(int userId, CancellationToken ct)
+        [HttpGet("success-prediction/{userId:entityref}")]
+        public async Task<IActionResult> GetSuccessPrediction([FromRoute(Name = "userId")] string userIdRef, CancellationToken ct)
         {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(userIdRef) is not { } userId) return NotFound();
             if (!await CanReadUserDataAsync(userId))
                 return StatusCode(403, new { message = "Accès refusé à ces données." });
             try

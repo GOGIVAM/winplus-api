@@ -7,6 +7,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 public sealed class AdminReasonBody
@@ -188,9 +190,11 @@ public class AdminPlansController : ControllerBase
     }
 
     /// <summary>Simulation : droits effectifs d'un compte, avec leur origine (fusion gratuit → plan → donateurs).</summary>
-    [HttpGet("entitlements/simulate/{userId:int}")]
-    public async Task<IActionResult> Simulate(int userId)
+    [HttpGet("entitlements/simulate/{userId:entityref}")]
+    public async Task<IActionResult> Simulate([FromRoute(Name = "userId")] string userIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(userIdRef) is not { } userId) return NotFound();
         var exists = await _db.Users.IgnoreQueryFilters().AnyAsync(u => u.Id == userId);
         if (!exists) return NotFound(new { error = "Utilisateur introuvable." });
         var e = await _entitlements.ComputeAsync(userId, HttpContext.RequestAborted);

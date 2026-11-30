@@ -5,6 +5,8 @@ using Backend.Extensions;
 using Backend.Models.DTOs;
 using Backend.Models.Entities;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 [ApiController]
@@ -86,9 +88,11 @@ public class EnrollmentsController : ControllerBase
         }
     }
 
-    [HttpGet("user/{userId}")]
-    public async Task<IActionResult> GetUserEnrollments(int userId)
+    [HttpGet("user/{userId:entityref}")]
+    public async Task<IActionResult> GetUserEnrollments([FromRoute(Name = "userId")] string userIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(userIdRef) is not { } userId) return NotFound();
         try
         {
             if (!CanActOnBehalfOf(userId))
@@ -104,9 +108,11 @@ public class EnrollmentsController : ControllerBase
         }
     }
 
-    [HttpGet("{userId}/{subjectId}")]
-    public async Task<IActionResult> GetEnrollment(int userId, int subjectId)
+    [HttpGet("{userId:entityref}/{subjectId}")]
+    public async Task<IActionResult> GetEnrollment([FromRoute(Name = "userId")] string userIdRef, int subjectId)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(userIdRef) is not { } userId) return NotFound();
         try
         {
             if (!CanActOnBehalfOf(userId))

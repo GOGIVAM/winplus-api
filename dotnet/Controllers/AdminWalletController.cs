@@ -6,6 +6,8 @@ using Backend.Extensions;
 using Backend.Models.Entities;
 using Backend.Services;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 /// <summary>
@@ -186,9 +188,11 @@ public partial class AdminWalletController : ControllerBase
         return Ok(new { data = new { items, total, page, pageSize }, success = true });
     }
 
-    [HttpGet("users/{userId:int}")]
-    public async Task<IActionResult> UserWallet(int userId, [FromQuery] string? source = "all", [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
+    [HttpGet("users/{userId:entityref}")]
+    public async Task<IActionResult> UserWallet([FromRoute(Name = "userId")] string userIdRef, [FromQuery] string? source = "all", [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(userIdRef) is not { } userId) return NotFound();
         var user = await _db.Users.AsNoTracking().IgnoreQueryFilters().Where(u => u.Id == userId)
             .Select(u => new { u.Id, u.FirstName, u.LastName, u.Email, u.Role, u.IsActive, u.IsDeleted })
             .FirstOrDefaultAsync();

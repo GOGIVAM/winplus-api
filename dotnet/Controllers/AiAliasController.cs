@@ -4,6 +4,8 @@ using Backend.Extensions;
 using Backend.Models.DTOs;
 using Backend.Services;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 /// <summary>
@@ -68,9 +70,11 @@ public class AiAliasController : ControllerBase
     /// <summary>
     /// GET /api/success-prediction/{userId}
     /// </summary>
-    [HttpGet("api/success-prediction/{userId:int}")]
-    public async Task<IActionResult> GetSuccessPrediction([FromRoute] int userId, CancellationToken ct)
+    [HttpGet("api/success-prediction/{userId:entityref}")]
+    public async Task<IActionResult> GetSuccessPrediction([FromRoute(Name = "userId")] string userIdRef, CancellationToken ct)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(userIdRef) is not { } userId) return NotFound();
         if (!CanRead(userId, out var effectiveUserId))
             return StatusCode(403, new { success = false, error = "Accès refusé à ces données." });
 
@@ -114,13 +118,15 @@ public class AiAliasController : ControllerBase
     /// /api/ai/personalized-path. On accepte les paramètres en query string, avec
     /// les mêmes valeurs par défaut que le DTO (8 semaines, 10 h/semaine).
     /// </summary>
-    [HttpGet("api/learning-path/{userId:int}")]
+    [HttpGet("api/learning-path/{userId:entityref}")]
     public async Task<IActionResult> GetLearningPath(
-        [FromRoute] int userId,
+        [FromRoute(Name = "userId")] string userIdRef,
         [FromQuery] string? subject = null,
         [FromQuery] int weeks = 8,
         [FromQuery] int hoursPerWeek = 10)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(userIdRef) is not { } userId) return NotFound();
         if (!CanRead(userId, out var effectiveUserId))
             return StatusCode(403, new { success = false, error = "Accès refusé à ces données." });
 
