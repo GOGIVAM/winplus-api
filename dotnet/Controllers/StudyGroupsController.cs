@@ -36,8 +36,6 @@ public class StudyGroupsController : ControllerBase
     private readonly ApplicationDbContext _db;
     private readonly ILogger<StudyGroupsController> _logger;
 
-    private const string CodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
     public StudyGroupsController(ApplicationDbContext db, ILogger<StudyGroupsController> logger)
     {
         _db = db;
@@ -361,15 +359,5 @@ public class StudyGroupsController : ControllerBase
 
     private static bool HasNul(string? s) => s != null && s.Contains('\0');
 
-    private async Task<string> GenerateUniqueCodeAsync()
-    {
-        var rng = Random.Shared;
-        for (var attempt = 0; attempt < 12; attempt++)
-        {
-            var code = new string(Enumerable.Range(0, 6)
-                .Select(_ => CodeAlphabet[rng.Next(CodeAlphabet.Length)]).ToArray());
-            if (!await _db.StudyGroups.AnyAsync(g => g.JoinCode == code)) return code;
-        }
-        return Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
-    }
+    private Task<string> GenerateUniqueCodeAsync() => Backend.Utils.JoinCodes.GenerateUniqueAsync(_db);
 }

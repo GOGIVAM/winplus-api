@@ -57,6 +57,8 @@ public class RateLimitingMiddleware
     private const int SensitiveWindowMinutes = 15;
     private const int ContactAttempts = 5;
     private const int ContactWindowMinutes = 60;
+    private const int GroupJoinAttempts = 60;
+    private const int GroupJoinWindowMinutes = 15;
 
     public RateLimitingMiddleware(RequestDelegate next, ILogger<RateLimitingMiddleware> logger)
     {
@@ -118,6 +120,10 @@ public class RateLimitingMiddleware
         // Formulaire de contact (25/11/2026) : ouvert sans compte, donc limité contre les envois en masse.
         (new[] { "/support/contact" },
             ContactAttempts, ContactWindowMinutes, "contact", ContactWindowMinutes),
+        // Code d'invitation d'un groupe (30/11/2026) : contre l'énumération des codes. Large, car une classe
+        // entière rejoint souvent son groupe depuis le même Wi-Fi (même adresse).
+        (new[] { "/study-groups/join" },
+            GroupJoinAttempts, GroupJoinWindowMinutes, "group join", GroupJoinWindowMinutes),
     };
 
     private static (int MaxAttempts, int WindowMinutes, string Label, int RetryAfter)? ResolveRule(string path)

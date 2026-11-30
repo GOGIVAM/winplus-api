@@ -78,7 +78,8 @@ public class InstitutionMobileController : ControllerBase
         try
         {
             var userId = User.GetUserId();
-            var joinCode = Guid.NewGuid().ToString("N")[..6].ToUpper();
+            // Même générateur fort que les groupes d'étude (audit du 30/11 : 6 caractères hexadécimaux devinables).
+            var joinCode = await Backend.Utils.JoinCodes.GenerateUniqueAsync(_db);
 
             var group = new StudyGroup
             {
