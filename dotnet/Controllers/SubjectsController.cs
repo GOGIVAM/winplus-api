@@ -92,6 +92,8 @@ public class SubjectsController : ControllerBase
     private static object ProjectSubject(Subject s, Exam? exam, bool isAuthorVerified = false) => new
     {
         id = s.Id,
+        publicId = s.PublicId, // plan UUID, lot 1 : identifiant à utiliser dans les liens
+        slug = s.Slug ?? Backend.Utils.Slugs.FromTitle(s.Title), // décoratif (adresse /subject/<slug>-<publicId>)
         title = s.Title,
         description = s.Description,
         category = s.Category,
@@ -332,9 +334,13 @@ public class SubjectsController : ControllerBase
         return sorted;
     }
 
-    [HttpGet("{id}")]
-    public async Task<IActionResult> GetById(int id)
+    [HttpGet("{id:entityref}")]
+    public async Task<IActionResult> GetById([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _context.Subjects.ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         try
         {
             var subject = await _subjectService.GetSubjectByIdAsync(id);
@@ -469,7 +475,7 @@ public class SubjectsController : ControllerBase
                 await _context.SaveChangesAsync();
             }
 
-            return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+            return CreatedAtAction(nameof(GetById), new { id = created.PublicId }, created);
         }
         catch (Exception ex)
         {
@@ -575,10 +581,14 @@ public class SubjectsController : ControllerBase
     /// Mise à jour d'une matière  réservée à l'auteur du contenu et à
     /// l'administrateur, sur une liste blanche de champs (Module 17).
     /// </summary>
-    [HttpPut("{id}")]
+    [HttpPut("{id:entityref}")]
     [Authorize(Policy = "InstructorOnly")]
-    public async Task<IActionResult> Update(int id, [FromBody] SubjectUpdateRequest request)
+    public async Task<IActionResult> Update([FromRoute(Name = "id")] string idRef, [FromBody] SubjectUpdateRequest request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _context.Subjects.ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         try
         {
             var existing = await _subjectService.GetSubjectByIdAsync(id);
@@ -611,10 +621,14 @@ public class SubjectsController : ControllerBase
     /// Suppression d'une matière  réservée à l'auteur du contenu et à
     /// l'administrateur (Module 17).
     /// </summary>
-    [HttpDelete("{id}")]
+    [HttpDelete("{id:entityref}")]
     [Authorize(Policy = "InstructorOnly")]
-    public async Task<IActionResult> Delete(int id)
+    public async Task<IActionResult> Delete([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _context.Subjects.ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         try
         {
             var existing = await _subjectService.GetSubjectByIdAsync(id);
@@ -719,6 +733,7 @@ public class SubjectsController : ControllerBase
                 enrichedSubjects.Add(new
                 {
                     id = subject.Id,
+                    publicId = subject.PublicId,
                     title = subject.Title,
                     description = subject.Description,
                     category = subject.Category,
@@ -1113,10 +1128,14 @@ public class SubjectsController : ControllerBase
     /// /view (droit catalog.preview_pages ; le nombre total de pages est
     /// renvoyé par /view dans l'en-tête X-WinPlus-Total-Pages).
     /// </summary>
-    [HttpGet("{id}/view-access")]
+    [HttpGet("{id:entityref}/view-access")]
     [Authorize]
-    public async Task<IActionResult> ViewAccess(int id, [FromQuery] int? courseId = null)
+    public async Task<IActionResult> ViewAccess([FromRoute(Name = "id")] string idRef, [FromQuery] int? courseId = null)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _context.Subjects.ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         var subject = await _subjectService.GetSubjectByIdAsync(id);
         var (viewerId, viewerIsAdmin) = CurrentViewer();
         if (subject == null || !IsVisibleToViewer(subject, viewerId, viewerIsAdmin))
@@ -1144,10 +1163,14 @@ public class SubjectsController : ControllerBase
     ///
     /// GET /api/subjects/{id}/view?kind=document|correction&amp;preview=true|false
     /// </summary>
-    [HttpGet("{id}/view")]
+    [HttpGet("{id:entityref}/view")]
     [Authorize]
-    public async Task<IActionResult> ViewStream(int id, [FromQuery] bool preview = false, [FromQuery] string? kind = null, [FromQuery] int? courseId = null)
+    public async Task<IActionResult> ViewStream([FromRoute(Name = "id")] string idRef, [FromQuery] bool preview = false, [FromQuery] string? kind = null, [FromQuery] int? courseId = null)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _context.Subjects.ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         var docKind = string.Equals(kind, "correction", StringComparison.OrdinalIgnoreCase)
             ? ViewerDocumentKind.Correction
             : ViewerDocumentKind.Document;
@@ -1308,9 +1331,13 @@ public class SubjectsController : ControllerBase
     /// <summary>
     /// Récupère les cours similaires  proxy vers le service Python IA
     /// </summary>
-    [HttpGet("{id}/similar")]
-    public async Task<IActionResult> GetSimilar(int id, [FromQuery] int limit = 5)
+    [HttpGet("{id:entityref}/similar")]
+    public async Task<IActionResult> GetSimilar([FromRoute(Name = "id")] string idRef, [FromQuery] int limit = 5)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _context.Subjects.ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         try
         {
             var result = await _fastApiClient.GetAsync<PythonRecsResponse>($"/api/recommendations/{id}?limit={limit}");

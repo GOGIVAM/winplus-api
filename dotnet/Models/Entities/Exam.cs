@@ -5,10 +5,13 @@ using System.Text.Json.Serialization;
 namespace Backend.Models.Entities;
 
 [Table("Exams")]
-public class Exam : ITranslatableContent
+public class Exam : ITranslatableContent, IHasPublicId
 {
     [Key]
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 1) : exposé aux clients à la place de l'entier.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
 
     [Required]
     [StringLength(255)]

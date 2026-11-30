@@ -32,6 +32,7 @@ public class ExamService : IExamService
     private static ExamDto ToDto(Exam e) => new()
     {
         Id = e.Id,
+        PublicId = e.PublicId,
         Title = e.Title,
         Description = e.Description,
         ExamType = e.ExamType,

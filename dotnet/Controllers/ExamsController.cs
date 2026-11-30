@@ -3,6 +3,8 @@ using Backend.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 [ApiController]
@@ -10,11 +12,13 @@ namespace Backend.Controllers;
 public class ExamsController : ControllerBase
 {
     private readonly IExamService _examService;
+    private readonly Backend.Data.ApplicationDbContext _context;
     private readonly ILogger<ExamsController> _logger;
 
-    public ExamsController(IExamService examService, ILogger<ExamsController> logger)
+    public ExamsController(IExamService examService, ILogger<ExamsController> logger, Backend.Data.ApplicationDbContext context)
     {
         _examService = examService;
+        _context = context;
         _logger = logger;
     }
 
@@ -35,9 +39,13 @@ public class ExamsController : ControllerBase
         }
     }
 
-    [HttpGet("{id:int}")]
-    public async Task<IActionResult> GetById(int id)
+    [HttpGet("{id:entityref}")]
+    public async Task<IActionResult> GetById([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _context.Exams.ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         try
         {
             var exam = await _examService.GetExamByIdAsync(id);
@@ -119,7 +127,7 @@ public class ExamsController : ControllerBase
         try
         {
             var exam = await _examService.CreateExamAsync(dto);
-            return CreatedAtAction(nameof(GetById), new { id = exam.Id }, exam);
+            return CreatedAtAction(nameof(GetById), new { id = exam.PublicId }, exam);
         }
         catch (Exception ex)
         {
@@ -128,10 +136,14 @@ public class ExamsController : ControllerBase
         }
     }
 
-    [HttpPut("{id:int}")]
+    [HttpPut("{id:entityref}")]
     [Authorize(Policy = "AdminOnly")] // audit des accès du 28/11/2026 : tout compte professeur modifiait ou supprimait toutes les épreuves
-    public async Task<IActionResult> Update(int id, [FromBody] UpdateExamRequestDto dto)
+    public async Task<IActionResult> Update([FromRoute(Name = "id")] string idRef, [FromBody] UpdateExamRequestDto dto)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _context.Exams.ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         try
         {
             var exam = await _examService.UpdateExamAsync(id, dto);
@@ -144,10 +156,14 @@ public class ExamsController : ControllerBase
         }
     }
 
-    [HttpDelete("{id:int}")]
+    [HttpDelete("{id:entityref}")]
     [Authorize(Policy = "AdminOnly")] // audit des accès du 28/11/2026 : tout compte professeur modifiait ou supprimait toutes les épreuves
-    public async Task<IActionResult> Delete(int id)
+    public async Task<IActionResult> Delete([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _context.Exams.ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         try
         {
             return await _examService.DeleteExamAsync(id) ? NoContent() : NotFound();

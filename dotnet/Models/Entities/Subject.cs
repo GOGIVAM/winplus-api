@@ -5,9 +5,20 @@ using System.Text.Json.Serialization;
 /// <summary>
 /// Subject entity - represents a course or educational subject
 /// </summary>
-public class Subject : ITranslatableContent
+public class Subject : ITranslatableContent, IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 1) : exposé aux clients à la place de l'entier.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
+
+    /// <summary>
+    /// Slug décoratif de l'adresse publique (/subject/&lt;slug&gt;-&lt;publicId&gt;), calculé depuis le titre à
+    /// l'enregistrement (ApplicationDbContext) : il suit le titre tant que l'épreuve n'est pas publiée, puis ne
+    /// change plus (adresse canonique stable). Jamais résolu par l'API.
+    /// </summary>
+    [MaxLength(90)]
+    public string? Slug { get; set; }
     
     public required string Title { get; set; }
     

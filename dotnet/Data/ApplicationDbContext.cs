@@ -211,6 +211,42 @@ public partial class ApplicationDbContext : DbContext
     public DbSet<LessonProgress> LessonProgress => Set<LessonProgress>();
     public DbSet<CourseReview> CourseReviews => Set<CourseReview>();
 
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        AssignSubjectSlugs();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        AssignSubjectSlugs();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    /// <summary>
+    /// Plan UUID, lot 1 : slug décoratif des épreuves (voir Subject.Slug), quel que soit le chemin de création ou de
+    /// modification. Posé à la création ; suit le titre tant que l'épreuve n'est pas publiée ; figé dès qu'elle l'est
+    /// (le site retrouve l'épreuve par son PublicId, le slug n'est que décoratif).
+    /// </summary>
+    private void AssignSubjectSlugs()
+    {
+        foreach (var entry in ChangeTracker.Entries<Subject>())
+        {
+            var s = entry.Entity;
+            if (entry.State == EntityState.Added)
+            {
+                if (string.IsNullOrEmpty(s.Slug)) s.Slug = Backend.Utils.Slugs.FromTitle(s.Title);
+            }
+            else if (entry.State == EntityState.Modified)
+            {
+                var unpublished = !entry.Property(x => x.IsPublished).OriginalValue && !s.IsPublished;
+                if (string.IsNullOrEmpty(s.Slug)
+                    || (unpublished && entry.Property(x => x.Title).IsModified))
+                    s.Slug = Backend.Utils.Slugs.FromTitle(s.Title);
+            }
+        }
+    }
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -1906,6 +1942,7 @@ modelBuilder.Entity<Exam>(entity =>
         // Utiliser .IgnoreQueryFilters() dans les requêtes admin si nécessaire.
         modelBuilder.Entity<User>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<Subject>().HasQueryFilter(e => !e.IsDeleted);
+        modelBuilder.Entity<Subject>().HasPublicId(); // plan UUID, lot 1
         modelBuilder.Entity<Order>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<Institution>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<PricingPlan>().HasQueryFilter(e => !e.IsDeleted);
@@ -1917,6 +1954,7 @@ modelBuilder.Entity<Exam>(entity =>
         // logique, pour que le certificat associé survive à la désinscription.
         modelBuilder.Entity<Enrollment>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<Exam>().HasQueryFilter(e => !e.IsDeleted);
+        modelBuilder.Entity<Exam>().HasPublicId(); // plan UUID, lot 1
         modelBuilder.Entity<Quiz>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<Revision>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<Review>().HasQueryFilter(e => !e.IsDeleted);

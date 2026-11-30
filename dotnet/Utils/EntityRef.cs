@@ -87,4 +87,17 @@ public static class EntityRefQueryExtensions
             return query.Where(e => e.Id == id);
         return query.Where(_ => false);
     }
+
+    /// <summary>
+    /// Identifiant entier de l'entité référencée, pour garder le reste d'une action inchangé : l'ancienne forme est
+    /// rendue telle quelle (aucune requête, comportement identique à {id:int}) ; un uuid est cherché (filtres de
+    /// requête compris, donc null pour une entité supprimée) ; null si introuvable.
+    /// </summary>
+    public static async Task<int?> ResolveIdAsync<T>(this IQueryable<T> query, EntityRef reference, CancellationToken ct = default)
+        where T : class, IHasPublicId
+    {
+        if (reference.Id is { } id) return id;
+        if (reference.PublicId is not { } publicId) return null;
+        return await query.Where(e => e.PublicId == publicId).Select(e => (int?)e.Id).FirstOrDefaultAsync(ct);
+    }
 }

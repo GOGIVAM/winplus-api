@@ -3,6 +3,8 @@ namespace Backend.Models.DTOs;
 public class ExamDto
 {
     public int Id { get; set; }
+    /// <summary>Identifiant public (plan UUID, lot 1) : à utiliser dans les liens.</summary>
+    public Guid PublicId { get; set; }
     public string Title { get; set; } = null!;
     public string? Description { get; set; }
     public string ExamType { get; set; } = null!;
