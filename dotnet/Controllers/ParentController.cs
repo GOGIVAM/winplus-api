@@ -10,6 +10,8 @@ using Backend.Extensions;
 using Backend.Models.DTOs;
 using Backend.Models.Entities;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 public record AddChildRequest(string Email);
@@ -45,11 +47,13 @@ public class ParentController : ControllerBase
     /// <param name="parentId">ID du parent</param>
     /// <param name="childId">ID de l'enfant</param>
     /// <returns>Statistiques de l'enfant</returns>
-    [HttpGet("children/{childId:int}/stats")]
+    [HttpGet("children/{childId:entityref}/stats")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<IActionResult> GetChildStats([FromRoute] int childId)
+    public async Task<IActionResult> GetChildStats([FromRoute(Name = "childId")] string childIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(childIdRef) is not { } childId) return NotFound();
         try
         {
             var parentId = User.GetUserId();
@@ -117,9 +121,11 @@ public class ParentController : ControllerBase
     /// entièrement simulé côté client (données codées en dur affichées comme
     /// si elles étaient réelles pour n'importe quel enfant).
     /// </summary>
-    [HttpGet("children/{childId:int}/subject-scores")]
-    public async Task<IActionResult> GetChildSubjectScores([FromRoute] int childId)
+    [HttpGet("children/{childId:entityref}/subject-scores")]
+    public async Task<IActionResult> GetChildSubjectScores([FromRoute(Name = "childId")] string childIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(childIdRef) is not { } childId) return NotFound();
         try
         {
             var parentId = User.GetUserId();
@@ -364,11 +370,13 @@ public class ParentController : ControllerBase
     /// <summary>
     /// Récupère les objectifs d'un enfant
     /// </summary>
-    [HttpGet("children/{childId}/goals")]
+    [HttpGet("children/{childId:entityref}/goals")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<IActionResult> GetChildGoals([FromRoute] int childId)
+    public async Task<IActionResult> GetChildGoals([FromRoute(Name = "childId")] string childIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(childIdRef) is not { } childId) return NotFound();
         try
         {
             var parentId = User.GetUserId();
@@ -411,6 +419,7 @@ public class ParentController : ControllerBase
                 select new
                 {
                     id         = l.StudentId,
+                    publicId   = l.Student != null ? (Guid?)l.Student.PublicId : null, // plan UUID, lot 2b-2
                     firstName  = l.Student != null ? l.Student.FirstName : null,
                     lastName   = l.Student != null ? l.Student.LastName  : null,
                     email      = l.Student != null ? l.Student.Email     : null,
@@ -437,12 +446,14 @@ public class ParentController : ControllerBase
     /// <summary>
     /// Récupère les analytiques d'un enfant  vérifie que l'enfant appartient bien au parent
     /// </summary>
-    [HttpGet("analytics/{childId}")]
+    [HttpGet("analytics/{childId:entityref}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
-    public async Task<IActionResult> GetChildAnalytics([FromRoute] int childId)
+    public async Task<IActionResult> GetChildAnalytics([FromRoute(Name = "childId")] string childIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(childIdRef) is not { } childId) return NotFound();
         try
         {
             var parentId = User.GetUserId();
@@ -666,9 +677,11 @@ public class ParentController : ControllerBase
     }
 
     /// <summary>DELETE /api/parent/children/{childId}  délier un enfant.</summary>
-    [HttpDelete("children/{childId:int}")]
-    public async Task<IActionResult> RemoveChild([FromRoute] int childId)
+    [HttpDelete("children/{childId:entityref}")]
+    public async Task<IActionResult> RemoveChild([FromRoute(Name = "childId")] string childIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(childIdRef) is not { } childId) return NotFound();
         try
         {
             var parentId = User.GetUserId();
@@ -690,10 +703,12 @@ public class ParentController : ControllerBase
     }
 
     /// <summary>GET /api/parent/children/{childId}/activity  activités récentes de l'enfant.</summary>
-    [HttpGet("children/{childId:int}/activity")]
-    public async Task<IActionResult> GetChildActivity([FromRoute] int childId,
+    [HttpGet("children/{childId:entityref}/activity")]
+    public async Task<IActionResult> GetChildActivity([FromRoute(Name = "childId")] string childIdRef,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(childIdRef) is not { } childId) return NotFound();
         try
         {
             var parentId = User.GetUserId();
@@ -821,12 +836,14 @@ public class ParentController : ControllerBase
     /// GET /api/parent/ai-alerts/{childId}
     /// Proxy vers Python /api/parent-alerts/{childId}  détection d'anomalies + messages WinAI
     /// </summary>
-    [HttpGet("ai-alerts/{childId:int}")]
+    [HttpGet("ai-alerts/{childId:entityref}")]
     [ProducesResponseType(200)]
     [ProducesResponseType(401)]
     [ProducesResponseType(500)]
-    public async Task<IActionResult> GetAIAlerts([FromRoute] int childId)
+    public async Task<IActionResult> GetAIAlerts([FromRoute(Name = "childId")] string childIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(childIdRef) is not { } childId) return NotFound();
         try
         {
             var httpClient = _httpClientFactory.CreateClient("FastApiClient");

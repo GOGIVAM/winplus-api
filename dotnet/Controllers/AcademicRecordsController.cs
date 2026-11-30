@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 /// <summary>
@@ -69,11 +71,13 @@ public class AcademicRecordsController : ControllerBase
     }
 
     /// <summary>Moyennes d'un enfant lié (parent).</summary>
-    [HttpGet("student/{studentId:int}")]
+    [HttpGet("student/{studentId:entityref}")]
     [ProducesResponseType(typeof(IEnumerable<AcademicRecordDto>), 200)]
     [ProducesResponseType(403)]
-    public async Task<IActionResult> GetForStudent(int studentId)
+    public async Task<IActionResult> GetForStudent([FromRoute(Name = "studentId")] string studentIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(studentIdRef) is not { } studentId) return NotFound();
         var parentId = User.GetUserId();
         if (!await IsParentOf(parentId, studentId))
             return Forbid();
@@ -88,12 +92,14 @@ public class AcademicRecordsController : ControllerBase
     }
 
     /// <summary>Crée ou corrige la moyenne d'un enfant lié pour une année (parent).</summary>
-    [HttpPut("student/{studentId:int}")]
+    [HttpPut("student/{studentId:entityref}")]
     [ProducesResponseType(typeof(AcademicRecordDto), 200)]
     [ProducesResponseType(400)]
     [ProducesResponseType(403)]
-    public async Task<IActionResult> UpsertForStudent(int studentId, [FromBody] UpsertAcademicRecordRequestDto request)
+    public async Task<IActionResult> UpsertForStudent([FromRoute(Name = "studentId")] string studentIdRef, [FromBody] UpsertAcademicRecordRequestDto request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(studentIdRef) is not { } studentId) return NotFound();
         var parentId = User.GetUserId();
         if (!await IsParentOf(parentId, studentId))
             return Forbid();

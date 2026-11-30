@@ -5,6 +5,8 @@ using Backend.Data;
 using Backend.Extensions;
 using System.Linq;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 public record PublishParentReportRequest(int ChildId, string Content);
@@ -39,9 +41,11 @@ public class ParentReportController : ControllerBase
     /// avec GET /api/parent-reports/{id} (détail)  les deux routes partageraient sinon le
     /// même schéma d'URL pour un paramètre de sens différent.
     /// </summary>
-    [HttpGet("child/{childId:int}")]
-    public async Task<IActionResult> GetReportsForChild(int childId, [FromQuery] string? reportType)
+    [HttpGet("child/{childId:entityref}")]
+    public async Task<IActionResult> GetReportsForChild([FromRoute(Name = "childId")] string childIdRef, [FromQuery] string? reportType)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(childIdRef) is not { } childId) return NotFound();
         var parentId = User.GetUserId();
 
         var linked = await _db.ParentStudentLinks
@@ -80,9 +84,11 @@ public class ParentReportController : ControllerBase
     /// Route avant "{id:int}" : "capsule" n'est de toute façon pas un entier,
     /// mais placée ici pour rester lisible avec les autres routes nommées.
     /// </summary>
-    [HttpGet("capsule/{childId:int}")]
-    public async Task<IActionResult> GetLatestCapsule(int childId)
+    [HttpGet("capsule/{childId:entityref}")]
+    public async Task<IActionResult> GetLatestCapsule([FromRoute(Name = "childId")] string childIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(childIdRef) is not { } childId) return NotFound();
         var parentId = User.GetUserId();
 
         var linked = await _db.ParentStudentLinks
@@ -110,9 +116,11 @@ public class ParentReportController : ControllerBase
     /// Route "{childId:int}/portefeuille" : "portefeuille" n'est pas un entier,
     /// aucune collision possible avec GET "{id:int}" (détail par id de rapport).
     /// </summary>
-    [HttpGet("{childId:int}/portefeuille")]
-    public async Task<IActionResult> GetPortfolio(int childId)
+    [HttpGet("{childId:entityref}/portefeuille")]
+    public async Task<IActionResult> GetPortfolio([FromRoute(Name = "childId")] string childIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(childIdRef) is not { } childId) return NotFound();
         var parentId = User.GetUserId();
 
         var linked = await _db.ParentStudentLinks
@@ -183,9 +191,11 @@ public class ParentReportController : ControllerBase
     /// "{childId:int}/album" : "album" n'est pas un entier, aucune collision
     /// possible avec GET "{id:int}".
     /// </summary>
-    [HttpGet("{childId:int}/album")]
-    public async Task<IActionResult> GetAlbum(int childId)
+    [HttpGet("{childId:entityref}/album")]
+    public async Task<IActionResult> GetAlbum([FromRoute(Name = "childId")] string childIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(childIdRef) is not { } childId) return NotFound();
         var parentId = User.GetUserId();
 
         var linked = await _db.ParentStudentLinks

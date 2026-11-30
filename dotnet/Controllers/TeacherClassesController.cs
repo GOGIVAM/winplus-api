@@ -6,6 +6,8 @@ using Backend.Extensions;
 using Backend.Models.Entities;
 using Backend.Services;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 public class UpsertTeacherClassRequest
@@ -273,6 +275,7 @@ public class TeacherClassesController : ControllerBase
                 .Select(cs => new
                 {
                     studentId = cs.StudentId,
+                    studentPublicId = cs.Student!.PublicId, // plan UUID, lot 2b-2
                     firstName = cs.Student!.FirstName,
                     lastName  = cs.Student.LastName,
                     email     = cs.Student.Email,
@@ -310,7 +313,7 @@ public class TeacherClassesController : ControllerBase
                 var scores = attempts?.Select(a => a.Score).ToList() ?? new List<decimal>();
                 return new
                 {
-                    r.studentId, r.firstName, r.lastName, r.email, r.level, r.avatarUrl, r.addedAt,
+                    r.studentId, r.studentPublicId, r.firstName, r.lastName, r.email, r.level, r.avatarUrl, r.addedAt,
                     avgScore = scores.Count > 0 ? (decimal?)Math.Round(scores.Average(), 1) : null,
                     attemptCount = scores.Count,
                     trend = ComputeTrend(scores),
@@ -334,9 +337,11 @@ public class TeacherClassesController : ControllerBase
     }
 
     /// <summary>Fiche détaillée d'un élève de la classe : historique de ses tentatives de quiz (US-CLA-03).</summary>
-    [HttpGet("{id:int}/students/{studentId:int}/attempts")]
-    public async Task<IActionResult> GetStudentAttempts([FromRoute] int id, [FromRoute] int studentId)
+    [HttpGet("{id:int}/students/{studentId:entityref}/attempts")]
+    public async Task<IActionResult> GetStudentAttempts([FromRoute] int id, [FromRoute(Name = "studentId")] string studentIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(studentIdRef) is not { } studentId) return NotFound();
         var teacherId = User.GetUserId();
         var isMember = await _db.TeacherClassStudents
             .AnyAsync(cs => cs.TeacherClassId == id && cs.StudentId == studentId
@@ -446,9 +451,11 @@ public class TeacherClassesController : ControllerBase
         }
     }
 
-    [HttpDelete("{id:int}/students/{studentId:int}")]
-    public async Task<IActionResult> RemoveStudent([FromRoute] int id, [FromRoute] int studentId)
+    [HttpDelete("{id:int}/students/{studentId:entityref}")]
+    public async Task<IActionResult> RemoveStudent([FromRoute] int id, [FromRoute(Name = "studentId")] string studentIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(studentIdRef) is not { } studentId) return NotFound();
         try
         {
             var teacherId = User.GetUserId();

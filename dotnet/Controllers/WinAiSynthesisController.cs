@@ -9,6 +9,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 /// <summary>
@@ -46,9 +48,11 @@ public class WinAiSynthesisController : ControllerBase
 
     // ── Parent : bilan de la semaine d'un enfant ──────────────────────────────
 
-    [HttpPost("api/parent/children/{childId:int}/bilan-semaine")]
-    public async Task<IActionResult> BilanSemaine(int childId, [FromServices] IAiFeatureGate gate, CancellationToken ct)
+    [HttpPost("api/parent/children/{childId:entityref}/bilan-semaine")]
+    public async Task<IActionResult> BilanSemaine([FromRoute(Name = "childId")] string childIdRef, [FromServices] IAiFeatureGate gate, CancellationToken ct)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(childIdRef) is not { } childId) return NotFound();
         var parentId = User.GetUserId();
         var linked = await _db.ParentStudentLinks.AsNoTracking()
             .AnyAsync(l => l.ParentId == parentId && l.StudentId == childId && l.Status == "accepted", ct);

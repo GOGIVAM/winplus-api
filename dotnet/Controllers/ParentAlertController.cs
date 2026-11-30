@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore;
 using Backend.Data;
 using Backend.Extensions;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 /// <summary>
@@ -27,9 +29,11 @@ public class ParentAlertController : ControllerBase
     }
 
     /// <summary>Liste des alertes d'un enfant, pour le parent connecté. Filtre optionnel is_read.</summary>
-    [HttpGet("{childId:int}")]
-    public async Task<IActionResult> GetAlerts(int childId, [FromQuery] bool? isRead)
+    [HttpGet("{childId:entityref}")]
+    public async Task<IActionResult> GetAlerts([FromRoute(Name = "childId")] string childIdRef, [FromQuery] bool? isRead)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(childIdRef) is not { } childId) return NotFound();
         var parentId = User.GetUserId();
 
         var linked = await _db.ParentStudentLinks
@@ -71,9 +75,11 @@ public class ParentAlertController : ControllerBase
     /// </summary>
     private static readonly string[] BarometreTypes = { "BaissePerformance", "Inactivite", "Surmenage", "AnxieteExamen" };
 
-    [HttpGet("{childId:int}/barometre")]
-    public async Task<IActionResult> GetBarometre(int childId)
+    [HttpGet("{childId:entityref}/barometre")]
+    public async Task<IActionResult> GetBarometre([FromRoute(Name = "childId")] string childIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(childIdRef) is not { } childId) return NotFound();
         var parentId = User.GetUserId();
 
         var linked = await _db.ParentStudentLinks

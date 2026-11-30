@@ -52,13 +52,13 @@ public class ParentAlertFreshnessTests
         db.QuizAttempts.Add(new QuizAttempt { UserId = child, QuizId = 1, Score = 50, CompletedAt = DateTime.UtcNow.AddDays(-20) });
         await db.SaveChangesAsync();
 
-        var list = Json(await ctrl.GetAlerts(child, null)).EnumerateArray().ToList();
+        var list = Json(await ctrl.GetAlerts(child.ToString(), null)).EnumerateArray().ToList();
         var inact = list.Where(a => a.GetProperty("type").GetString() == "Inactivite").ToList();
         Assert.Single(inact);
         Assert.Equal(20, inact[0].GetProperty("inactivityDays").GetInt32());
         Assert.Contains("depuis 20 jours", inact[0].GetProperty("content").GetString());
 
-        var signals = Json(await ctrl.GetBarometre(child)).GetProperty("signals").EnumerateArray().ToList();
+        var signals = Json(await ctrl.GetBarometre(child.ToString())).GetProperty("signals").EnumerateArray().ToList();
         Assert.Equal(2, signals.Count);
     }
 
@@ -69,7 +69,7 @@ public class ParentAlertFreshnessTests
         db.QuizAttempts.Add(new QuizAttempt { UserId = child, QuizId = 1, Score = 80, CompletedAt = DateTime.UtcNow.AddHours(-2) });
         await db.SaveChangesAsync();
 
-        var list = Json(await ctrl.GetAlerts(child, null)).EnumerateArray().ToList();
+        var list = Json(await ctrl.GetAlerts(child.ToString(), null)).EnumerateArray().ToList();
         Assert.DoesNotContain(list, a => a.GetProperty("type").GetString() == "Inactivite");
         Assert.Contains(list, a => a.GetProperty("type").GetString() == "BaissePerformance");
     }

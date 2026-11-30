@@ -6,6 +6,8 @@ using Backend.Data;
 using Backend.Extensions;
 using Backend.Models.Entities;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 // ── DTOs ───────────────────────────────────────────────────────────
@@ -246,9 +248,11 @@ public class CurriculumController : ControllerBase
 
     // ── Avancement d'un élève, vu par un parent, un professeur ou un établissement ──
 
-    [HttpGet("students/{studentId:int}")]
-    public async Task<IActionResult> GetStudent([FromRoute] int studentId)
+    [HttpGet("students/{studentId:entityref}")]
+    public async Task<IActionResult> GetStudent([FromRoute(Name = "studentId")] string studentIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(studentIdRef) is not { } studentId) return NotFound();
         try
         {
             if (!await CanReadStudentAsync(User.GetUserId(), studentId)) return Forbid();

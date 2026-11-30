@@ -73,6 +73,23 @@ public sealed class EntityRefRouteConstraint : Microsoft.AspNetCore.Routing.IRou
            && EntityRef.TryParse(Convert.ToString(value, CultureInfo.InvariantCulture), out _);
 }
 
+public static class EntityRefHttpExtensions
+{
+    /// <summary>
+    /// Identifiant entier du compte désigné par une route (entier ou uuid), pour les routes de relation
+    /// (parent -> enfant, professeur -> élève) : la résolution ne fait que fournir l'id, sans aucun filtre
+    /// (comptes supprimés compris, comme l'entier qui ne faisait aucune requête) ; le contrôle de lien de
+    /// l'action s'applique ensuite exactement comme avant. Null si la référence est invalide ou inconnue (404).
+    /// </summary>
+    public static async Task<int?> ResolveUserRefAsync(this Microsoft.AspNetCore.Http.HttpContext http, string? raw)
+    {
+        if (!EntityRef.TryParse(raw, out var reference)) return null;
+        if (reference.Id is { } id) return id;
+        var db = (Backend.Data.ApplicationDbContext)http.RequestServices.GetService(typeof(Backend.Data.ApplicationDbContext))!;
+        return await db.Users.IgnoreQueryFilters().ResolveIdAsync(reference);
+    }
+}
+
 public static class EntityRefQueryExtensions
 {
     /// <summary>

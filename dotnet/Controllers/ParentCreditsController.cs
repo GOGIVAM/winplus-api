@@ -6,6 +6,8 @@ using Backend.Extensions;
 using Backend.Models.Entities;
 using Backend.Services;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 public class PurchaseForChildRequest
@@ -309,9 +311,11 @@ public class ParentCreditsController : ControllerBase
     /// portefeuille écrit désormais aussi une ligne de registre à titre
     /// d'historique de bénéficiaire, voir <see cref="PurchaseForChild"/>).
     /// </summary>
-    [HttpGet("purchases/{childId:int}/impact")]
-    public async Task<IActionResult> GetPurchaseImpact(int childId)
+    [HttpGet("purchases/{childId:entityref}/impact")]
+    public async Task<IActionResult> GetPurchaseImpact([FromRoute(Name = "childId")] string childIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(childIdRef) is not { } childId) return NotFound();
         try
         {
             var parentId = User.GetUserId();

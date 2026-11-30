@@ -11,6 +11,8 @@ using Microsoft.Extensions.Logging;
 using Backend.Data;
 using Backend.Models.Entities;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 [ApiController]
@@ -206,10 +208,12 @@ public class ExamCoachController : ControllerBase
     /// existant s'il y en a un ; sinon en crée un (mêmes paramètres que
     /// CreatePlan, appel à l'IA Python) avant d'y activer la veille.
     /// </summary>
-    [HttpPost("{childId:int}/watch-mode")]
+    [HttpPost("{childId:entityref}/watch-mode")]
     [Authorize(Roles = "parent")]
-    public async Task<IActionResult> ActivateWatchMode(int childId, [FromBody] ActivateWatchModeRequest request)
+    public async Task<IActionResult> ActivateWatchMode([FromRoute(Name = "childId")] string childIdRef, [FromBody] ActivateWatchModeRequest request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(childIdRef) is not { } childId) return NotFound();
         int parentId;
         try { parentId = GetCurrentUserId(); }
         catch (UnauthorizedAccessException ex) { return Unauthorized(new { message = ex.Message }); }
@@ -253,10 +257,12 @@ public class ExamCoachController : ControllerBase
     }
 
     /// <summary>Désactivation manuelle par le parent  remet ParentWatchModeActivatedAt à null.</summary>
-    [HttpDelete("{childId:int}/watch-mode")]
+    [HttpDelete("{childId:entityref}/watch-mode")]
     [Authorize(Roles = "parent")]
-    public async Task<IActionResult> DeactivateWatchMode(int childId)
+    public async Task<IActionResult> DeactivateWatchMode([FromRoute(Name = "childId")] string childIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(childIdRef) is not { } childId) return NotFound();
         int parentId;
         try { parentId = GetCurrentUserId(); }
         catch (UnauthorizedAccessException ex) { return Unauthorized(new { message = ex.Message }); }
@@ -274,10 +280,12 @@ public class ExamCoachController : ControllerBase
     }
 
     /// <summary>État actuel de la veille pour un enfant lié : actif/inactif, ExamDate, ExamType.</summary>
-    [HttpGet("{childId:int}/watch-mode")]
+    [HttpGet("{childId:entityref}/watch-mode")]
     [Authorize(Roles = "parent")]
-    public async Task<IActionResult> GetWatchMode(int childId)
+    public async Task<IActionResult> GetWatchMode([FromRoute(Name = "childId")] string childIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(childIdRef) is not { } childId) return NotFound();
         int parentId;
         try { parentId = GetCurrentUserId(); }
         catch (UnauthorizedAccessException ex) { return Unauthorized(new { message = ex.Message }); }
