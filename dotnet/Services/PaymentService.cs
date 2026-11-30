@@ -166,6 +166,7 @@ public class PaymentService : IPaymentService
             return new InitiatePaymentResponse
             {
                 PaymentId = payment.Id,
+                PaymentPublicId = payment.PublicId,
                 NotchpayReference = payment.NotchpayReference,
                 Status = payment.Status,
                 AuthorizationUrl = result.AuthorizationUrl,
@@ -806,6 +807,7 @@ public class PaymentService : IPaymentService
             return new InitiatePaymentResponse
             {
                 PaymentId = payment.Id,
+                PaymentPublicId = payment.PublicId,
                 NotchpayReference = payment.NotchpayReference,
                 Status = payment.Status,
                 AuthorizationUrl = result.AuthorizationUrl,
@@ -967,6 +969,7 @@ public class PaymentService : IPaymentService
     private static PaymentStatusResponse MapToStatusResponse(Payment p) => new()
     {
         Id = p.Id,
+        PublicId = p.PublicId,
         NotchpayReference = p.NotchpayReference,
         Status = p.Status,
         Amount = p.Amount,
@@ -987,6 +990,7 @@ public class PaymentService : IPaymentService
     private static PaymentResponse MapToResponse(Payment p) => new()
     {
         Id = p.Id,
+        PublicId = p.PublicId,
         OrderId = p.OrderId,
         UserId = p.UserId,
         Amount = p.Amount,

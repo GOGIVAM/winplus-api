@@ -27,6 +27,8 @@ public class InitiatePaymentRequest
 public class InitiatePaymentResponse
 {
     public int PaymentId { get; set; }
+    /// <summary>Identifiant public du paiement (plan UUID, lot 2a).</summary>
+    public Guid PaymentPublicId { get; set; }
     public string? NotchpayReference { get; set; }
     public string Status { get; set; } = "pending";
     public string? AuthorizationUrl { get; set; }
@@ -58,6 +60,8 @@ public class NotchPayWebhookTransaction
 public class PaymentStatusResponse
 {
     public int Id { get; set; }
+    /// <summary>Identifiant public (plan UUID, lot 2a) : à utiliser dans les liens.</summary>
+    public Guid PublicId { get; set; }
     public string? NotchpayReference { get; set; }
     public string Status { get; set; } = string.Empty;
     public decimal Amount { get; set; }
@@ -137,6 +141,8 @@ public class RetryPaymentRequest
 public class PaymentResponse
 {
     public int Id { get; set; }
+    /// <summary>Identifiant public (plan UUID, lot 2a) : à utiliser dans les liens.</summary>
+    public Guid PublicId { get; set; }
     public int OrderId { get; set; }
     public int? UserId { get; set; }
     public decimal Amount { get; set; }

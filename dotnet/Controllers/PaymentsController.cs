@@ -7,6 +7,8 @@ using Backend.Models.DTOs;
 using Backend.Services;
 using Backend.Extensions;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 [ApiController]
@@ -354,10 +356,14 @@ public class PaymentsController : ControllerBase
     }
 
     /// <summary>GET /api/payments/{id}/status  Statut d'un paiement (polling depuis le frontend)</summary>
-    [HttpGet("{id:int}/status")]
+    [HttpGet("{id:entityref}/status")]
     [Authorize]
-    public async Task<IActionResult> GetStatus(int id)
+    public async Task<IActionResult> GetStatus([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await HttpContext.RequestServices.GetRequiredService<Backend.Data.ApplicationDbContext>().Payments.ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         try
         {
             int? userId = null;
@@ -404,10 +410,14 @@ public class PaymentsController : ControllerBase
     }
 
     /// <summary>POST /api/payments/{id}/retry  Réessayer un paiement échoué</summary>
-    [HttpPost("{id:int}/retry")]
+    [HttpPost("{id:entityref}/retry")]
     [Authorize]
-    public async Task<IActionResult> Retry(int id)
+    public async Task<IActionResult> Retry([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await HttpContext.RequestServices.GetRequiredService<Backend.Data.ApplicationDbContext>().Payments.ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         try
         {
             var userId = User.GetUserId();
@@ -474,10 +484,14 @@ public class PaymentsController : ControllerBase
     }
 
     /// <summary>POST /api/payments/{id}/verify  Vérifie le statut d'un paiement.</summary>
-    [HttpPost("{id:int}/verify")]
+    [HttpPost("{id:entityref}/verify")]
     [Authorize]
-    public async Task<IActionResult> VerifyPayment(int id)
+    public async Task<IActionResult> VerifyPayment([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await HttpContext.RequestServices.GetRequiredService<Backend.Data.ApplicationDbContext>().Payments.ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         try
         {
             var userId = User.GetUserId();

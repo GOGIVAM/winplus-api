@@ -4,11 +4,14 @@ using System.ComponentModel.DataAnnotations.Schema;
 
 namespace Backend.Models.Entities;
 
-public class Payment
+public class Payment : IHasPublicId
 {
     [Key]
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 2a) : exposé aux clients à la place de l'entier.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
 
     [Required]
     [ForeignKey("Order")]

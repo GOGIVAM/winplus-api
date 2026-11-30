@@ -1944,6 +1944,8 @@ modelBuilder.Entity<Exam>(entity =>
         modelBuilder.Entity<Subject>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<Subject>().HasPublicId(); // plan UUID, lot 1
         modelBuilder.Entity<Order>().HasQueryFilter(e => !e.IsDeleted);
+        modelBuilder.Entity<Order>().HasPublicId(); // plan UUID, lot 2a
+        modelBuilder.Entity<Payment>().HasPublicId(); // plan UUID, lot 2a
         modelBuilder.Entity<Institution>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<PricingPlan>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<Announcement>().HasQueryFilter(e => !e.IsDeleted);

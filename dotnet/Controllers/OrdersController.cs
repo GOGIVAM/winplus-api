@@ -497,8 +497,10 @@ public class OrdersController : ControllerBase
                 data = new
                 {
                     orderId = order.Id,
+                    orderPublicId = order.PublicId,
                     orderNumber = order.OrderNumber,
                     paymentId = payment.PaymentId,
+                    paymentPublicId = payment.PaymentPublicId,
                     status = payment.Status,
                     totalXaf = order.TotalAmount,
                     balancePartXaf = balancePart,
@@ -619,10 +621,14 @@ public class OrdersController : ControllerBase
     private bool CanAccessOrder(int? orderUserId) =>
         User.IsAdmin() || (orderUserId.HasValue && orderUserId.Value == User.GetUserId());
 
-    [HttpGet("{id}")]
+    [HttpGet("{id:entityref}")]
     [Authorize]
-    public async Task<IActionResult> GetOrderById(int id)
+    public async Task<IActionResult> GetOrderById([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _db.Orders.ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         try
         {
             var order = await _orderService.GetOrderByIdAsync(id);
@@ -639,10 +645,14 @@ public class OrdersController : ControllerBase
         }
     }
 
-    [HttpPost("{id}/cancel")]
+    [HttpPost("{id:entityref}/cancel")]
     [Authorize]
-    public async Task<IActionResult> CancelOrder(int id)
+    public async Task<IActionResult> CancelOrder([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _db.Orders.ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         try
         {
             var order = await _orderService.GetOrderByIdAsync(id);
@@ -712,10 +722,14 @@ public class OrdersController : ControllerBase
         }
     }
 
-    [HttpGet("{id}/invoice")]
+    [HttpGet("{id:entityref}/invoice")]
     [Authorize]
-    public async Task<IActionResult> GetOrderInvoice(int id)
+    public async Task<IActionResult> GetOrderInvoice([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _db.Orders.ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         try
         {
             var order = await _db.Orders
@@ -745,10 +759,14 @@ public class OrdersController : ControllerBase
         }
     }
 
-    [HttpGet("{id}/status")]
+    [HttpGet("{id:entityref}/status")]
     [Authorize]
-    public async Task<IActionResult> GetOrderStatus(int id)
+    public async Task<IActionResult> GetOrderStatus([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _db.Orders.ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         try
         {
             var order = await _orderService.GetOrderByIdAsync(id);
@@ -758,7 +776,7 @@ public class OrdersController : ControllerBase
             if (!CanAccessOrder(order.UserId))
                 return StatusCode(403, new { success = false, error = "Accès refusé." });
 
-            return Ok(new { data = new { order.Id, order.Status, order.CreatedAt }, success = true });
+            return Ok(new { data = new { order.Id, order.PublicId, order.Status, order.CreatedAt }, success = true });
         }
         catch (Exception ex)
         {
@@ -808,10 +826,14 @@ public class OrdersController : ControllerBase
         }
     }
 
-    [HttpPost("{id}/refund")]
+    [HttpPost("{id:entityref}/refund")]
     [Authorize]
-    public async Task<IActionResult> RequestRefund(int id)
+    public async Task<IActionResult> RequestRefund([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _db.Orders.ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         try
         {
             var userId = User.GetUserId();

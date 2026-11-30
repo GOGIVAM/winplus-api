@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Backend.Data;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 /// <summary>
@@ -58,6 +60,7 @@ public class AdminOrdersController : ControllerBase
             .Select(o => new
             {
                 id = o.Id,
+                publicId = o.PublicId,
                 orderNumber = o.OrderNumber,
                 status = o.Status.ToLower(),
                 totalAmount = o.TotalAmount,
@@ -76,14 +79,19 @@ public class AdminOrdersController : ControllerBase
         return Ok(new { success = true, data = new { items, total, page, pageSize, totalPaidAmount = totalAmount } });
     }
 
-    [HttpGet("{id:int}")]
-    public async Task<IActionResult> Detail(int id)
+    [HttpGet("{id:entityref}")]
+    public async Task<IActionResult> Detail([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _db.Orders.ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         var order = await _db.Orders.AsNoTracking()
             .Where(o => o.Id == id)
             .Select(o => new
             {
                 id = o.Id,
+                publicId = o.PublicId,
                 orderNumber = o.OrderNumber,
                 status = o.Status.ToLower(),
                 totalAmount = o.TotalAmount,

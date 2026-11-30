@@ -3,9 +3,12 @@ namespace Backend.Models.Entities;
 /// <summary>
 /// Order entity - represents a purchase transaction
 /// </summary>
-public class Order
+public class Order : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 2a) : exposé aux clients à la place de l'entier.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
     
     public int? UserId { get; set; }
 

@@ -5,6 +5,8 @@ using Backend.Data;
 using Backend.Extensions;
 using Backend.Services;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 /// <summary>
@@ -111,6 +113,7 @@ public class AdminRefundsController : ControllerBase
                 .Select(o => new
                 {
                     id = o.Id,
+                    publicId = o.PublicId,
                     orderNumber = o.OrderNumber,
                     totalAmount = o.TotalAmount,
                     paymentMethod = o.PaymentMethod,
@@ -154,25 +157,41 @@ public class AdminRefundsController : ControllerBase
     /// AffiliateCommissionMaturityService pour une commande annulée ou échouée.
     /// Aucun argent n'est renvoyé vers Mobile Money.
     /// </summary>
-    [HttpPost("{orderId:int}/approve")]
-    public Task<IActionResult> Approve(int orderId, [FromBody] AdminRefundDecisionRequest? request = null) =>
-        DecideAsync(orderId, approve: true, request?.Reason);
+    [HttpPost("{orderId:entityref}/approve")]
+    public async Task<IActionResult> Approve([FromRoute(Name = "orderId")] string orderIdRef, [FromBody] AdminRefundDecisionRequest? request = null)
+    {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
+        if (!EntityRef.TryParse(orderIdRef, out var reference)
+            || await _db.Orders.ResolveIdAsync(reference) is not { } orderId)
+            return NotFound();
+        return await DecideAsync(orderId, approve: true, request?.Reason);
+    }
 
     /// <summary>
     /// Rejette : la commande revient en <c>completed</c>, accès et revenu
     /// restent acquis comme avant la demande.
     /// </summary>
-    [HttpPost("{orderId:int}/reject")]
-    public Task<IActionResult> Reject(int orderId, [FromBody] AdminRefundDecisionRequest? request = null) =>
-        DecideAsync(orderId, approve: false, request?.Reason);
+    [HttpPost("{orderId:entityref}/reject")]
+    public async Task<IActionResult> Reject([FromRoute(Name = "orderId")] string orderIdRef, [FromBody] AdminRefundDecisionRequest? request = null)
+    {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
+        if (!EntityRef.TryParse(orderIdRef, out var reference)
+            || await _db.Orders.ResolveIdAsync(reference) is not { } orderId)
+            return NotFound();
+        return await DecideAsync(orderId, approve: false, request?.Reason);
+    }
 
     /// <summary>
     /// Lot 9.7a (18.5) : montant qui sera crédité au portefeuille de
     /// l'acheteur si la demande est approuvée (affiché avant de décider).
     /// </summary>
-    [HttpGet("{orderId:int}/preview")]
-    public async Task<IActionResult> Preview(int orderId)
+    [HttpGet("{orderId:entityref}/preview")]
+    public async Task<IActionResult> Preview([FromRoute(Name = "orderId")] string orderIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
+        if (!EntityRef.TryParse(orderIdRef, out var reference)
+            || await _db.Orders.ResolveIdAsync(reference) is not { } orderId)
+            return NotFound();
         var decision = await _catalogRefunds.PreviewAsync(orderId);
         return Ok(new
         {

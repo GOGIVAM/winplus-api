@@ -356,7 +356,7 @@ namespace Backend.Tests
                         },
                     },
                 };
-                return await controller.Approve(orderId, new AdminRefundDecisionRequest("Contenu illisible"));
+                return await controller.Approve(orderId.ToString(), new AdminRefundDecisionRequest("Contenu illisible"));
             }
 
             Assert.IsType<OkObjectResult>(await Approve());
