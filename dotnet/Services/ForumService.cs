@@ -71,9 +71,7 @@ public class ForumService : IForumService
             {
                 Id = t.Id,
                 UserId = t.UserId,
-                AuthorName = t.User != null
-                    ? (t.User.FirstName + " " + t.User.LastName).Trim()
-                    : null,
+                AuthorName = t.User != null ? ReviewAuthorPrivacy.ForumName(t.User.FirstName, t.User.LastName, t.User.Role) : null,
                 AuthorRole = t.User != null ? t.User.Role : null,
                 IsVerifiedInstitution = t.User != null && t.User.Role == "institution" && t.User.IsEmailVerified,
                 IsVerifiedTeacher = t.User != null && t.User.Role == "teacher"
@@ -111,7 +109,7 @@ public class ForumService : IForumService
             {
                 Id = t.Id,
                 UserId = t.UserId,
-                AuthorName = t.User != null ? (t.User.FirstName + " " + t.User.LastName).Trim() : null,
+                AuthorName = t.User != null ? ReviewAuthorPrivacy.ForumName(t.User.FirstName, t.User.LastName, t.User.Role) : null,
                 AuthorRole = t.User != null ? t.User.Role : null,
                 IsVerifiedInstitution = t.User != null && t.User.Role == "institution" && t.User.IsEmailVerified,
                 IsVerifiedTeacher = t.User != null && t.User.Role == "teacher"
@@ -156,9 +154,7 @@ public class ForumService : IForumService
         {
             Id = thread.Id,
             UserId = thread.UserId,
-            AuthorName = thread.User != null
-                ? (thread.User.FirstName + " " + thread.User.LastName).Trim()
-                : null,
+            AuthorName = thread.User != null ? ReviewAuthorPrivacy.ForumName(thread.User.FirstName, thread.User.LastName, thread.User.Role) : null,
             Title = thread.Title,
             Content = thread.Content,
             Category = thread.Category,
@@ -191,9 +187,7 @@ public class ForumService : IForumService
                 Id = p.Id,
                 ThreadId = p.ThreadId,
                 UserId = p.UserId,
-                AuthorName = p.User != null
-                    ? (p.User.FirstName + " " + p.User.LastName).Trim()
-                    : null,
+                AuthorName = p.User != null ? ReviewAuthorPrivacy.ForumName(p.User.FirstName, p.User.LastName, p.User.Role) : null,
                 AuthorRole = p.User != null ? p.User.Role : null,
                 IsVerifiedInstitution = p.User != null && p.User.Role == "institution" && p.User.IsEmailVerified,
                 IsVerifiedTeacher = p.User != null && p.User.Role == "teacher"
@@ -237,9 +231,7 @@ public class ForumService : IForumService
             Id = post.Id,
             ThreadId = post.ThreadId,
             UserId = post.UserId,
-            AuthorName = post.User != null
-                ? (post.User.FirstName + " " + post.User.LastName).Trim()
-                : null,
+            AuthorName = post.User != null ? ReviewAuthorPrivacy.ForumName(post.User.FirstName, post.User.LastName, post.User.Role) : null,
             Content = post.Content,
             Upvotes = post.Upvotes,
             IsAccepted = post.IsAccepted,
@@ -447,7 +439,7 @@ public class ForumService : IForumService
             {
                 Id = t.Id,
                 UserId = t.UserId,
-                AuthorName = t.User != null ? (t.User.FirstName + " " + t.User.LastName).Trim() : null,
+                AuthorName = t.User != null ? ReviewAuthorPrivacy.ForumName(t.User.FirstName, t.User.LastName, t.User.Role) : null,
                 AuthorRole = t.User != null ? t.User.Role : null,
                 IsVerifiedInstitution = t.User != null && t.User.Role == "institution" && t.User.IsEmailVerified,
                 IsVerifiedTeacher = t.User != null && t.User.Role == "teacher"

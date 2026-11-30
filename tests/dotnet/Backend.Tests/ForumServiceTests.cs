@@ -87,7 +87,7 @@ namespace Backend.Tests
             var (_, svc) = Build();
             var r = await svc.CreateThreadAsync(Author, new CreateThreadRequest { Title = "Aide", Content = "Appelle-moi au +33 6 12 34 56 78 svp", Category = "maths" });
             Assert.DoesNotContain("12 34 56 78", r.Content);
-            Assert.Equal("Awa N", r.AuthorName);
+            Assert.Equal("Awa N.", r.AuthorName); // élève : prénom et initiale (audit du 30/11)
             Assert.False(r.IsPinned);
         }
 

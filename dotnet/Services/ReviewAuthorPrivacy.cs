@@ -16,4 +16,19 @@ public static class ReviewAuthorPrivacy
         var name = $"{first} {initial}".Trim();
         return name.Length > 0 ? name : null;
     }
+
+    /// <summary>
+    /// Forum (audit du 30/11) : élèves, parents et autres comptes en « Prénom I. » ; les professeurs, établissements
+    /// et administrateurs, qui y interviennent à titre professionnel (badges vérifiés, fiche de répétiteur déjà
+    /// publique), gardent leur nom complet.
+    /// </summary>
+    public static string? ForumName(string? firstName, string? lastName, string? role)
+    {
+        if (role is "teacher" or "institution" or "admin")
+        {
+            var full = $"{(firstName ?? "").Trim()} {(lastName ?? "").Trim()}".Trim();
+            return full.Length > 0 ? full : null;
+        }
+        return PublicName(firstName, lastName);
+    }
 }
