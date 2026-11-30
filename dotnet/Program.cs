@@ -734,6 +734,10 @@ foreach (var proxy in builder.Configuration.GetSection("Security:TrustedProxies"
 }
 app.UseForwardedHeaders(fwdOpts);
 
+// En-têtes de sécurité (audit du 30/11) : avant les fichiers statiques, pour que les envois servis
+// depuis wwwroot/uploads reçoivent aussi nosniff.
+app.UseSecurityHeaders();
+
 // app.UseHttpsRedirection();
 app.UseStaticFiles(); // Serve static files from wwwroot/uploads
 app.UseCors("AllowFrontend");
