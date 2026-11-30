@@ -50,6 +50,8 @@ public static partial class ApiMessageCatalog
         Add("order.topup_not_refundable",
             "Une recharge de portefeuille ne fait pas l'objet d'un remboursement : le montant est disponible sur ton solde et peut être retiré.",
             "A wallet top-up cannot be refunded: the amount is available in your balance and can be withdrawn.");
+        Add("order.cancelled_no_payment", "Cette commande a été annulée : aucun nouveau paiement ne peut être lancé. Pour racheter ce contenu, passe une nouvelle commande.",
+            "This order was cancelled: no new payment can be started. To buy this content again, place a new order.");
         Add("order.balance_payment_in_progress", "Un autre paiement sur votre solde est en cours de traitement. Réessayez dans un instant.",
             "Another payment from your balance is being processed. Try again in a moment.");
         AddPattern("order.refund_not_pending", "Cette commande n'est plus en attente de remboursement (statut actuel : {0}).",

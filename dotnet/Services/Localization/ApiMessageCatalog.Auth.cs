@@ -5,6 +5,10 @@ public static partial class ApiMessageCatalog
     /// <summary>Messages communs à tous les domaines.</summary>
     private static void RegisterCommon()
     {
+        // Groupes de discussion (T4, 30/11/2026) : sur develop, cette entrée est dans ApiMessageCatalog.Courses.cs
+        // (catalogue étendu, pas encore livré) ; placée ici dans la branche de livraison des correctifs.
+        Add("group.members_related_only", "Tu ne peux ajouter que des personnes avec qui tu es déjà en relation (lien, classe, groupe ou conversation).",
+            "You can only add people you are already connected with (link, class, group or conversation).");
         Add("common.server_error", "Une erreur est survenue sur le serveur. Réessayez dans un instant.", "Something went wrong on the server. Try again in a moment.",
             "Internal server error", "Server error", "Erreur serveur");
         Add("common.error", "Une erreur est survenue. Réessayez dans un instant.", "Something went wrong. Try again in a moment.",
