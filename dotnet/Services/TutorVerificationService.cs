@@ -285,6 +285,18 @@ public class TutorVerificationService : ITutorVerificationService
         InterviewId = c.TutorVerificationInterviewId,
     };
 
+    public const int DefaultInterviewMinutes = 45;
+    public const int MinInterviewMinutes = 15;
+    public const int MaxInterviewMinutes = 120;
+
+    /// <summary>Clé de salle imprévisible (128 bits, hexadécimal).</summary>
+    private static string NewRoomKey() => Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+
+    /// <summary>Chemin de la salle de visio WinPlus d'un entretien planifié en visio, sinon null.</summary>
+    public static string? VisioPathOf(TutorVerificationInterview i) =>
+        i.Format == TutorInterviewFormats.Video && i.Status == TutorInterviewStatuses.Scheduled && i.RoomKey != null
+            ? $"/visio/entretien/{i.Id}" : null;
+
     private static TutorInterviewSummaryDto InterviewSummary(TutorVerificationInterview i, bool hasIdentity) => new()
     {
         Id = i.Id,
@@ -294,7 +306,9 @@ public class TutorVerificationService : ITutorVerificationService
         City = i.City,
         TutorMessage = i.TutorMessage,
         ScheduledAt = i.ScheduledAt,
-        MeetingUrl = i.Status == TutorInterviewStatuses.Scheduled ? i.MeetingUrl : null,
+        DurationMinutes = i.DurationMinutes,
+        VisioPath = VisioPathOf(i),
+        MeetingUrl = i.Status == TutorInterviewStatuses.Scheduled && i.RoomKey == null ? i.MeetingUrl : null,
         Location = i.Status == TutorInterviewStatuses.Scheduled ? i.Location : null,
         OutcomeReason = i.OutcomeReason,
         RequestedAt = i.RequestedAt,
@@ -482,6 +496,7 @@ public class TutorVerificationService : ITutorVerificationService
             throw new InvalidOperationException("Cet entretien est déjà terminé.");
         interview.Status = TutorInterviewStatuses.Cancelled;
         interview.OutcomeReason = "Annulé par le répétiteur.";
+        interview.RoomKey = null; // salle de visio fermée : plus aucun jeton délivré
         interview.CompletedAt = DateTime.UtcNow;
         interview.UpdatedAt = DateTime.UtcNow;
         AddEvent(profile.Id, "interview", "cancelled", tutorUserId, "tutor", "Annulé par le répétiteur.", interview.Id);
@@ -833,7 +848,9 @@ public class TutorVerificationService : ITutorVerificationService
             City = i.City,
             TutorMessage = i.TutorMessage,
             ScheduledAt = i.ScheduledAt,
-            MeetingUrl = i.MeetingUrl,
+            DurationMinutes = i.DurationMinutes,
+            VisioPath = VisioPathOf(i),
+            MeetingUrl = i.RoomKey == null ? i.MeetingUrl : null,
             Location = i.Location,
             AgentUserId = i.AgentUserId,
             AgentName = i.AgentUserId is int a ? names.GetValueOrDefault(a) : null,
@@ -887,12 +904,15 @@ public class TutorVerificationService : ITutorVerificationService
         var scheduledUtc = request.ScheduledAt.Kind == DateTimeKind.Unspecified
             ? DateTime.SpecifyKind(request.ScheduledAt, DateTimeKind.Utc)
             : request.ScheduledAt.ToUniversalTime();
+        var duration = request.DurationMinutes ?? DefaultInterviewMinutes;
+        if (duration < MinInterviewMinutes || duration > MaxInterviewMinutes)
+            throw new InvalidOperationException($"La durée de l'entretien doit être comprise entre {MinInterviewMinutes} et {MaxInterviewMinutes} minutes.");
         if (i.Format == TutorInterviewFormats.Video)
         {
-            var url = (request.MeetingUrl ?? "").Trim();
-            if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
-                throw new InvalidOperationException("Indique le lien de la visio (https://…).");
-            i.MeetingUrl = Truncate(url, 500);
+            // Visio WinPlus (30/11/2026) : plus de lien externe. Nouvelle salle à chaque planification,
+            // l'ancienne (et tout lien partagé) ne mène plus nulle part.
+            i.RoomKey = NewRoomKey();
+            i.MeetingUrl = null;
             i.Location = null;
         }
         else
@@ -901,7 +921,9 @@ public class TutorVerificationService : ITutorVerificationService
                 throw new InvalidOperationException("Indique le lieu de la rencontre.");
             i.Location = Truncate(request.Location.Trim(), 300);
             i.MeetingUrl = null;
+            i.RoomKey = null;
         }
+        i.DurationMinutes = duration;
         var rescheduled = i.Status == TutorInterviewStatuses.Scheduled;
         i.ScheduledAt = scheduledUtc;
         i.Status = TutorInterviewStatuses.Scheduled;
@@ -911,8 +933,12 @@ public class TutorVerificationService : ITutorVerificationService
             $"{(rescheduled ? "Replanifié" : "Planifié")} le {scheduledUtc:dd/MM/yyyy HH:mm} UTC", i.Id);
         await _db.SaveChangesAsync();
 
-        var where = i.Format == TutorInterviewFormats.Video ? $"en visio : {i.MeetingUrl}" : $"lieu : {i.Location}";
-        var whereEn = i.Format == TutorInterviewFormats.Video ? $"by video: {i.MeetingUrl}" : $"place: {i.Location}";
+        var where = i.Format == TutorInterviewFormats.Video
+            ? "dans la visio WinPlus (bouton « Rejoindre l'entretien » de ta page de vérification, ouvert 15 minutes avant)"
+            : $"lieu : {i.Location}";
+        var whereEn = i.Format == TutorInterviewFormats.Video
+            ? "in the WinPlus video room (\"Join the interview\" button on your verification page, open 15 minutes before)"
+            : $"place: {i.Location}";
         await NotifyTutorAsync(i.TutorProfile!.UserId, new("Entretien de vérification planifié", "Verification interview scheduled"),
             new($"Ton entretien est prévu le {scheduledUtc:dd/MM/yyyy à HH:mm} (UTC), {where}. Prépare ta pièce d'identité : elle sera jointe au dossier avec un selfie.",
                 $"Your interview is scheduled for {scheduledUtc:dd/MM/yyyy 'at' HH:mm} (UTC), {whereEn}. Have your ID document ready: it will be added to your file with a selfie."),
@@ -962,6 +988,7 @@ public class TutorVerificationService : ITutorVerificationService
         i.FinalReport = string.IsNullOrWhiteSpace(request.FinalReport) ? i.FinalReport : request.FinalReport.Trim();
         i.OutcomeReason = string.IsNullOrWhiteSpace(request.Reason) ? null : Truncate(request.Reason.Trim(), 500);
         i.AgentUserId ??= adminUserId;
+        i.RoomKey = null; // salle de visio fermée : plus aucun jeton délivré
         i.CompletedAt = DateTime.UtcNow;
         i.UpdatedAt = DateTime.UtcNow;
         AddEvent(i.TutorProfileId, "interview", outcome, adminUserId, "admin", i.OutcomeReason, i.Id);

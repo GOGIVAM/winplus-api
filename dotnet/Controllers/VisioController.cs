@@ -69,17 +69,47 @@ public class VisioController : ControllerBase
 
     // ───────────────────────── Accès à une séance ─────────────────────────
 
-    private sealed record Seance(string Titre, DateTime Debut, DateTime Fin, int AnimateurId, bool Animateur, IReadOnlyList<int> Participants);
+    /// <param name="Salle">Nom de salle imposé (entretien : clé aléatoire), sinon « winplus-{type}-{id} ».</param>
+    /// <param name="Enregistrable">Enregistrements autorisés (jamais pour un entretien : pièce d'identité et visage à l'écran).</param>
+    private sealed record Seance(string Titre, DateTime Debut, DateTime Fin, int AnimateurId, bool Animateur, IReadOnlyList<int> Participants,
+        string? Salle = null, bool Enregistrable = true, TimeSpan? Ouverture = null, TimeSpan? Marge = null);
 
-    private static bool TypeValide(string? type) => type is "seance" or "tutorat";
+    private static bool TypeValide(string? type) => type is "seance" or "tutorat" or "entretien";
+
+    /// <summary>Entretien de vérification : salle ouverte 15 min avant, fermée 30 min après la fin prévue.</summary>
+    private static readonly TimeSpan OuvertureEntretien = TimeSpan.FromMinutes(15);
+    private static readonly TimeSpan MargeEntretien = TimeSpan.FromMinutes(30);
 
     /// <summary>La séance, si l'utilisateur l'anime ou y participe (sans contrôle d'horaire) ; sinon null.</summary>
     private async Task<Seance?> Charger(string type, int id, int me) => type switch
     {
         "seance" => await SeanceEnseignement(id, me),
         "tutorat" => await SeanceTutorat(id, me),
+        "entretien" => await SeanceEntretien(id, me),
         _ => null,
     };
+
+    /// <summary>
+    /// Entretien de vérification d'un répétiteur (30/11/2026), planifié en visio et pas encore clos : le répétiteur
+    /// participe ; l'agent qui l'a planifié anime, comme tout administrateur (un collègue peut le remplacer).
+    /// Personne d'autre n'y entre. Annulé ou terminé, la clé de salle est vidée : plus aucun jeton.
+    /// </summary>
+    private async Task<Seance?> SeanceEntretien(int id, int me)
+    {
+        var i = await _db.TutorVerificationInterviews.AsNoTracking()
+            .Where(x => x.Id == id && x.Format == TutorInterviewFormats.Video && x.Status == TutorInterviewStatuses.Scheduled
+                && x.ScheduledAt != null && x.RoomKey != null)
+            .Select(x => new { x.ScheduledAt, x.DurationMinutes, x.RoomKey, x.AgentUserId, TutorUserId = x.TutorProfile!.UserId })
+            .FirstOrDefaultAsync();
+        if (i == null) return null;
+        var admin = User.IsInRole("admin");
+        var animateur = admin || i.AgentUserId == me;
+        if (!animateur && i.TutorUserId != me) return null;
+        var debut = DateTime.SpecifyKind(i.ScheduledAt!.Value, DateTimeKind.Utc);
+        var fin = debut.AddMinutes(i.DurationMinutes > 0 ? i.DurationMinutes : 45);
+        return new Seance("Entretien de vérification", debut, fin, i.AgentUserId ?? me, animateur, new List<int> { i.TutorUserId },
+            Salle: $"winplus-entretien-{id}-{i.RoomKey}", Enregistrable: false, Ouverture: OuvertureEntretien, Marge: MargeEntretien);
+    }
 
     private async Task<Seance?> SeanceEnseignement(int id, int me)
     {
@@ -135,18 +165,21 @@ public class VisioController : ControllerBase
         if (seance == null) return Introuvable();
 
         var now = DateTime.UtcNow;
-        if (now < seance.Debut - OuvertureAvant)
-            return Conflict(new { success = false, code = "pas_encore", ouverture = seance.Debut - OuvertureAvant,
-                error = "La salle ouvre 30 minutes avant le début de la séance." });
-        if (now > seance.Fin + MargeApres)
+        var ouverture = seance.Ouverture ?? OuvertureAvant;
+        var marge = seance.Marge ?? MargeApres;
+        if (now < seance.Debut - ouverture)
+            return Conflict(new { success = false, code = "pas_encore", ouverture = seance.Debut - ouverture,
+                error = $"La salle ouvre {(int)ouverture.TotalMinutes} minutes avant le début de la séance." });
+        if (now > seance.Fin + marge)
             return Conflict(new { success = false, code = "terminee", error = "Cette séance est terminée." });
 
         var utilisateur = await _db.Users.AsNoTracking().Where(u => u.Id == me)
             .Select(u => new { u.FirstName, u.LastName, u.Username, u.AvatarUrl }).FirstAsync();
         var nom = NomAffiche(utilisateur.FirstName, utilisateur.LastName, utilisateur.Username, me);
 
-        var salle = $"winplus-{type}-{id}";
-        var expiration = seance.Fin + MargeApres + TimeSpan.FromMinutes(30);
+        var salle = seance.Salle ?? $"winplus-{type}-{id}";
+        // Le jeton ne vaut pas plus longtemps que la salle reste ouverte (entretien : fin prévue + 30 min).
+        var expiration = seance.Fin + marge + (seance.Salle == null ? TimeSpan.FromMinutes(30) : TimeSpan.Zero);
         var jeton = Signer(secret, salle, me, nom, utilisateur.AvatarUrl, seance.Animateur, now, expiration);
 
         return Ok(new
@@ -158,6 +191,7 @@ public class VisioController : ControllerBase
                 salle,
                 jeton,
                 moderateur = seance.Animateur,
+                enregistrable = seance.Enregistrable,
                 titre = seance.Titre,
                 debut = seance.Debut,
                 fin = seance.Fin,
@@ -280,6 +314,8 @@ public class VisioController : ControllerBase
         var me = User.GetUserId();
         var seance = TypeValide(req.Type) ? await Charger(req.Type, req.Id, me) : null;
         if (seance == null || !seance.Animateur) return Introuvable();
+        if (!seance.Enregistrable)
+            return BadRequest(new { success = false, error = "Cette séance ne peut pas être enregistrée." });
         var contentType = (req.ContentType ?? "").Split(';')[0].Trim().ToLowerInvariant();
         if (!TypesVideo.Contains(contentType))
             return BadRequest(new { success = false, error = "Format non pris en charge : déposez une vidéo WebM ou MP4." });
@@ -317,6 +353,8 @@ public class VisioController : ControllerBase
         var me = User.GetUserId();
         var seance = TypeValide(req.Type) ? await Charger(req.Type, req.Id, me) : null;
         if (seance == null || !seance.Animateur) return Introuvable();
+        if (!seance.Enregistrable)
+            return BadRequest(new { success = false, error = "Cette séance ne peut pas être enregistrée." });
         if (!req.Cle.StartsWith($"private/visio/{req.Type}-{req.Id}/", StringComparison.Ordinal) || req.Cle.Contains(".."))
             return BadRequest(new { success = false, error = "Dépôt invalide." });
 
@@ -479,6 +517,34 @@ public class VisioController : ControllerBase
                 enAttentePaiement = false,
                 etat = b.Status == "confirmed" ? Etat(debut, fin, now) : "terminee", enregistrements = Enreg("tutorat", b.Id),
             });
+        }
+
+        // Entretiens de vérification en visio (30/11/2026) : le répétiteur convoqué, et l'agent qui les mène.
+        var entretiens = await _db.TutorVerificationInterviews.AsNoTracking()
+            .Where(x => x.Format == TutorInterviewFormats.Video && x.Status == TutorInterviewStatuses.Scheduled && x.RoomKey != null
+                && x.ScheduledAt != null && x.ScheduledAt >= depuis && x.ScheduledAt <= jusqua
+                && (x.AgentUserId == me || x.TutorProfile!.UserId == me))
+            .Select(x => new { x.Id, x.ScheduledAt, x.DurationMinutes, x.AgentUserId, TutorUserId = x.TutorProfile!.UserId })
+            .ToListAsync();
+        if (entretiens.Count > 0)
+        {
+            var idsEntretien = entretiens.SelectMany(x => new[] { x.TutorUserId, x.AgentUserId ?? 0 }).Distinct().ToList();
+            var nomsEntretien = await _db.Users.AsNoTracking().Where(u => idsEntretien.Contains(u.Id))
+                .Select(u => new { u.Id, u.FirstName, u.LastName, u.Username }).ToListAsync();
+            string NomE(int? id) { var u = nomsEntretien.FirstOrDefault(n => n.Id == id); return u == null ? "" : NomAffiche(u.FirstName, u.LastName, u.Username, u.Id); }
+            foreach (var x in entretiens)
+            {
+                var debut = DateTime.SpecifyKind(x.ScheduledAt!.Value, DateTimeKind.Utc);
+                var fin = debut.AddMinutes(x.DurationMinutes > 0 ? x.DurationMinutes : 45);
+                var etat = now < debut - OuvertureEntretien ? "a_venir" : now > fin + MargeEntretien ? "terminee" : "ouverte";
+                liste.Add(new
+                {
+                    type = "entretien", id = x.Id, titre = "Entretien de vérification", matiere = (string?)null, debut, fin,
+                    role = x.TutorUserId == me ? "participant" : "animateur",
+                    animateur = NomE(x.AgentUserId), enfant = (string?)null,
+                    enAttentePaiement = false, etat, enregistrements = 0,
+                });
+            }
         }
 
         var tries = liste.Cast<dynamic>()

@@ -157,6 +157,16 @@ public class TutorVerificationInterview
     public string Status { get; set; } = TutorInterviewStatuses.Requested;
 
     public DateTime? ScheduledAt { get; set; }
+    /// <summary>Durée prévue (minutes) : fin de l'entretien pour la fenêtre d'accès à la salle de visio.</summary>
+    public int DurationMinutes { get; set; } = 45;
+    /// <summary>
+    /// Clé aléatoire de la salle de visio WinPlus (Format = video), tirée à chaque planification : la salle
+    /// « winplus-entretien-{Id}-{RoomKey} » change à chaque replanification et n'est pas devinable.
+    /// Vidée quand l'entretien est annulé ou terminé : plus aucun jeton n'est délivré.
+    /// </summary>
+    [MaxLength(64)]
+    public string? RoomKey { get; set; }
+    /// <summary>Ancien lien de visio externe (avant le 30/11/2026) ; plus renseigné, la visio WinPlus le remplace.</summary>
     [MaxLength(500)]
     public string? MeetingUrl { get; set; }
     [MaxLength(300)]

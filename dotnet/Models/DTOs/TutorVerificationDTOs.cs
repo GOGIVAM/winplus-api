@@ -54,6 +54,10 @@ public class TutorInterviewSummaryDto
     public string? City { get; set; }
     public string? TutorMessage { get; set; }
     public DateTime? ScheduledAt { get; set; }
+    public int DurationMinutes { get; set; }
+    /// <summary>Salle de la visio WinPlus (format video, entretien planifié) : chemin du site, ex. /visio/entretien/12.</summary>
+    public string? VisioPath { get; set; }
+    /// <summary>Ancien lien externe, seulement pour un entretien planifié avant la visio WinPlus.</summary>
     public string? MeetingUrl { get; set; }
     public string? Location { get; set; }
     public string? OutcomeReason { get; set; }
@@ -190,6 +194,9 @@ public class AdminInterviewDto
     public string? City { get; set; }
     public string? TutorMessage { get; set; }
     public DateTime? ScheduledAt { get; set; }
+    public int DurationMinutes { get; set; }
+    /// <summary>Salle de la visio WinPlus (format video, entretien planifié) : chemin du site, ex. /visio/entretien/12.</summary>
+    public string? VisioPath { get; set; }
     public string? MeetingUrl { get; set; }
     public string? Location { get; set; }
     public int? AgentUserId { get; set; }
@@ -211,6 +218,9 @@ public class AdminInterviewDto
 public class ScheduleInterviewDto
 {
     public DateTime ScheduledAt { get; set; }
+    /// <summary>Durée prévue en minutes (15 à 120, 45 par défaut).</summary>
+    public int? DurationMinutes { get; set; }
+    /// <summary>Ignoré depuis le 30/11/2026 : l'entretien en visio se tient dans la visio WinPlus.</summary>
     public string? MeetingUrl { get; set; }
     public string? Location { get; set; }
 }
