@@ -422,7 +422,9 @@ def _build_prompt_from_request(
     les mémoires WinAI pertinentes au sujet du jour plutôt que les plus
     récentes tout court (voir _load_user_memories).
     """
-    role = getattr(user_context, "role", None) or token_data.role or "student"
+    # Audit du 30/11 : le rôle vient du jeton, jamais du corps (user_context.role) ; un élève qui envoyait
+    # role="teacher" recevait la consigne professeur et sautait les garde-fous réservés aux élèves.
+    role = (token_data.role or "student")
     memories = _load_user_memories(token_data.user_id, current_message) if token_data.user_id else []
     quiz_mistakes = _load_quiz_mistakes(token_data.user_id) if token_data.user_id and role == "student" else []
     # performance_history : priorité au front (déjà calculé), sinon on calcule depuis la DB
@@ -695,7 +697,7 @@ async def chat(
         # Construire le prompt système différencié par rôle
         if chat_request.system_prompt:
             system_prompt = chat_request.system_prompt
-            winai_role = getattr(chat_request.user_context, "role", None) or current_user.role or "student"
+            winai_role = current_user.role or "student"  # rôle du jeton, jamais du corps (audit du 30/11)
         else:
             last_user_text = next(
                 (m.content for m in reversed(chat_request.messages) if m.role == "user"), ""
@@ -823,7 +825,7 @@ async def stream_chat(
 
     if body.system_prompt:
         system_prompt = body.system_prompt
-        winai_role = getattr(body.user_context, "role", None) or current_user.role or "student"
+        winai_role = current_user.role or "student"  # rôle du jeton, jamais du corps (audit du 30/11)
     else:
         # Dernier message utilisateur : sert à l'auto-détection de langue ET
         # à prioriser les mémoires WinAI pertinentes au sujet du jour (voir
