@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 using Backend.Data;
+using Backend.Extensions;
 
 namespace Backend.Middlewares;
 
@@ -67,8 +68,13 @@ public class AccountStatusMiddleware
                 // il est refusé dès que le rôle en base diffère, et le client se
                 // reconnecte avec son nouveau rôle.
                 var tokenRole = context.User.FindFirst("role")?.Value ?? context.User.FindFirst(ClaimTypes.Role)?.Value;
+                // Superadministrateur : « super_admin » en base, « admin » dans le jeton (Extensions/SuperAdmin).
+                // Le marqueur doit aussi correspondre, sinon une rétrogradation ne prendrait pas effet.
+                var dbTokenRole = Backend.Extensions.SuperAdmin.TokenRole(state.Role);
+                var superAdminMismatch = state.Role != null
+                    && Backend.Extensions.SuperAdmin.IsRole(state.Role) != context.User.IsSuperAdmin();
                 if (usable && state.Role != null && !string.IsNullOrWhiteSpace(tokenRole)
-                    && !string.Equals(tokenRole, state.Role, StringComparison.OrdinalIgnoreCase))
+                    && (!string.Equals(tokenRole, dbTokenRole, StringComparison.OrdinalIgnoreCase) || superAdminMismatch))
                 {
                     _logger.LogWarning("Requête refusée : le rôle du compte {UserId} a changé ({TokenRole} -> {DbRole})", userId, tokenRole, state.Role);
                     context.Response.StatusCode = StatusCodes.Status401Unauthorized;

@@ -233,9 +233,21 @@ public class AdminUsersController : ControllerBase
     /// actif. Retirer le rôle, suspendre ou supprimer le dernier est refusé.
     /// </summary>
     private async Task<bool> IsLastActiveAdminAsync(User user) =>
-        string.Equals(user.Role, "admin", StringComparison.OrdinalIgnoreCase)
+        Backend.Extensions.SuperAdmin.IsAdminRole(user.Role)
         && user.IsActive && !user.IsDeleted
-        && !await _db.Users.AnyAsync(u => u.Id != user.Id && u.Role == "admin" && u.IsActive && !u.IsDeleted);
+        && !await _db.Users.AnyAsync(u => u.Id != user.Id && (u.Role == "admin" || u.Role == Backend.Extensions.SuperAdmin.Role) && u.IsActive && !u.IsDeleted);
+
+    /// <summary>
+    /// Décision de Georges (audit des accès du 30/11) : un administrateur ne peut pas modifier, rétrograder,
+    /// suspendre, réactiver, supprimer, réinitialiser le mot de passe ni fermer les sessions d'un autre
+    /// administrateur ou du superadministrateur : seul le superadministrateur agit sur ces comptes.
+    /// </summary>
+    private IActionResult? SuperAdminRequiredFor(User target) =>
+        // Son propre compte : couvert par les garde-fous existants (pas de suspension ni de suppression de soi).
+        target.Id != CurrentAdminId()
+        && Backend.Extensions.SuperAdmin.IsAdminRole(target.Role) && !Backend.Extensions.SuperAdmin.IsSuperAdmin(User)
+            ? StatusCode(403, new { code = "super_admin_required", error = "Seul le superadministrateur peut agir sur un compte administrateur." })
+            : null;
 
     private IActionResult LastAdminRefused() =>
         Conflict(new { code = "last_admin", error = "Action refusée : ce compte est le dernier administrateur actif de la plateforme." });
@@ -1239,6 +1251,7 @@ public class AdminUsersController : ControllerBase
     {
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id);
         if (user == null) return NotFound(new { error = "Utilisateur introuvable" });
+        if (SuperAdminRequiredFor(user) is { } superAdminOnly) return superAdminOnly;
 
         // Lot 9.7a (18.1) : cette route ne change plus ni le rôle ni le
         // statut. Elle le faisait sans motif, sans garde-fou, sans révoquer
@@ -1283,6 +1296,7 @@ public class AdminUsersController : ControllerBase
     {
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id);
         if (user == null) return NotFound(new { error = "Utilisateur introuvable" });
+        if (SuperAdminRequiredFor(user) is { } superAdminOnly) return superAdminOnly;
 
         var role = (req.Role ?? "").ToLowerInvariant();
         if (!AllowedRoles.Contains(role)) return BadRequest(new { error = "Rôle invalide" });
@@ -1321,6 +1335,7 @@ public class AdminUsersController : ControllerBase
     {
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id);
         if (user == null) return NotFound(new { error = "Utilisateur introuvable" });
+        if (SuperAdminRequiredFor(user) is { } superAdminOnly) return superAdminOnly;
         if (user.Id == CurrentAdminId())
             return BadRequest(new { error = "Vous ne pouvez pas suspendre votre propre compte" });
         if (!HasReason(req?.Reason)) return ReasonRequired();
@@ -1353,6 +1368,7 @@ public class AdminUsersController : ControllerBase
         // restaurer, et la réactivation renvoyait 404 à vie.
         var user = await _db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == id);
         if (user == null) return NotFound(new { error = "Utilisateur introuvable" });
+        if (SuperAdminRequiredFor(user) is { } superAdminOnly) return superAdminOnly;
         if (user.IsActive && !user.IsDeleted)
             return Conflict(new { code = "already_active", error = "Ce compte est déjà actif." });
 
@@ -1393,6 +1409,7 @@ public class AdminUsersController : ControllerBase
     {
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id);
         if (user == null) return NotFound(new { error = "Utilisateur introuvable" });
+        if (SuperAdminRequiredFor(user) is { } superAdminOnly) return superAdminOnly;
         if (user.Id == CurrentAdminId())
             return BadRequest(new { error = "Vous ne pouvez pas supprimer votre propre compte" });
         if (!HasReason(reason)) return ReasonRequired();
@@ -1425,6 +1442,7 @@ public class AdminUsersController : ControllerBase
         // compris face à une demande d'effacement.
         var user = await _db.Users.IgnoreQueryFilters().FirstOrDefaultAsync(u => u.Id == id);
         if (user == null) return NotFound(new { error = "Utilisateur introuvable" });
+        if (SuperAdminRequiredFor(user) is { } superAdminOnly) return superAdminOnly;
         if (user.Id == CurrentAdminId())
             return BadRequest(new { error = "Vous ne pouvez pas supprimer votre propre compte" });
         if (!HasReason(reason)) return ReasonRequired();
@@ -1486,6 +1504,7 @@ public class AdminUsersController : ControllerBase
     {
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id);
         if (user == null) return NotFound(new { error = "Utilisateur introuvable" });
+        if (SuperAdminRequiredFor(user) is { } superAdminOnly) return superAdminOnly;
 
         var token = Guid.NewGuid().ToString("N");
         _db.PasswordResetTokens.Add(new PasswordResetToken
@@ -1547,8 +1566,10 @@ public class AdminUsersController : ControllerBase
     [HttpDelete("{id:int}/sessions")]
     public async Task<IActionResult> RevokeSessions(int id)
     {
-        if (!await _db.Users.AnyAsync(u => u.Id == id))
+        var target = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id);
+        if (target == null)
             return NotFound(new { error = "Utilisateur introuvable" });
+        if (SuperAdminRequiredFor(target) is { } superAdminOnly) return superAdminOnly;
 
         var count = await RevokeAllSessionsAsync(id);
         this.AuditAdd(_audit, AdminAuditActions.UserSessionsRevoked, "User", id, after: new { revoked = count });
