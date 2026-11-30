@@ -6,6 +6,8 @@ using Backend.Models.Entities;
 using Backend.Services;
 using BC = BCrypt.Net.BCrypt;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -16,6 +18,8 @@ namespace Backend.Controllers;
 public class AdminUserRowDto
 {
     public int Id { get; set; }
+    /// <summary>Identifiant public (plan UUID, lot 2b) : à utiliser dans les liens.</summary>
+    public Guid PublicId { get; set; }
     public string Email { get; set; } = "";
     public string? FirstName { get; set; }
     public string? LastName { get; set; }
@@ -382,6 +386,7 @@ public class AdminUsersController : ControllerBase
         return new AdminUserRowDto
         {
             Id = u.Id,
+            PublicId = u.PublicId,
             Email = u.Email,
             FirstName = u.FirstName,
             LastName = u.LastName,
@@ -1165,9 +1170,13 @@ public class AdminUsersController : ControllerBase
 
     // ── GET /api/admin/users/{id} ───────────────────────────────────────────
 
-    [HttpGet("{id:int}")]
-    public async Task<IActionResult> GetOne(int id)
+    [HttpGet("{id:entityref}")]
+    public async Task<IActionResult> GetOne([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs) ; comptes supprimés compris, chaque action garde sa règle.
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _db.Users.IgnoreQueryFilters().ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         var user = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id);
         if (user == null) return NotFound(new { error = "Utilisateur introuvable" });
 
@@ -1246,9 +1255,13 @@ public class AdminUsersController : ControllerBase
 
     // ── PUT /api/admin/users/{id} ───────────────────────────────────────────
 
-    [HttpPut("{id:int}")]
-    public async Task<IActionResult> Update(int id, [FromBody] AdminUpdateUserRequest req)
+    [HttpPut("{id:entityref}")]
+    public async Task<IActionResult> Update([FromRoute(Name = "id")] string idRef, [FromBody] AdminUpdateUserRequest req)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs) ; comptes supprimés compris, chaque action garde sa règle.
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _db.Users.IgnoreQueryFilters().ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id);
         if (user == null) return NotFound(new { error = "Utilisateur introuvable" });
         if (SuperAdminRequiredFor(user) is { } superAdminOnly) return superAdminOnly;
@@ -1291,9 +1304,13 @@ public class AdminUsersController : ControllerBase
 
     // ── PUT /api/admin/users/{id}/role ──────────────────────────────────────
 
-    [HttpPut("{id:int}/role")]
-    public async Task<IActionResult> SetRole(int id, [FromBody] AdminSetRoleRequest req)
+    [HttpPut("{id:entityref}/role")]
+    public async Task<IActionResult> SetRole([FromRoute(Name = "id")] string idRef, [FromBody] AdminSetRoleRequest req)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs) ; comptes supprimés compris, chaque action garde sa règle.
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _db.Users.IgnoreQueryFilters().ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id);
         if (user == null) return NotFound(new { error = "Utilisateur introuvable" });
         if (SuperAdminRequiredFor(user) is { } superAdminOnly) return superAdminOnly;
@@ -1330,9 +1347,13 @@ public class AdminUsersController : ControllerBase
 
     // ── Suspension / réactivation ───────────────────────────────────────────
 
-    [HttpPost("{id:int}/suspend")]
-    public async Task<IActionResult> Suspend(int id, [FromBody] AdminSuspendRequest? req = null)
+    [HttpPost("{id:entityref}/suspend")]
+    public async Task<IActionResult> Suspend([FromRoute(Name = "id")] string idRef, [FromBody] AdminSuspendRequest? req = null)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs) ; comptes supprimés compris, chaque action garde sa règle.
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _db.Users.IgnoreQueryFilters().ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id);
         if (user == null) return NotFound(new { error = "Utilisateur introuvable" });
         if (SuperAdminRequiredFor(user) is { } superAdminOnly) return superAdminOnly;
@@ -1359,9 +1380,13 @@ public class AdminUsersController : ControllerBase
         return Ok(new { message = "Compte suspendu" });
     }
 
-    [HttpPost("{id:int}/reactivate")]
-    public async Task<IActionResult> Reactivate(int id, [FromBody] AdminReasonRequest? req = null)
+    [HttpPost("{id:entityref}/reactivate")]
+    public async Task<IActionResult> Reactivate([FromRoute(Name = "id")] string idRef, [FromBody] AdminReasonRequest? req = null)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs) ; comptes supprimés compris, chaque action garde sa règle.
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _db.Users.IgnoreQueryFilters().ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         // Module 19 : un filtre de requête global exclut les comptes
         // soft-deleted de toute requête EF. Sans IgnoreQueryFilters, cette
         // lecture ne trouvait jamais le compte qu'elle est précisément censée
@@ -1404,9 +1429,13 @@ public class AdminUsersController : ControllerBase
     }
 
     /// <summary>Suppression douce : le compte reste en base, restaurable.</summary>
-    [HttpDelete("{id:int}")]
-    public async Task<IActionResult> SoftDelete(int id, [FromQuery] string? reason = null)
+    [HttpDelete("{id:entityref}")]
+    public async Task<IActionResult> SoftDelete([FromRoute(Name = "id")] string idRef, [FromQuery] string? reason = null)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs) ; comptes supprimés compris, chaque action garde sa règle.
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _db.Users.IgnoreQueryFilters().ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id);
         if (user == null) return NotFound(new { error = "Utilisateur introuvable" });
         if (SuperAdminRequiredFor(user) is { } superAdminOnly) return superAdminOnly;
@@ -1434,9 +1463,13 @@ public class AdminUsersController : ControllerBase
     }
 
     /// <summary>Suppression définitive : purge les données liées puis le compte.</summary>
-    [HttpDelete("{id:int}/hard")]
-    public async Task<IActionResult> HardDelete(int id, [FromQuery] string? reason = null)
+    [HttpDelete("{id:entityref}/hard")]
+    public async Task<IActionResult> HardDelete([FromRoute(Name = "id")] string idRef, [FromQuery] string? reason = null)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs) ; comptes supprimés compris, chaque action garde sa règle.
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _db.Users.IgnoreQueryFilters().ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         // Même cause que Reactivate (Module 19) : un compte déjà soft-deleted
         // était invisible ici, donc impossible à supprimer définitivement, y
         // compris face à une demande d'effacement.
@@ -1484,9 +1517,13 @@ public class AdminUsersController : ControllerBase
 
     // ── Email / mot de passe ────────────────────────────────────────────────
 
-    [HttpPost("{id:int}/verify-email")]
-    public async Task<IActionResult> VerifyEmail(int id)
+    [HttpPost("{id:entityref}/verify-email")]
+    public async Task<IActionResult> VerifyEmail([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs) ; comptes supprimés compris, chaque action garde sa règle.
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _db.Users.IgnoreQueryFilters().ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id);
         if (user == null) return NotFound(new { error = "Utilisateur introuvable" });
 
@@ -1499,9 +1536,13 @@ public class AdminUsersController : ControllerBase
     }
 
     /// <summary>Envoie un lien de réinitialisation ; l'admin ne voit jamais le mot de passe.</summary>
-    [HttpPost("{id:int}/reset-password")]
-    public async Task<IActionResult> ResetPassword(int id)
+    [HttpPost("{id:entityref}/reset-password")]
+    public async Task<IActionResult> ResetPassword([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs) ; comptes supprimés compris, chaque action garde sa règle.
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _db.Users.IgnoreQueryFilters().ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == id);
         if (user == null) return NotFound(new { error = "Utilisateur introuvable" });
         if (SuperAdminRequiredFor(user) is { } superAdminOnly) return superAdminOnly;
@@ -1530,9 +1571,13 @@ public class AdminUsersController : ControllerBase
 
     // ── Sessions ────────────────────────────────────────────────────────────
 
-    [HttpGet("{id:int}/sessions")]
-    public async Task<IActionResult> Sessions(int id)
+    [HttpGet("{id:entityref}/sessions")]
+    public async Task<IActionResult> Sessions([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs) ; comptes supprimés compris, chaque action garde sa règle.
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _db.Users.IgnoreQueryFilters().ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         var onlineSince = DateTime.UtcNow - OnlineWindow;
         var sessions = await _db.UserSessions
             .AsNoTracking()
@@ -1563,9 +1608,13 @@ public class AdminUsersController : ControllerBase
     }
 
     /// <summary>Déconnexion forcée : révoque sessions et refresh tokens.</summary>
-    [HttpDelete("{id:int}/sessions")]
-    public async Task<IActionResult> RevokeSessions(int id)
+    [HttpDelete("{id:entityref}/sessions")]
+    public async Task<IActionResult> RevokeSessions([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs) ; comptes supprimés compris, chaque action garde sa règle.
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _db.Users.IgnoreQueryFilters().ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         var target = await _db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == id);
         if (target == null)
             return NotFound(new { error = "Utilisateur introuvable" });
@@ -1597,9 +1646,13 @@ public class AdminUsersController : ControllerBase
 
     // ── Paiements ───────────────────────────────────────────────────────────
 
-    [HttpGet("{id:int}/payments")]
-    public async Task<IActionResult> Payments(int id)
+    [HttpGet("{id:entityref}/payments")]
+    public async Task<IActionResult> Payments([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs) ; comptes supprimés compris, chaque action garde sa règle.
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _db.Users.IgnoreQueryFilters().ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         var payments = await _db.Payments
             .AsNoTracking()
             .Where(p => p.UserId == id)
@@ -1625,9 +1678,13 @@ public class AdminUsersController : ControllerBase
     // ── Activité ────────────────────────────────────────────────────────────
 
     /// <summary>Journal condensé : connexions, commandes, paiements.</summary>
-    [HttpGet("{id:int}/activity")]
-    public async Task<IActionResult> Activity(int id, [FromQuery] int limit = 50)
+    [HttpGet("{id:entityref}/activity")]
+    public async Task<IActionResult> Activity([FromRoute(Name = "id")] string idRef, [FromQuery] int limit = 50)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs) ; comptes supprimés compris, chaque action garde sa règle.
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _db.Users.IgnoreQueryFilters().ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         limit = Math.Clamp(limit, 1, 200);
         var events = new List<AdminUserActivityDto>();
 
@@ -1683,9 +1740,13 @@ public class AdminUsersController : ControllerBase
     /// Accorde un abonnement sans passage par le paiement en ligne
     /// (encaissement Mobile Money hors plateforme, geste commercial).
     /// </summary>
-    [HttpPost("{id:int}/grant-subscription")]
-    public async Task<IActionResult> GrantSubscription(int id, [FromBody] AdminGrantSubscriptionRequest req)
+    [HttpPost("{id:entityref}/grant-subscription")]
+    public async Task<IActionResult> GrantSubscription([FromRoute(Name = "id")] string idRef, [FromBody] AdminGrantSubscriptionRequest req)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs) ; comptes supprimés compris, chaque action garde sa règle.
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _db.Users.IgnoreQueryFilters().ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         // Lot 9.7b : l'octroi passe par le service unique des plans
         // (PlanCatalogService.GrantAsync) : plan explicite du public du compte,
         // version publiée, un seul abonnement en vigueur. Plus de plan « le

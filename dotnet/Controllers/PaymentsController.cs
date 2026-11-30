@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
@@ -506,10 +507,14 @@ public class PaymentsController : ControllerBase
     }
 
     /// <summary>GET /api/admin/payments/user/{userId}  Paiements d'un utilisateur spécifique (admin)</summary>
-    [HttpGet("/api/admin/payments/user/{userId:int}")]
+    [HttpGet("/api/admin/payments/user/{userId:entityref}")]
     [Authorize(Policy = "AdminOnly")]
-    public async Task<IActionResult> GetPaymentsByUser(int userId, [FromQuery] int page = 1, [FromQuery] int limit = 50)
+    public async Task<IActionResult> GetPaymentsByUser([FromRoute(Name = "userId")] string userIdRef, [FromQuery] int page = 1, [FromQuery] int limit = 50)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
+        if (!EntityRef.TryParse(userIdRef, out var reference)
+            || await HttpContext.RequestServices.GetRequiredService<Backend.Data.ApplicationDbContext>().Users.IgnoreQueryFilters().ResolveIdAsync(reference) is not { } userId)
+            return NotFound();
         try
         {
             var result = await _paymentService.GetPaymentsByUserAsync(userId, page, limit);

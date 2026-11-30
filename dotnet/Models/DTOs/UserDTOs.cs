@@ -50,6 +50,8 @@ public class UpdateProfileRequest
 public class ProfileResponse
 {
     public int Id { get; set; }
+    /// <summary>Identifiant public (plan UUID, lot 2b) : à utiliser dans les liens.</summary>
+    public Guid PublicId { get; set; }
     public string? Email { get; set; }
     public string? FirstName { get; set; }
     public string? LastName { get; set; }

@@ -75,6 +75,7 @@ public class UsersController : ControllerBase
             return Ok(new ProfileResponse
             {
                 Id = user.Id,
+                PublicId = user.PublicId,
                 Email = user.Email,
                 FirstName = user.FirstName,
                 LastName = user.LastName,
@@ -654,10 +655,14 @@ public class UsersController : ControllerBase
     // révoquent les sessions, invalident le cache d'état et écrivent au
     // journal d'audit. Aucun appelant (web, mobile, tests).
 
-    [HttpGet("{id:int}/statistics")]
+    [HttpGet("{id:entityref}/statistics")]
     [Authorize]
-    public async Task<IActionResult> GetUserStatistics(int id)
+    public async Task<IActionResult> GetUserStatistics([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _db.Users.IgnoreQueryFilters().ResolveIdAsync(reference) is not { } id)
+            return NotFound();
         try
         {
             var currentUserId = User.GetUserId();

@@ -5,9 +5,13 @@ using System.ComponentModel.DataAnnotations;
 /// <summary>
 /// User entity - represents a user profile in the application
 /// </summary>
-public class User
+public class User : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 2b) : exposé aux clients à la place de l'entier, qui révélait le
+    /// nombre de comptes et servait de cible. Le jeton garde l'identifiant entier (usage interne).</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
     
     [System.Text.Json.Serialization.JsonIgnore] // audit des accès du 28/11/2026
     public string? CognitoId { get; set; } // Optional - for Cognito users

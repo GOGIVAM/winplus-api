@@ -58,11 +58,11 @@ namespace Backend.Tests
             var (db, ctl) = Build(AdminA, callerIsSuper: false);
             using (db)
             {
-                Assert.Equal(403, Status(await ctl.SetRole(cible, new AdminSetRoleRequest { Role = "student" })));
-                Assert.Equal(403, Status(await ctl.Suspend(cible, new AdminSuspendRequest { Reason = "Comportement abusif constate par la moderation" })));
-                Assert.Equal(403, Status(await ctl.SoftDelete(cible, "Comportement abusif constate par la moderation")));
-                Assert.Equal(403, Status(await ctl.ResetPassword(cible)));
-                Assert.Equal(403, Status(await ctl.RevokeSessions(cible)));
+                Assert.Equal(403, Status(await ctl.SetRole(cible.ToString(), new AdminSetRoleRequest { Role = "student" })));
+                Assert.Equal(403, Status(await ctl.Suspend(cible.ToString(), new AdminSuspendRequest { Reason = "Comportement abusif constate par la moderation" })));
+                Assert.Equal(403, Status(await ctl.SoftDelete(cible.ToString(), "Comportement abusif constate par la moderation")));
+                Assert.Equal(403, Status(await ctl.ResetPassword(cible.ToString())));
+                Assert.Equal(403, Status(await ctl.RevokeSessions(cible.ToString())));
                 var c = db.Users.Single(u => u.Id == cible);
                 Assert.True(c.IsActive);
                 Assert.False(c.IsDeleted);
@@ -75,7 +75,7 @@ namespace Backend.Tests
             var (db, ctl) = Build(AdminA, callerIsSuper: false);
             using (db)
             {
-                Assert.NotEqual(403, Status(await ctl.Suspend(Eleve, new AdminSuspendRequest { Reason = "Comportement abusif constate par la moderation" })));
+                Assert.NotEqual(403, Status(await ctl.Suspend(Eleve.ToString(), new AdminSuspendRequest { Reason = "Comportement abusif constate par la moderation" })));
                 Assert.False(db.Users.Single(u => u.Id == Eleve).IsActive);
             }
         }
@@ -86,7 +86,7 @@ namespace Backend.Tests
             var (db, ctl) = Build(Super, callerIsSuper: true);
             using (db)
             {
-                Assert.NotEqual(403, Status(await ctl.Suspend(AdminB, new AdminSuspendRequest { Reason = "Comportement abusif constate par la moderation" })));
+                Assert.NotEqual(403, Status(await ctl.Suspend(AdminB.ToString(), new AdminSuspendRequest { Reason = "Comportement abusif constate par la moderation" })));
                 Assert.False(db.Users.Single(u => u.Id == AdminB).IsActive);
             }
         }

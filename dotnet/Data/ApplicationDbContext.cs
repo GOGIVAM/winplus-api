@@ -1941,6 +1941,7 @@ modelBuilder.Entity<Exam>(entity =>
         // Appliqué automatiquement à toutes les requêtes EF Core sur ces entités.
         // Utiliser .IgnoreQueryFilters() dans les requêtes admin si nécessaire.
         modelBuilder.Entity<User>().HasQueryFilter(e => !e.IsDeleted);
+        modelBuilder.Entity<User>().HasPublicId(); // plan UUID, lot 2b
         modelBuilder.Entity<Subject>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<Subject>().HasPublicId(); // plan UUID, lot 1
         modelBuilder.Entity<Order>().HasQueryFilter(e => !e.IsDeleted);

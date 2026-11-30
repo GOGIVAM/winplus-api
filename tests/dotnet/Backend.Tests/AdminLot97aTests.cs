@@ -73,12 +73,12 @@ namespace Backend.Tests
             using var db = Fresh();
             var c = Users(db);
 
-            var role = await c.Update(Student, new Backend.Controllers.AdminUpdateUserRequest { Role = "admin" });
+            var role = await c.Update(Student.ToString(), new Backend.Controllers.AdminUpdateUserRequest { Role = "admin" });
             Assert.IsType<BadRequestObjectResult>(role);
-            var status = await c.Update(Student, new Backend.Controllers.AdminUpdateUserRequest { Status = "suspended" });
+            var status = await c.Update(Student.ToString(), new Backend.Controllers.AdminUpdateUserRequest { Status = "suspended" });
             Assert.IsType<BadRequestObjectResult>(status);
 
-            var ok = await c.Update(Student, new Backend.Controllers.AdminUpdateUserRequest { FirstName = "Awa-Marie", Role = "student", Status = "active" });
+            var ok = await c.Update(Student.ToString(), new Backend.Controllers.AdminUpdateUserRequest { FirstName = "Awa-Marie", Role = "student", Status = "active" });
             Assert.IsType<OkObjectResult>(ok);
 
             using var check = Fresh();
@@ -97,9 +97,9 @@ namespace Backend.Tests
             using var db = Fresh();
             var c = Users(db);
 
-            Assert.IsType<BadRequestObjectResult>(await c.SetRole(Student, new AdminSetRoleRequest { Role = "teacher" }));
+            Assert.IsType<BadRequestObjectResult>(await c.SetRole(Student.ToString(), new AdminSetRoleRequest { Role = "teacher" }));
 
-            var ok = await c.SetRole(Student, new AdminSetRoleRequest { Role = "teacher", Reason = "Bascule demandée par l'établissement" });
+            var ok = await c.SetRole(Student.ToString(), new AdminSetRoleRequest { Role = "teacher", Reason = "Bascule demandée par l'établissement" });
             Assert.IsType<OkObjectResult>(ok);
 
             using var check = Fresh();
@@ -116,12 +116,12 @@ namespace Backend.Tests
         {
             using var db = Fresh();
             // Un admin ordinaire ne suspend plus un autre admin (audit du 30/11) ; le superadmin, si.
-            Assert.Equal(403, Assert.IsType<ObjectResult>(await Users(db, AdminB).Suspend(AdminA, new AdminSuspendRequest { Reason = "Compte compromis, enquête" })).StatusCode);
-            Assert.IsType<OkObjectResult>(await Users(db, AdminB, superAdmin: true).Suspend(AdminA, new AdminSuspendRequest { Reason = "Compte compromis, enquête" }));
+            Assert.Equal(403, Assert.IsType<ObjectResult>(await Users(db, AdminB).Suspend(AdminA.ToString(), new AdminSuspendRequest { Reason = "Compte compromis, enquête" })).StatusCode);
+            Assert.IsType<OkObjectResult>(await Users(db, AdminB, superAdmin: true).Suspend(AdminA.ToString(), new AdminSuspendRequest { Reason = "Compte compromis, enquête" }));
 
             using var db2 = Fresh();
             // AdminA (suspendu) mis à part, AdminB est le dernier administrateur actif.
-            var result = await Users(db2, AdminA, superAdmin: true).SetRole(AdminB, new AdminSetRoleRequest { Role = "teacher", Reason = "Changement de poste" });
+            var result = await Users(db2, AdminA, superAdmin: true).SetRole(AdminB.ToString(), new AdminSetRoleRequest { Role = "teacher", Reason = "Changement de poste" });
             var conflict = Assert.IsType<ConflictObjectResult>(result);
             Assert.Contains("last_admin", JsonSerializer.Serialize(conflict.Value));
         }
@@ -130,9 +130,9 @@ namespace Backend.Tests
         public async Task Suspend_WithoutReason_IsRefused_WithReason_IsAudited()
         {
             using var db = Fresh();
-            Assert.IsType<BadRequestObjectResult>(await Users(db).Suspend(Teacher, new AdminSuspendRequest()));
-            Assert.IsType<OkObjectResult>(await Users(db).Suspend(Teacher, new AdminSuspendRequest { Reason = "Contenus frauduleux" }));
-            Assert.IsType<OkObjectResult>(await Users(db).Reactivate(Teacher, new AdminReasonRequest { Reason = "Après vérification" }));
+            Assert.IsType<BadRequestObjectResult>(await Users(db).Suspend(Teacher.ToString(), new AdminSuspendRequest()));
+            Assert.IsType<OkObjectResult>(await Users(db).Suspend(Teacher.ToString(), new AdminSuspendRequest { Reason = "Contenus frauduleux" }));
+            Assert.IsType<OkObjectResult>(await Users(db).Reactivate(Teacher.ToString(), new AdminReasonRequest { Reason = "Après vérification" }));
 
             using var check = Fresh();
             var actions = check.AdminAuditLogs.Where(a => a.TargetId == Teacher.ToString()).Select(a => a.Action).ToList();
