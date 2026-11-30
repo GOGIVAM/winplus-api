@@ -115,6 +115,37 @@ namespace Backend.Tests
             }
         }
 
+        [Theory]
+        [InlineData("Formation introuvable", "course.not_found", "Course not found.")]
+        [InlineData("Quiz not found", "quiz.not_found", "Quiz not found.")]
+        [InlineData("Quiz with id 42 not found", "quiz.id_not_found", "Quiz with id 42 not found.")]
+        [InlineData("Votre plan permet 3 classe(s) active(s). Archivez une classe ou passez à un plan supérieur.", "class.plan_max_classes", "Your plan allows 3 active class(es). Archive a class or upgrade your plan.")]
+        [InlineData("La note doit être comprise entre 0 et 20.", "homework.score_range", "The score must be between 0 and 20.")]
+        [InlineData("Cannot unenroll: the 7-day unenroll window has passed", "enrollment.unenroll_window_passed", "Cannot unenroll: the 7-day unenroll window has passed.")]
+        public void Formations_classes_devoirs_quiz_code_et_redaction_anglaise(string texte, string code, string en)
+        {
+            var m = ApiMessageCatalog.Find(texte);
+            Assert.NotNull(m);
+            Assert.Equal(code, m!.Code);
+            Assert.Equal(en, m.En);
+        }
+
+        [Fact]
+        public void Devoirs_et_quiz_le_tutoiement_d_origine_reste_en_francais()
+        {
+            Assert.Equal("Tu as déjà soumis ce devoir.", ApiMessageCatalog.Find("Tu as déjà soumis ce devoir.")!.Fr);
+            Assert.Equal("Tu ne peux supprimer que tes propres tentatives.", ApiMessageCatalog.Find("Tu ne peux supprimer que tes propres tentatives.")!.Fr);
+        }
+
+        [Fact]
+        public void Ajout_d_un_eleve_le_refus_sur_l_adresse_garde_son_propre_code_et_son_texte()
+        {
+            // Demande de la sécurité : ce refus ne doit être rapproché d'aucun autre.
+            var m = ApiMessageCatalog.Find("Aucun compte WinPlus avec cet email.")!;
+            Assert.Equal("class.no_account_with_email", m.Code);
+            Assert.Equal("Aucun compte WinPlus avec cet email.", m.Fr);
+        }
+
         // ── Complétude : les domaines convertis n'ont plus de message hors catalogue ───────────────────────────────
 
         private static readonly string[] FichiersConvertis =
@@ -128,6 +159,12 @@ namespace Backend.Tests
             "Controllers/TutorInsightsController.cs", "Controllers/TutorSessionMaterialController.cs", "Controllers/TutorVerificationController.cs",
             "Controllers/AdminTutorVerificationController.cs", "Controllers/AdminTutorReviewsController.cs", "Controllers/AdminSupervisionController.cs", "Controllers/TutorEngagementController.cs",
             "Controllers/TutorPolicyController.cs", "Controllers/VisioController.cs",
+            // Formations, classes, devoirs, quiz
+            "Controllers/TeacherCourseController.cs", "Controllers/AdminCourseController.cs", "Controllers/CourseCatalogController.cs", "Controllers/CourseCertificateController.cs",
+            "Controllers/CourseChannelController.cs", "Controllers/CourseEnrollmentController.cs", "Controllers/CoursePlayerController.cs", "Controllers/EnrollmentsController.cs",
+            "Controllers/AssignmentsController.cs", "Controllers/ClassLogbookController.cs", "Controllers/ClassTimetableController.cs", "Controllers/TeacherClassesController.cs",
+            "Controllers/TeacherStudentLinksController.cs", "Controllers/TeacherContentController.cs", "Controllers/TeacherController.cs", "Controllers/QuizzesController.cs",
+            "Controllers/QuizMistakesController.cs",
         };
 
         private static string RacineDotnet()

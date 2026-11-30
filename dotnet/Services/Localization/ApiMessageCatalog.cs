@@ -37,6 +37,8 @@ public static partial class ApiMessageCatalog
         RegisterAuth();
         RegisterPayments();
         RegisterTutoring();
+        RegisterCourses();
+        RegisterClasses();
     }
 
     /// <summary>Texte ramené à sa forme de comparaison : casse, espaces et point final ignorés.</summary>
