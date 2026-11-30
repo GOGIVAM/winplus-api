@@ -93,7 +93,7 @@ public class UsersController : ControllerBase
                 DateOfBirth = user.DateOfBirth,
                 AvatarUrl = user.AvatarUrl,
                 CoverUrl = user.CoverUrl,
-                Role = user.Role,
+                Role = Backend.Extensions.SuperAdmin.TokenRole(user.Role), // superadmin vu comme admin par le site
                 IsEmailVerified = user.IsEmailVerified,
                 CreatedAt = user.CreatedAt
             });

@@ -363,7 +363,7 @@ public class CustomAuthService : ICustomAuthService
             Success = true,
             RequiresTwoFactor = true,
             Message = "Saisissez le code de votre application d'authentification.",
-            User = new UserDto { Id = user.Id, Email = user.Email, Role = user.Role ?? "student" },
+            User = new UserDto { Id = user.Id, Email = user.Email, Role = Backend.Extensions.SuperAdmin.TokenRole(user.Role) ?? "student" },
         };
     }
 
@@ -469,7 +469,7 @@ public class CustomAuthService : ICustomAuthService
                     Email = user.Email,
                     FirstName = user.FirstName,
                     LastName = user.LastName,
-                    Role = user.Role,
+                    Role = Backend.Extensions.SuperAdmin.TokenRole(user.Role),
                     Locale = user.Locale,
                     IsEmailVerified = true,
                     VerifiedAt = user.VerifiedAt
@@ -612,7 +612,7 @@ public class CustomAuthService : ICustomAuthService
                     Email = user.Email,
                     FirstName = user.FirstName,
                     LastName = user.LastName,
-                    Role = user.Role,
+                    Role = Backend.Extensions.SuperAdmin.TokenRole(user.Role),
                     Locale = user.Locale,
                     IsEmailVerified = true
                 }
@@ -1189,7 +1189,7 @@ public class CustomAuthService : ICustomAuthService
                 AccessToken = accessToken,
                 RefreshToken = refreshToken,
                 ExpiresIn = 86400,
-                User = new UserDto { Id = user.Id, Email = user.Email, Role = user.Role,
+                User = new UserDto { Id = user.Id, Email = user.Email, Role = Backend.Extensions.SuperAdmin.TokenRole(user.Role),
                     Locale = user.Locale, IsEmailVerified = user.IsEmailVerified }
             };
         }

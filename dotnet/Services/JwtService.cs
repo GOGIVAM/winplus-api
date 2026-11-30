@@ -66,6 +66,9 @@ public class JwtService : IJwtService
     {
         try
         {
+            // Superadministrateur : rôle « admin » dans le jeton, plus son marqueur (voir Extensions/SuperAdmin).
+            var isSuperAdmin = Backend.Extensions.SuperAdmin.IsRole(role);
+            role = Backend.Extensions.SuperAdmin.TokenRole(role) ?? "student";
             var claims = new List<Claim>
             {
                 new("user_id", userId.ToString()),
@@ -77,6 +80,8 @@ public class JwtService : IJwtService
                 new("sub", userId.ToString()),
                 new("email_verified", emailVerified.ToString().ToLower())
             };
+            if (isSuperAdmin)
+                claims.Add(new Claim(Backend.Extensions.SuperAdmin.ClaimType, "true"));
 
             // Add additional claims
             if (additionalClaims != null)

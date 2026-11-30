@@ -53,15 +53,17 @@ namespace Backend.Tests
                 new Claim("role", role), new Claim(ClaimTypes.Role, role), new Claim("email", email),
             }, "test"));
 
-        private AdminUsersController Users(ApplicationDbContext db, int actor = AdminA) =>
-            new(db, new Mock<IEmailService>().Object, new MemoryCache(new MemoryCacheOptions()),
+        private AdminUsersController Users(ApplicationDbContext db, int actor = AdminA, bool superAdmin = false)
+        {
+            var principal = Principal(actor, "admin", actor == AdminA ? "admin.a@test.local" : "admin.b@test.local");
+            // Audit du 30/11 : seul le superadministrateur (marqueur du jeton) agit sur un autre administrateur.
+            if (superAdmin) ((ClaimsIdentity)principal.Identity!).AddClaim(new Claim(Backend.Extensions.SuperAdmin.ClaimType, "true"));
+            return new(db, new Mock<IEmailService>().Object, new MemoryCache(new MemoryCacheOptions()),
                 NullLogger<AdminUsersController>.Instance, new AdminAuditService(db, NullLogger<AdminAuditService>.Instance))
             {
-                ControllerContext = new ControllerContext
-                {
-                    HttpContext = new DefaultHttpContext { User = Principal(actor, "admin", actor == AdminA ? "admin.a@test.local" : "admin.b@test.local") },
-                },
+                ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = principal } },
             };
+        }
 
         // ── PUT /admin/users/{id} : plus de rôle ni de statut ─────────────
 
@@ -113,12 +115,13 @@ namespace Backend.Tests
         public async Task LastActiveAdmin_CannotBeDemotedOrSuspended()
         {
             using var db = Fresh();
-            // AdminB suspend AdminA : autorisé (il reste AdminB).
-            Assert.IsType<OkObjectResult>(await Users(db, AdminB).Suspend(AdminA, new AdminSuspendRequest { Reason = "Compte compromis, enquête" }));
+            // Un admin ordinaire ne suspend plus un autre admin (audit du 30/11) ; le superadmin, si.
+            Assert.Equal(403, Assert.IsType<ObjectResult>(await Users(db, AdminB).Suspend(AdminA, new AdminSuspendRequest { Reason = "Compte compromis, enquête" })).StatusCode);
+            Assert.IsType<OkObjectResult>(await Users(db, AdminB, superAdmin: true).Suspend(AdminA, new AdminSuspendRequest { Reason = "Compte compromis, enquête" }));
 
             using var db2 = Fresh();
             // AdminA (suspendu) mis à part, AdminB est le dernier administrateur actif.
-            var result = await Users(db2, AdminA).SetRole(AdminB, new AdminSetRoleRequest { Role = "teacher", Reason = "Changement de poste" });
+            var result = await Users(db2, AdminA, superAdmin: true).SetRole(AdminB, new AdminSetRoleRequest { Role = "teacher", Reason = "Changement de poste" });
             var conflict = Assert.IsType<ConflictObjectResult>(result);
             Assert.Contains("last_admin", JsonSerializer.Serialize(conflict.Value));
         }
