@@ -1,4 +1,4 @@
-using System.Linq;
+using System;
 using System.Reflection;
 using System.Security.Claims;
 using System.Threading.Tasks;
@@ -11,25 +11,36 @@ namespace Backend.Tests
 {
     /// <summary>
     /// Audit des accès du 30/11 : l'espace professeur (api/teacher/*) était ouvert à tout compte connecté.
-    /// Il est réservé aux professeurs (répétiteurs compris) et à l'administration, comme les classes.
+    /// Ses contrôleurs sont réservés aux professeurs (répétiteurs compris) et à l'administration, comme les classes.
+    /// L'élève passe par d'autres routes (/courses, /my-courses, /api/student/assignments/{id}/submit).
     /// </summary>
     public class TeacherControllerAccessTests
     {
-        [Fact]
-        public void TeacherController_EstReserveAuxProfesseursEtAdmins_CommeLesClasses()
+        public static TheoryData<Type> EspaceProfesseur => new()
         {
-            var attr = typeof(TeacherController).GetCustomAttribute<AuthorizeAttribute>();
+            typeof(TeacherController),
+            typeof(TeacherContentController),
+            typeof(TeacherCourseController),
+            typeof(AssignmentsController),
+            typeof(TeacherClassesController),
+        };
+
+        [Theory]
+        [MemberData(nameof(EspaceProfesseur))]
+        public void Controleur_EstReserveAuxProfesseursEtAdmins(Type controleur)
+        {
+            var attr = controleur.GetCustomAttribute<AuthorizeAttribute>();
             Assert.NotNull(attr);
             Assert.Equal("teacher,admin", attr!.Roles);
-            Assert.Equal(attr.Roles, typeof(TeacherClassesController).GetCustomAttribute<AuthorizeAttribute>()!.Roles);
         }
 
-        [Fact]
-        public void TeacherController_AucuneActionNeRouvreLAcces()
+        [Theory]
+        [MemberData(nameof(EspaceProfesseur))]
+        public void Controleur_AucuneActionNeRouvreLAcces(Type controleur)
         {
-            var actions = typeof(TeacherController).GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly);
+            var actions = controleur.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.DeclaredOnly);
             Assert.DoesNotContain(actions, m => m.GetCustomAttribute<AllowAnonymousAttribute>() != null);
-            // Une action portant son propre [Authorize] sans rôle n'élargit rien (les attributs se cumulent),
+            // Un [Authorize] d'action se cumule avec celui de la classe et n'élargit rien,
             // mais on garde la règle simple : aucune action ne redéfinit l'accès.
             Assert.DoesNotContain(actions, m => m.GetCustomAttribute<AuthorizeAttribute>() != null);
         }

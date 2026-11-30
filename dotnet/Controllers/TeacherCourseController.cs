@@ -28,7 +28,7 @@ namespace Backend.Controllers;
 /// PUT    /api/teacher/courses/{id}/sections/{sId}/lessons/reorder
 /// </summary>
 [ApiController]
-[Authorize]
+[Authorize(Roles = "teacher,admin")] // audit des accès du 30/11 : l'élève consulte les formations par /courses et /my-courses
 [Route("api/teacher/courses")]
 public class TeacherCourseController : ControllerBase
 {

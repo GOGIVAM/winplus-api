@@ -29,7 +29,7 @@ public class UpdateTeacherContentRequest
 /// </summary>
 [ApiController]
 [Route("api/teacher")]
-[Authorize]
+[Authorize(Roles = "teacher,admin")] // audit des accès du 30/11 : espace professeur ouvert à tout compte connecté
 public class TeacherContentController : ControllerBase
 {
     private static readonly string[] AllowedStatuses = { "published", "review", "draft", "archived" };

@@ -12,7 +12,7 @@ namespace Backend.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/teacher/assignments")]
-[Authorize]
+[Authorize(Roles = "teacher,admin")] // audit des accès du 30/11 : l'élève remet sa copie par /api/student/assignments/{id}/submit
 public class AssignmentsController : ControllerBase
 {
     private readonly IAssignmentService _service;
