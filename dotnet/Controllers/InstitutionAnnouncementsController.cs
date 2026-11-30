@@ -62,6 +62,8 @@ public class InstitutionAnnouncementsController : ControllerBase
         return await students.Distinct().ToListAsync();
     }
 
+    // Audit du 30/11 : rôle vérifié avant la validation du corps (un élève recevait 400 au lieu de 403).
+    [Authorize(Roles = "institution")]
     [HttpGet]
     public async Task<IActionResult> GetMine()
     {
@@ -92,6 +94,8 @@ public class InstitutionAnnouncementsController : ControllerBase
         }
     }
 
+    // Audit du 30/11 : rôle vérifié avant la validation du corps (un élève recevait 400 au lieu de 403).
+    [Authorize(Roles = "institution")]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CreateAnnouncementRequest req)
     {
@@ -187,6 +191,8 @@ public class InstitutionAnnouncementsController : ControllerBase
         });
     }
 
+    // Audit du 30/11 : rôle vérifié avant la validation du corps (un élève recevait 400 au lieu de 403).
+    [Authorize(Roles = "institution")]
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete([FromRoute] int id)
     {
