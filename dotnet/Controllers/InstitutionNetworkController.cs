@@ -48,8 +48,14 @@ public class InstitutionNetworkController : ControllerBase
         _tutorVerification = tutorVerification;
     }
 
+    /// <summary>
+    /// Établissement géré par l'appelant : seulement pour le compte de l'établissement (rôle institution).
+    /// Audit des accès du 30/11 : élèves et professeurs portent aussi un InstitutionId ; un élève validait ou
+    /// rejetait les demandes d'accès réservées à l'établissement, et pouvait retirer le rattachement d'un
+    /// professeur (accepter, refuser, révoquer une affiliation).
+    /// </summary>
     private async Task<int?> MyInstitutionIdAsync(int userId) =>
-        await _db.Users.Where(u => u.Id == userId).Select(u => u.InstitutionId).FirstOrDefaultAsync();
+        await _db.Users.Where(u => u.Id == userId && u.Role == "institution").Select(u => u.InstitutionId).FirstOrDefaultAsync();
 
     // ───────────────────────── Recherche ─────────────────────────
 
