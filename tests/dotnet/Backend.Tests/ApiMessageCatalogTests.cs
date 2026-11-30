@@ -165,6 +165,24 @@ namespace Backend.Tests
             "Controllers/AssignmentsController.cs", "Controllers/ClassLogbookController.cs", "Controllers/ClassTimetableController.cs", "Controllers/TeacherClassesController.cs",
             "Controllers/TeacherStudentLinksController.cs", "Controllers/TeacherContentController.cs", "Controllers/TeacherController.cs", "Controllers/QuizzesController.cs",
             "Controllers/QuizMistakesController.cs",
+            // WinAI, compte, messagerie, groupes, forum, parent, établissement, administration
+            "Controllers/AIController.cs", "Controllers/AcademicRecordsController.cs", "Controllers/AdminAffiliateController.cs", "Controllers/AdminAlbumsController.cs",
+            "Controllers/AdminCatalogController.cs", "Controllers/AdminConcoursEventsController.cs", "Controllers/AdminController.cs", "Controllers/AdminExamsController.cs",
+            "Controllers/AdminInstitutionWalletController.cs", "Controllers/AdminLibraryController.cs", "Controllers/AdminPlansController.cs", "Controllers/AdminTranslationsController.cs",
+            "Controllers/AdminUploadsController.cs", "Controllers/AdminUsersController.cs", "Controllers/AiAliasController.cs", "Controllers/AnalyticsController.cs",
+            "Controllers/AnnouncementController.cs", "Controllers/CategoriesController.cs", "Controllers/ChatbotController.cs", "Controllers/ContactController.cs",
+            "Controllers/ContentTranslationsController.cs", "Controllers/CoverController.cs", "Controllers/CurriculumController.cs", "Controllers/ExamCoachController.cs",
+            "Controllers/ExamStatsController.cs", "Controllers/FavoriteCollectionsController.cs", "Controllers/FavoritesController.cs", "Controllers/FocusSessionController.cs",
+            "Controllers/ForumController.cs", "Controllers/GoalsController.cs", "Controllers/GroupsController.cs", "Controllers/HistoryController.cs",
+            "Controllers/InstitutionAnnouncementsController.cs", "Controllers/InstitutionBulletinsController.cs", "Controllers/InstitutionController.cs", "Controllers/InstitutionHomeworkController.cs",
+            "Controllers/InstitutionLicenseController.cs", "Controllers/InstitutionMobileController.cs", "Controllers/InstitutionMockExamsController.cs", "Controllers/InstitutionMonthlyReportController.cs",
+            "Controllers/InstitutionNetworkController.cs", "Controllers/InstitutionOnboardingController.cs", "Controllers/InstitutionStudentsController.cs", "Controllers/InstitutionTeachersController.cs",
+            "Controllers/LibraryController.cs", "Controllers/MarketingController.cs", "Controllers/MessagesController.cs", "Controllers/NotificationsController.cs",
+            "Controllers/ParentAlertController.cs", "Controllers/ParentController.cs", "Controllers/ParentCreditsController.cs", "Controllers/ParentReportController.cs",
+            "Controllers/ParentTeacherMeetingsController.cs", "Controllers/PricingController.cs", "Controllers/ProfileMediaController.cs", "Controllers/ReviewsController.cs",
+            "Controllers/RevisionNotesController.cs", "Controllers/RevisionsController.cs", "Controllers/SessionsController.cs", "Controllers/StudentController.cs",
+            "Controllers/StudentReportsController.cs", "Controllers/StudyGroupsController.cs", "Controllers/SubjectsController.cs", "Controllers/TestimonialsController.cs",
+            "Controllers/UsersController.cs", "Controllers/WeeklyGoalController.cs", "Controllers/WinAiSourcesController.cs",
         };
 
         private static string RacineDotnet()
