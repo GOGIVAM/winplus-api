@@ -470,6 +470,7 @@ public class CustomAuthService : ICustomAuthService
                     FirstName = user.FirstName,
                     LastName = user.LastName,
                     Role = Backend.Extensions.SuperAdmin.TokenRole(user.Role),
+                    AvatarUrl = user.AvatarUrl,
                     Locale = user.Locale,
                     IsEmailVerified = true,
                     VerifiedAt = user.VerifiedAt
@@ -613,6 +614,7 @@ public class CustomAuthService : ICustomAuthService
                     FirstName = user.FirstName,
                     LastName = user.LastName,
                     Role = Backend.Extensions.SuperAdmin.TokenRole(user.Role),
+                    AvatarUrl = user.AvatarUrl,
                     Locale = user.Locale,
                     IsEmailVerified = true
                 }
@@ -1189,7 +1191,7 @@ public class CustomAuthService : ICustomAuthService
                 AccessToken = accessToken,
                 RefreshToken = refreshToken,
                 ExpiresIn = 86400,
-                User = new UserDto { Id = user.Id, Email = user.Email, Role = Backend.Extensions.SuperAdmin.TokenRole(user.Role),
+                User = new UserDto { Id = user.Id, Email = user.Email, Role = Backend.Extensions.SuperAdmin.TokenRole(user.Role), AvatarUrl = user.AvatarUrl,
                     Locale = user.Locale, IsEmailVerified = user.IsEmailVerified }
             };
         }

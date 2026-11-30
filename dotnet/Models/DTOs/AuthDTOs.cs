@@ -206,4 +206,6 @@ public class UserDto
     public string Locale { get; set; } = "fr";
     public bool IsEmailVerified { get; set; }
     public DateTime? VerifiedAt { get; set; }
+    /// <summary>Photo du compte, pour l'afficher dès la connexion (barres de navigation du site).</summary>
+    public string? AvatarUrl { get; set; }
 }
