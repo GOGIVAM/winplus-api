@@ -17,6 +17,12 @@ namespace Backend.Controllers;
 [Authorize]
 public class RevisionsController : ControllerBase
 {
+    /// <summary>
+    /// Audit des accès du 30/11 : les brouillons (fiches créées par l'administration, non publiées) étaient lisibles
+    /// sans connexion (liste, recherche, filtre, matière, fiche). Seule l'administration les voit.
+    /// </summary>
+    private bool IsAdminViewer() => User?.Identity?.IsAuthenticated == true && User.IsInRole("admin");
+
     private readonly IRevisionService _revisionService;
     private readonly ApplicationDbContext _context;
     private readonly IStorageService _storage;
@@ -51,7 +57,7 @@ public class RevisionsController : ControllerBase
         // Lot 9.7a (18.1) : route publique, taille de page plafonnée.
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var revisions = await _revisionService.GetAllRevisionsAsync(page, pageSize);
+        var revisions = await _revisionService.GetAllRevisionsAsync(page, pageSize, IsAdminViewer());
         return Ok(revisions);
     }
 
@@ -66,7 +72,7 @@ public class RevisionsController : ControllerBase
     {
         int? viewer = null;
         if (User.Identity?.IsAuthenticated == true) { try { viewer = User.GetUserId(); } catch { viewer = null; } }
-        var revision = await _revisionService.GetRevisionByIdAsync(id, viewer);
+        var revision = await _revisionService.GetRevisionByIdAsync(id, viewer, IsAdminViewer());
         if (revision == null)
             return NotFound(new { message = "Revision not found" });
 
@@ -81,7 +87,7 @@ public class RevisionsController : ControllerBase
     [ProducesResponseType(typeof(IEnumerable<RevisionDto>), 200)]
     public async Task<ActionResult<IEnumerable<RevisionDto>>> SearchRevisions([FromBody] RevisionSearchFilterDto filter)
     {
-        var revisions = await _revisionService.GetRevisionsAsync(filter);
+        var revisions = await _revisionService.GetRevisionsAsync(filter, IsAdminViewer());
         return Ok(revisions);
     }
 
@@ -96,7 +102,7 @@ public class RevisionsController : ControllerBase
         // Lot 9.7a (18.1) : route publique, taille de page plafonnée.
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var revisions = await _revisionService.GetRevisionsBySubjectAsync(subject, page, pageSize);
+        var revisions = await _revisionService.GetRevisionsBySubjectAsync(subject, page, pageSize, IsAdminViewer());
         return Ok(revisions);
     }
 
@@ -129,7 +135,7 @@ public class RevisionsController : ControllerBase
         // Lot 9.7a (18.1) : route publique, taille de page plafonnée.
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
-        var revisions = await _revisionService.SearchRevisionsAsync(q, page, pageSize);
+        var revisions = await _revisionService.SearchRevisionsAsync(q, page, pageSize, IsAdminViewer());
         return Ok(revisions);
     }
 

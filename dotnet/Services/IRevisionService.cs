@@ -10,22 +10,22 @@ public interface IRevisionService
     /// <summary>
     /// Récupère une révision par son ID
     /// </summary>
-    Task<RevisionDto?> GetRevisionByIdAsync(int id, int? viewerUserId = null);
+    Task<RevisionDto?> GetRevisionByIdAsync(int id, int? viewerUserId = null, bool includeUnpublished = false);
 
     /// <summary>
     /// Récupère toutes les révisions avec pagination
     /// </summary>
-    Task<IEnumerable<RevisionDto>> GetAllRevisionsAsync(int page = 1, int pageSize = 20);
+    Task<IEnumerable<RevisionDto>> GetAllRevisionsAsync(int page = 1, int pageSize = 20, bool includeUnpublished = false);
 
     /// <summary>
     /// Récupère les révisions filtrées
     /// </summary>
-    Task<IEnumerable<RevisionDto>> GetRevisionsAsync(RevisionSearchFilterDto filter);
+    Task<IEnumerable<RevisionDto>> GetRevisionsAsync(RevisionSearchFilterDto filter, bool includeUnpublished = false);
 
     /// <summary>
     /// Récupère les révisions par sujet
     /// </summary>
-    Task<IEnumerable<RevisionDto>> GetRevisionsBySubjectAsync(string subject, int page = 1, int pageSize = 20);
+    Task<IEnumerable<RevisionDto>> GetRevisionsBySubjectAsync(string subject, int page = 1, int pageSize = 20, bool includeUnpublished = false);
 
     /// <summary>
     /// Récupère les révisions assignées à un utilisateur
@@ -35,7 +35,7 @@ public interface IRevisionService
     /// <summary>
     /// Recherche des révisions
     /// </summary>
-    Task<IEnumerable<RevisionDto>> SearchRevisionsAsync(string searchTerm, int page = 1, int pageSize = 20);
+    Task<IEnumerable<RevisionDto>> SearchRevisionsAsync(string searchTerm, int page = 1, int pageSize = 20, bool includeUnpublished = false);
 
     /// <summary>
     /// Récupère les révisions publiées
