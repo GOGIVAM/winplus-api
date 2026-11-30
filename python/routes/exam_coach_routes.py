@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
 from auth import verify_token, UserTokenData
-from database import Database, ExamCoachPlanAI, QuizAttempt, DailyScore, LearningHistory, Enrollment, Subject
+from database import Database, ExamCoachPlanAI, QuizAttempt, DailyScore, LearningHistory, Enrollment, Subject, ParentStudentLink
 from services.deepseek_client import get_deepseek_client
 from services.language import in_language, language_directive, is_english
 from services.user_performance_analyzer import UserPerformanceAnalyzer
@@ -161,6 +161,23 @@ def _generate_plan(user_id, exam_type, exam_date_str, hours_per_day, weak_areas,
     }
 
 
+def _assert_parent_of(parent_id: int, child_id: int) -> None:
+    """Parent avec un ParentStudentLink accepté vers cet enfant, sinon 403 (même règle que parent_alert_routes)."""
+    db_obj = Database()
+    session = db_obj.SessionLocal()
+    try:
+        linked = session.query(ParentStudentLink).filter(
+            ParentStudentLink.ParentId == parent_id,
+            ParentStudentLink.StudentId == child_id,
+            ParentStudentLink.Status == 'accepted',
+        ).first()
+    finally:
+        session.close()
+    if linked is None:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
+                            detail="Cet enfant n'est pas lié à votre compte.")
+
+
 # ── Endpoint 1: Generate ──────────────────────────────────────────────────────
 
 @exam_coach_router.post('/generate')
@@ -171,7 +188,13 @@ async def generate_plan(
     """Génère un plan de révision Ebbinghaus personnalisé et le stocke en BD."""
     # Audit des accès du 28/11/2026 : user_id du corps imposé au compte du jeton
     # (défense en profondeur, le relais .NET l'impose aussi).
-    body.user_id = int(current_user.user_id)
+    # 30/11 : sauf pour un parent qui prépare le plan de SON enfant (veille parentale), lien accepté
+    # exigé ; sinon le plan était calculé sur le parent et enregistré à son nom.
+    me = int(current_user.user_id)
+    if body.user_id != me and (current_user.role or "").lower() == "parent":
+        _assert_parent_of(me, body.user_id)
+    else:
+        body.user_id = me
     try:
         exam_dt = date.fromisoformat(body.exam_date)
     except ValueError:
