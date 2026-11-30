@@ -149,7 +149,15 @@ public class TutorReviewService : ITutorReviewService
             .Take(pageSize)
             .ToListAsync();
 
-        return reviews.Select(MapToDto).ToList();
+        // Liste publique (sans connexion) : l'auteur, souvent mineur, n'est montré que par son prénom
+        // et l'initiale de son nom, sans photo (audit des accès du 30/11 : nom complet et avatar exposés).
+        return reviews.Select(r =>
+        {
+            var dto = MapToDto(r);
+            dto.StudentName = ReviewAuthorPrivacy.PublicName(r.Student?.FirstName, r.Student?.LastName);
+            dto.StudentAvatarUrl = null;
+            return dto;
+        }).ToList();
     }
 
     public async Task<(double? AverageRating, int ReviewCount)> GetAggregateAsync(int tutorProfileId)

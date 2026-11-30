@@ -132,7 +132,7 @@ public class ReviewService : IReviewService
         try
         {
             var reviews = await _reviewRepository.GetBySubjectAsync(subjectId, page, pageSize);
-            return reviews.Select(MapToDto).ToList();
+            return reviews.Select(MapToPublicDto).ToList();
         }
         catch (Exception ex)
         {
@@ -216,7 +216,7 @@ public class ReviewService : IReviewService
         try
         {
             var review = await _reviewRepository.GetByIdAsync(id);
-            return review != null ? MapToDto(review) : null;
+            return review != null ? MapToPublicDto(review) : null;
         }
         catch (Exception ex)
         {
@@ -242,7 +242,7 @@ public class ReviewService : IReviewService
                 .Include(r => r.Subject)
                 .ToListAsync();
 
-            return topReviews.Select(MapToDto).ToList();
+            return topReviews.Select(MapToPublicDto).ToList();
         }
         catch (Exception ex)
         {
@@ -268,5 +268,18 @@ public class ReviewService : IReviewService
             CreatedAt = review.CreatedAt,
             UpdatedAt = review.UpdatedAt
         };
+    }
+
+    /// <summary>
+    /// Avis montré au public (liste d'un sujet, avis isolé, témoignages) : prénom et initiale du nom de
+    /// l'auteur, sans photo (audit des accès du 30/11). L'auteur garde son nom complet sur ses propres avis.
+    /// </summary>
+    private ReviewDto MapToPublicDto(Review review)
+    {
+        var dto = MapToDto(review);
+        if (review.User != null)
+            dto.UserName = ReviewAuthorPrivacy.PublicName(review.User.FirstName, review.User.LastName) ?? "Unknown";
+        dto.UserAvatar = null;
+        return dto;
     }
 }
