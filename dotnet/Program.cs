@@ -72,7 +72,12 @@ builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o =>
 
 // Add services to the container
 // Contenus de la base servis dans la langue demandée (?lang=, User.Locale, Accept-Language).
-builder.Services.AddControllers(o => o.Filters.Add<Backend.Services.Translation.ContentLocalizationFilter>())
+// Refus de l'API rédigés dans la langue demandée et dotés d'un code stable (Services/Localization).
+builder.Services.AddControllers(o =>
+    {
+        o.Filters.Add<Backend.Services.Translation.ContentLocalizationFilter>();
+        o.Filters.Add<Backend.Services.Localization.ErrorMessageLocalizationFilter>();
+    })
     .AddJsonOptions(options =>
     {
         // ✅ Utiliser CamelCase pour la sérialisation JSON
