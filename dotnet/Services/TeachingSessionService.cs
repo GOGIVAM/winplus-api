@@ -219,6 +219,9 @@ public class TeachingSessionService : ITeachingSessionService
         return dto;
     }
 
+    public Task<bool> IsCreatedByAsync(int teacherId, int sessionId) =>
+        _context.Sessions.AnyAsync(s => s.Id == sessionId && s.CreatedBy == teacherId);
+
     public async Task SetSummaryAsync(int teacherId, int sessionId, string summaryText)
     {
         var session = await _context.Sessions.FirstOrDefaultAsync(s => s.Id == sessionId && s.CreatedBy == teacherId)

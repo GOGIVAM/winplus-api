@@ -85,6 +85,10 @@ public class SessionsController : ControllerBase
     [HttpPost("{id:int}/summarize")]
     public async Task<IActionResult> Summarize(int id, [FromBody] GenerateSessionSummaryRequestDto request, CancellationToken ct)
     {
+        // Audit des accès du 30/11 : {id} n'était jamais lu, tout compte consommait l'aide WinAI avec un identifiant
+        // quelconque. La séance doit exister et appartenir au professeur, avant tout débit.
+        if (!await _service.IsCreatedByAsync(User.GetUserId(), id))
+            return NotFound(new { success = false, error = "Session introuvable ou non autorisée." });
         var client = _httpClientFactory.CreateClient("FastApiClient");
         using var req = new HttpRequestMessage(HttpMethod.Post, "/api/teacher/session-summary")
         {
