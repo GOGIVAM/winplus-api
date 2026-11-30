@@ -57,6 +57,22 @@ public readonly record struct EntityRef
     public override string ToString() => PublicId?.ToString() ?? Id?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
 }
 
+/// <summary>
+/// Contrainte de route <c>{id:entityref}</c> : remplace <c>{id:int}</c> sur une route migrée. Elle accepte
+/// exactement ce que lit <see cref="EntityRef.TryParse"/> (entier positif ou uuid) et rejette le reste au routage
+/// (404), ce qui garde la sémantique et l'ordre de résolution des routes actuelles (un segment littéral comme
+/// « popular » ne peut toujours pas être pris pour un identifiant). Enregistrée dans Program.cs.
+/// </summary>
+public sealed class EntityRefRouteConstraint : Microsoft.AspNetCore.Routing.IRouteConstraint
+{
+    public const string Name = "entityref";
+
+    public bool Match(Microsoft.AspNetCore.Http.HttpContext? httpContext, Microsoft.AspNetCore.Routing.IRouter? route,
+        string routeKey, Microsoft.AspNetCore.Routing.RouteValueDictionary values, Microsoft.AspNetCore.Routing.RouteDirection routeDirection)
+        => values.TryGetValue(routeKey, out var value)
+           && EntityRef.TryParse(Convert.ToString(value, CultureInfo.InvariantCulture), out _);
+}
+
 public static class EntityRefQueryExtensions
 {
     /// <summary>

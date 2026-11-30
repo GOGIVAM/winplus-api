@@ -17,6 +17,12 @@
 --     SELECT winplus_ensure_public_id('Subjects');
 -- La fonction renvoie le nombre de lignes remplies (0 si la table l'était déjà).
 --
+-- VERROUS (à prévoir avant les grosses tables : Users, Orders, Messages, QuizAttempts...) : le remplissage,
+-- SET NOT NULL et CREATE UNIQUE INDEX (non CONCURRENTLY) bloquent les écritures sur la table le temps de
+-- l'opération. Négligeable sur les petites tables (catalogue) ; pour les grosses, deploy.sh appliquant chaque
+-- fichier en une transaction (psql -1), CREATE INDEX CONCURRENTLY y est impossible : prévoir une courte fenêtre
+-- de maintenance, ou un script séparé hors transaction (remplissage par lots + index CONCURRENTLY).
+--
 -- Idempotent : rejouable sans effet (fonction remplacée à l'identique ; chaque étape vérifie l'existant).
 -- Additif : aucune table, colonne ni donnée existante n'est modifiée par ce fichier.
 -- Sûr : une table inconnue lève une erreur explicite (le lot échoue au lieu de passer en silence).

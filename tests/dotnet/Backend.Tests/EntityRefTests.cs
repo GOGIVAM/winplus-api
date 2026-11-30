@@ -140,6 +140,26 @@ namespace Backend.Tests
             Assert.NotEqual(new Thing().PublicId, new Thing().PublicId);
         }
 
+        // ── Contrainte de route {id:entityref} ───────────────────────────────
+
+        [Theory]
+        [InlineData("12", true)]
+        [InlineData("3f2504e0-4f89-11d3-9a0c-0305e82c3301", true)]
+        [InlineData("popular", false)]   // un segment littéral n'est jamais pris pour un identifiant
+        [InlineData("0", false)]
+        [InlineData("", false)]
+        public void ContrainteDeRoute_AccepteCeQueLitEntityRef(string segment, bool attendu)
+        {
+            var values = new Microsoft.AspNetCore.Routing.RouteValueDictionary { ["id"] = segment };
+            Assert.Equal(attendu, new EntityRefRouteConstraint().Match(null, null, "id", values,
+                Microsoft.AspNetCore.Routing.RouteDirection.IncomingRequest));
+        }
+
+        [Fact]
+        public void ContrainteDeRoute_SansValeur_Refuse()
+            => Assert.False(new EntityRefRouteConstraint().Match(null, null, "id",
+                new Microsoft.AspNetCore.Routing.RouteValueDictionary(), Microsoft.AspNetCore.Routing.RouteDirection.IncomingRequest));
+
         // ── Gabarit SQL ──────────────────────────────────────────────────────
 
         [Fact]
@@ -158,7 +178,8 @@ namespace Backend.Tests
             Assert.Contains("CREATE OR REPLACE FUNCTION winplus_ensure_public_id", sql);
             Assert.Contains("ADD COLUMN IF NOT EXISTS \"PublicId\" uuid", sql);
             Assert.Contains("CREATE UNIQUE INDEX IF NOT EXISTS", sql);
-            Assert.True(sql.IndexOf("SET NOT NULL", StringComparison.Ordinal) > sql.IndexOf("gen_random_uuid() WHERE \"PublicId\" IS NULL", StringComparison.Ordinal));
+            var body = sql[sql.IndexOf("CREATE OR REPLACE FUNCTION", StringComparison.Ordinal)..]; // hors commentaire d'en-tête
+            Assert.True(body.IndexOf("SET NOT NULL", StringComparison.Ordinal) > body.IndexOf("gen_random_uuid() WHERE \"PublicId\" IS NULL", StringComparison.Ordinal));
             Assert.Contains("'IX_' || p_table || '_PublicId'", sql);
             // Le socle ne migre aucune table : aucun appel de la fonction hors de sa définition.
             Assert.DoesNotContain("SELECT winplus_ensure_public_id(", sql.Replace("--     SELECT winplus_ensure_public_id(", ""));

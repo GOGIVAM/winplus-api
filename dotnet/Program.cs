@@ -71,6 +71,10 @@ builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o =>
 });
 
 // Add services to the container
+// Identifiants publics (plan UUID) : {id:entityref} accepte l'entier ou l'uuid, voir Utils/EntityRef.cs.
+builder.Services.Configure<Microsoft.AspNetCore.Routing.RouteOptions>(o =>
+    o.ConstraintMap[Backend.Utils.EntityRefRouteConstraint.Name] = typeof(Backend.Utils.EntityRefRouteConstraint));
+
 // Contenus de la base servis dans la langue demandée (?lang=, User.Locale, Accept-Language).
 // Refus de l'API rédigés dans la langue demandée et dotés d'un code stable (Services/Localization).
 builder.Services.AddControllers(o =>
