@@ -291,8 +291,12 @@ public class PaymentService : IPaymentService
                 userId: payment.UserId,
                 type: "payment");
 
-            // Email de confirmation avec liste des épreuves achetées
-            _ = SendConfirmationEmailAsync(payment);
+            // Email de confirmation avec liste des épreuves achetées. Attendu, comme la notification ci-dessus :
+            // lancé sans être attendu, il utilisait le DbContext et la connexion de la requête en même temps
+            // qu'elle (deux commandes sur une seule connexion Npgsql). Constaté le 30/11/2026 sur une recharge
+            // confirmée : e-mail jamais envoyé (« email introuvable »), et réponse de la confirmation bloquée.
+            // La méthode attrape ses propres erreurs : un e-mail en échec ne fait pas échouer le paiement.
+            await SendConfirmationEmailAsync(payment);
         }
         else if (payment.Status == "failed")
         {

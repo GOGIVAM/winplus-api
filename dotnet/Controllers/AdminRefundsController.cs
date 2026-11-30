@@ -285,6 +285,11 @@ public class AdminRefundsController : ControllerBase
                 await tx.CommitAsync();
             }
 
+            // Les droits sont gardés 60 s en mémoire (EntitlementService) : sans cette invalidation, un abonnement
+            // remboursé restait affiché et utilisable jusqu'à l'expiration du cache (constaté le 30/11/2026, alors
+            // que la souscription, elle, invalide aussitôt).
+            if (approve) Backend.Services.Entitlements.EntitlementService.InvalidateAll();
+
             // Lot 2, Module 1 : l'approbation se traduit dans le journal par
             // des contre-passations (vente de l'auteur retirée, débit du
             // paiement par solde restitué, commission d'affiliation annulée),
