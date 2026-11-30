@@ -308,11 +308,12 @@ def test_history_user_id_must_be_an_integer(env, headers_for):
     assert env.get("/api/study-session/history/abc", headers=headers_for(7)).status_code == 422
 
 
-@pytest.mark.xfail(strict=False, reason="GET /history/{user_id} et POST /complete ne comparent pas user_id au jeton : "
-                   "un élève peut lire l'historique d'un autre (et écrire dans ses scores du jour). Un 403 est attendu.")
 def test_a_student_cannot_read_someone_elses_history(env, headers_for):
+    # Audit du 30/11 : l'identifiant de l'URL est comparé au jeton.
     _history_rows(env)
     assert env.get("/api/study-session/history/7", headers=headers_for(8)).status_code == 403
+    assert env.get("/api/study-session/history/7", headers=headers_for(1, "admin")).status_code == 200
+    assert env.get("/api/study-session/history/7", headers=headers_for(7)).status_code == 200
 
 
 @pytest.mark.xfail(strict=False, reason="POST /complete enregistre la session au user_id du corps, sans le comparer "
