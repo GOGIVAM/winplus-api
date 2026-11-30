@@ -127,7 +127,10 @@ public class InstitutionStudentsController : ControllerBase
 
         if (user == null) return false;
         if (string.Equals(user.Role, "admin", StringComparison.OrdinalIgnoreCase)) return true;
-        return user.InstitutionId == institutionId;
+        // Audit du 30/11 : les élèves et professeurs rattachés (même InstitutionId) lisaient les indicateurs de
+        // direction et l'annuaire des élèves. Seul le compte de l'établissement gère son établissement.
+        return string.Equals(user.Role, "institution", StringComparison.OrdinalIgnoreCase)
+            && user.InstitutionId == institutionId;
     }
 
     /// <summary>Annuaire filtrable et paginé.</summary>
