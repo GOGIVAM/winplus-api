@@ -694,17 +694,15 @@ async def chat(
         # Décision 10.4 : même mur de quota que /stream (réserve .NET exigée).
         _enforce_ai_quota(current_user, chat_request.client_message_id, "Chat")
 
-        # Construire le prompt système différencié par rôle
-        if chat_request.system_prompt:
-            system_prompt = chat_request.system_prompt
-            winai_role = current_user.role or "student"  # rôle du jeton, jamais du corps (audit du 30/11)
-        else:
-            last_user_text = next(
-                (m.content for m in reversed(chat_request.messages) if m.role == "user"), ""
-            )
-            system_prompt, winai_role = _build_prompt_from_request(
-                chat_request.user_context, current_user, last_user_text
-            )
+        # Construire le prompt système différencié par rôle. Audit du 30/11 : un jeton utilisateur ne fournit
+        # jamais la consigne (system_prompt du corps ignoré) ; elle remplaçait toute la consigne WinAI
+        # (garde-fous, persona, refus). Seul le jeton de service, traité plus haut, en apporte une.
+        last_user_text = next(
+            (m.content for m in reversed(chat_request.messages) if m.role == "user"), ""
+        )
+        system_prompt, winai_role = _build_prompt_from_request(
+            chat_request.user_context, current_user, last_user_text
+        )
 
         # Formater les messages
         formatted_messages = await format_messages_for_deepseek(chat_request.messages, current_user.user_id)
@@ -823,30 +821,28 @@ async def stream_chat(
     conv_id = body.conversation_id
     messages = body.messages
 
-    if body.system_prompt:
-        system_prompt = body.system_prompt
-        winai_role = current_user.role or "student"  # rôle du jeton, jamais du corps (audit du 30/11)
-    else:
-        # Dernier message utilisateur : sert à l'auto-détection de langue ET
-        # à prioriser les mémoires WinAI pertinentes au sujet du jour (voir
-        # _load_user_memories) plutôt que les plus récentes tout court.
-        last_user_msgs = [m for m in (body.messages or []) if isinstance(m, dict) and m.get("role") == "user"]
-        last_user_text = ""
-        if last_user_msgs:
-            # Avec une pièce jointe, "content" est une LISTE de blocs
-            # ({type:"text"…}, {type:"image_url"…}) et non une chaîne :
-            # detect_language recevait une liste. On extrait le texte.
-            raw = last_user_msgs[-1].get("content", "")
-            if isinstance(raw, list):
-                raw = " ".join(
-                    b.get("text", "") for b in raw
-                    if isinstance(b, dict) and b.get("type") == "text"
-                )
-            last_user_text = raw or ""
-            if body.user_context and not getattr(body.user_context, "force_language", None):
-                detected = detect_language(last_user_text)
-                body.user_context.force_language = detected  # type: ignore[assignment]
-        system_prompt, winai_role = _build_prompt_from_request(body.user_context, current_user, last_user_text)
+    # Audit du 30/11 : la consigne n'est jamais fournie par le client (body.system_prompt ignoré), sinon
+    # un utilisateur remplaçait toute la consigne WinAI. Cette route n'accepte que des jetons utilisateur.
+    # Dernier message utilisateur : sert à l'auto-détection de langue ET
+    # à prioriser les mémoires WinAI pertinentes au sujet du jour (voir
+    # _load_user_memories) plutôt que les plus récentes tout court.
+    last_user_msgs = [m for m in (body.messages or []) if isinstance(m, dict) and m.get("role") == "user"]
+    last_user_text = ""
+    if last_user_msgs:
+        # Avec une pièce jointe, "content" est une LISTE de blocs
+        # ({type:"text"…}, {type:"image_url"…}) et non une chaîne :
+        # detect_language recevait une liste. On extrait le texte.
+        raw = last_user_msgs[-1].get("content", "")
+        if isinstance(raw, list):
+            raw = " ".join(
+                b.get("text", "") for b in raw
+                if isinstance(b, dict) and b.get("type") == "text"
+            )
+        last_user_text = raw or ""
+        if body.user_context and not getattr(body.user_context, "force_language", None):
+            detected = detect_language(last_user_text)
+            body.user_context.force_language = detected  # type: ignore[assignment]
+    system_prompt, winai_role = _build_prompt_from_request(body.user_context, current_user, last_user_text)
 
     # Lot 9.7b (18.21) : recherche dans la base de connaissance seulement si
     # le mode est activé ; son coût est ajouté à l'événement d'usage final.
