@@ -397,6 +397,13 @@ async def get_session_history(
     current_user: UserTokenData = Depends(verify_token),
 ):
     """Retourne les 10 dernières sessions d'étude d'un utilisateur."""
+    # Audit du 30/11 : l'identifiant de l'URL n'était pas comparé au jeton, un élève lisait l'historique
+    # d'un autre. Le relais .NET (GET /api/ai/study-session/history) transmet le jeton de l'utilisateur
+    # avec son propre identifiant ; seuls l'administration et les tâches de service lisent celui d'un autre.
+    if (int(current_user.user_id) != user_id
+            and not getattr(current_user, "is_service", False)
+            and (current_user.role or "").lower() != "admin"):
+        raise HTTPException(status_code=403, detail="Accès refusé")
     db_obj = Database()
     session = db_obj.SessionLocal()
     try:
