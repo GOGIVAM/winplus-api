@@ -87,17 +87,26 @@ public static class OrderStatusRules
         "refund_requested" => RefundPendingPaymentMessage,
         "completed" or "paid" => AlreadySettledPaymentMessage,
         "refunded" => RefundedPaymentMessage,
+        CancelledStatus => CancelledPaymentMessage,
         _ => null,
     };
 
     /// <summary>
+    /// Audit du 30/11 : une commande annulée par son propriétaire est close. La repayer la rouvrirait
+    /// (et le paiement en cours au moment de l'annulation est ignoré, voir <see cref="BlocksAutomaticTransition"/>).
+    /// </summary>
+    public const string CancelledPaymentMessage =
+        "Cette commande a été annulée : aucun nouveau paiement ne peut être lancé. Pour racheter ce contenu, passe une nouvelle commande.";
+
+    /// <summary>
     /// Statut protégé : commande réglée (<c>completed</c>, <c>paid</c>), en
     /// demande de remboursement (<c>refund_requested</c>) ou remboursée
-    /// (<c>refunded</c>, décision 10.11). Même liste que celle
-    /// de <see cref="PaymentBlockReason"/>, dont elle est dérivée pour ne pas
-    /// en maintenir une copie.
+    /// (<c>refunded</c>, décision 10.11). Liste propre, et non plus dérivée de
+    /// <see cref="PaymentBlockReason"/> : <c>cancelled</c> refuse un nouveau paiement
+    /// sans être « protégé », sinon une transition automatique <c>completed → cancelled</c>
+    /// deviendrait permise.
     /// </summary>
-    public static bool IsProtected(string? status) => PaymentBlockReason(status) != null;
+    public static bool IsProtected(string? status) => Normalize(status) is "completed" or "paid" or "refund_requested" or RefundedStatus;
 
     /// <summary>
     /// Décision 10.9 : une transition automatique (expiration d'un paiement,
@@ -112,13 +121,22 @@ public static class OrderStatusRules
     /// remboursement et confirmé après l'approbation ne doit pas la ramener en
     /// <c>completed</c> (statut pourtant protégé) : cela rouvrirait l'accès et
     /// relancerait l'activation d'un abonnement sur une commande remboursée.
+    ///
+    /// Audit du 30/11 : <c>cancelled</c> est terminal de la même façon. Une commande annulée par son
+    /// propriétaire alors qu'un paiement NotchPay était lancé redevenait <c>completed</c> si le webhook
+    /// (ou la confirmation du paiement simulé) arrivait après : accès rouvert, vendeur crédité,
+    /// abonnement activé. La transition est désormais ignorée (le paiement capturé reste à réconcilier).
     /// </summary>
     public static bool BlocksAutomaticTransition(string? currentStatus, string? targetStatus)
-        => Normalize(currentStatus) == RefundedStatus
-            ? Normalize(targetStatus) != RefundedStatus
-            : IsProtected(currentStatus) && !IsProtected(targetStatus);
+        => Normalize(currentStatus) switch
+        {
+            RefundedStatus => Normalize(targetStatus) != RefundedStatus,
+            CancelledStatus => Normalize(targetStatus) != CancelledStatus,
+            _ => IsProtected(currentStatus) && !IsProtected(targetStatus),
+        };
 
     private const string RefundedStatus = "refunded";
+    private const string CancelledStatus = "cancelled";
 }
 
 /// <summary>

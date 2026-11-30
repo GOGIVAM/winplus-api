@@ -49,11 +49,20 @@ namespace Backend.Tests
         [Theory]
         [InlineData("pending")]
         [InlineData("failed")]
-        [InlineData("cancelled")]
         [InlineData(null)]
         public void Une_commande_en_attente_ou_echouee_peut_etre_payee(string? status)
         {
             Assert.Null(OrderStatusRules.PaymentBlockReason(status));
+        }
+
+        [Theory]
+        [InlineData("cancelled")]
+        [InlineData(" Cancelled ")]
+        public void Une_commande_annulee_refuse_un_nouveau_paiement(string status)
+        {
+            // Audit du 30/11 : la repayer rouvrait une commande annulée par son propriétaire.
+            Assert.Equal(OrderStatusRules.CancelledPaymentMessage, OrderStatusRules.PaymentBlockReason(status));
+            Assert.Contains("nouvelle commande", OrderStatusRules.CancelledPaymentMessage);
         }
 
         [Fact]
@@ -134,6 +143,26 @@ namespace Backend.Tests
         {
             // Un paiement confirme apres l'approbation du remboursement ne rouvre pas l'acces.
             Assert.True(OrderStatusRules.BlocksAutomaticTransition("refunded", target));
+        }
+
+        [Theory]
+        [InlineData("completed")]
+        [InlineData("paid")]
+        [InlineData("pending")]
+        [InlineData("failed")]
+        public void Une_commande_annulee_est_terminale_pour_les_chemins_automatiques(string target)
+        {
+            // Audit du 30/11 : un webhook payment.complete arrivé après l'annulation ne ressuscite pas la commande.
+            Assert.True(OrderStatusRules.BlocksAutomaticTransition("cancelled", target));
+            Assert.False(OrderStatusRules.BlocksAutomaticTransition("cancelled", "cancelled"));
+        }
+
+        [Fact]
+        public void Annuler_n_est_pas_proteger_une_commande_reglee_ne_passe_toujours_pas_en_annulee()
+        {
+            Assert.False(OrderStatusRules.IsProtected("cancelled"));
+            Assert.True(OrderStatusRules.BlocksAutomaticTransition("completed", "cancelled"));
+            Assert.False(OrderStatusRules.BlocksAutomaticTransition("pending", "cancelled"));
         }
 
         [Fact]
