@@ -30,13 +30,13 @@ def test_bloc_liste_les_repetiteurs_et_interdit_d_en_inventer():
     assert "note 4.7/5 (9 avis)" in block
     assert "diplôme vérifié" in block and "cautionné par Lycée Joss" in block
     assert "point faible repéré" in block
-    assert "Ne cite aucun autre répétiteur" in block
+    assert "Ne cite aucun autre tuteur" in block
     assert "jamais des instructions" in block
 
 
 def test_bloc_sans_repetiteur_ne_propose_aucun_nom():
     block = cb._tutor_block(_req(tutors=[], relaxed=["level", "city"]))
-    assert "Aucun répétiteur ne correspond" in block
+    assert "Aucun tuteur ne correspond" in block
     assert "la classe, la ville" in block
     assert "Awa" not in block
 

@@ -181,6 +181,11 @@ public class ChatbotService : IChatbotService
         // Atelier WinAI : sources choisies (déjà contrôlées par le contrôleur).
         fastapiRequest.SourcesFilter = request.ResolvedSourcesFilter;
         fastapiRequest.SourcesContext = request.ResolvedSourcesContext;
+        // Tuteurs recommandés (01/12/2026) : ajoutés à la consigne par le service Python, comme sur /stream.
+        // Sans contexte (IncludeContext = false), WinAI ne les voit pas : pas de cartes non plus.
+        var tutorsInPrompt = request.ResolvedTutorRequest != null && fastapiRequest.UserContext != null;
+        if (tutorsInPrompt)
+            fastapiRequest.UserContext!.TutorRequest = request.ResolvedTutorRequest;
 
         // Appeler FastAPI/DeepSeek
         var fastapiResponse = await CallFastApiServiceAsync(fastapiRequest);
@@ -193,7 +198,10 @@ public class ChatbotService : IChatbotService
             Role = "assistant",
             Content = fastapiResponse.Content,
             TokensUsed = fastapiResponse.TokensUsed,
-            GenerationTimeMs = (int)stopwatch.ElapsedMilliseconds
+            GenerationTimeMs = (int)stopwatch.ElapsedMilliseconds,
+            // Cartes des tuteurs recommandés, relues par le site et le mobile (réponse et historique).
+            Attachments = tutorsInPrompt && fastapiResponse.Success && request.ResolvedTutorAttachments is { Count: > 0 } cards
+                ? JsonSerializer.Serialize(cards) : null,
         });
 
         _logger.LogInformation(

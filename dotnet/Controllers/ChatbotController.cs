@@ -193,6 +193,13 @@ public class ChatbotController : ControllerBase
                 }
             }
 
+            // Recommandation de tuteurs (01/12/2026) : comme sur /stream, choisie ici et seulement présentée par WinAI.
+            if (await RecommendTutorsAsync(userId, request.Content, HttpContext.RequestAborted) is { } tutorRecommendation)
+            {
+                request.ResolvedTutorRequest = TutorRequestForAi(tutorRecommendation);
+                request.ResolvedTutorAttachments = TutorAttachmentsForMessage(tutorRecommendation);
+            }
+
             var quota = await _aiQuota.CheckAndReserveAsync(userId, request.ClientMessageId, "rest");
             if (quota.Outcome == AiQuotaOutcome.Unavailable)
                 return StatusCode(503, QuotaUnavailableBody());
@@ -609,15 +616,40 @@ public class ChatbotController : ControllerBase
         mode = r.Mode,
         max_hourly_rate_xaf = r.MaxHourlyRateXaf,
         relaxed = r.Relaxed,
-        tutors = r.Tutors.Select(t => new
-        {
-            user_id = t.UserId, name = t.Name, avatar_url = t.AvatarUrl, title = t.Title,
-            from_hourly_rate_xaf = t.FromHourlyRateXaf, average_rating = t.AverageRating, review_count = t.ReviewCount,
-            subjects = t.Subjects, levels = t.Levels, is_diploma_verified = t.IsDiplomaVerified,
-            is_in_person_verified = t.IsInPersonVerified, offers_online = t.OffersOnline, offers_in_person = t.OffersInPerson,
-            endorsed_by_institutions = t.EndorsedByInstitutions, next_available_slot = t.NextAvailableSlot, subject = t.Subject,
-        }),
+        tutors = TutorCardsForAi(r),
     };
+
+    /// <summary>Cartes des tuteurs, en snake_case comme les enregistre le service Python.</summary>
+    private static IEnumerable<object> TutorCardsForAi(TutorRecommendation r) => r.Tutors.Select(t => (object)new
+    {
+        user_id = t.UserId, name = t.Name, avatar_url = t.AvatarUrl, title = t.Title,
+        from_hourly_rate_xaf = t.FromHourlyRateXaf, average_rating = t.AverageRating, review_count = t.ReviewCount,
+        subjects = t.Subjects, levels = t.Levels, is_diploma_verified = t.IsDiplomaVerified,
+        is_in_person_verified = t.IsInPersonVerified, offers_online = t.OffersOnline, offers_in_person = t.OffersInPerson,
+        endorsed_by_institutions = t.EndorsedByInstitutions, next_available_slot = t.NextAvailableSlot, subject = t.Subject,
+    });
+
+    /// <summary>
+    /// Pièce jointe « tutors » du message de WinAI sur le chemin REST (01/12/2026) : la même que celle que le service
+    /// Python enregistre sur le chemin /stream (5 cartes au plus, rien sans tuteur). Le site et le mobile la relisent.
+    /// </summary>
+    public static List<Backend.Models.DTOs.AttachmentDto>? TutorAttachmentsForMessage(TutorRecommendation r) =>
+        r.Tutors.Count == 0 ? null : new()
+        {
+            new() { Type = "tutors", Data = JsonSerializer.Serialize(TutorCardsForAi(r).Take(5)) },
+        };
+
+    /// <summary>Recommandation de tuteurs si le message en demande ; jamais d'échec du message pour autant.</summary>
+    private async Task<TutorRecommendation?> RecommendTutorsAsync(int userId, string message, CancellationToken ct)
+    {
+        if (_tutorRecommendations == null || !_tutorRecommendations.IsTutorRequest(message)) return null;
+        try { return await _tutorRecommendations.RecommendAsync(userId, message, ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Recommandation de tuteurs impossible pour {UserId}", userId);
+            return null;
+        }
+    }
 
     [HttpPost("stream")]
     public async Task StreamChat([FromBody] StreamChatRequest request, CancellationToken cancellationToken)
@@ -826,15 +858,7 @@ public class ChatbotController : ControllerBase
 
             // Recommandation de répétiteurs (30/11/2026) : demande d'un élève, ou d'un parent pour son enfant lié.
             // Le choix est fait ici par la recherche publique des répétiteurs ; WinAI ne présente que cette liste.
-            TutorRecommendation? tutorRecommendation = null;
-            if (_tutorRecommendations != null && _tutorRecommendations.IsTutorRequest(request.Message))
-            {
-                try { tutorRecommendation = await _tutorRecommendations.RecommendAsync(userId, request.Message, cancellationToken); }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    _logger.LogWarning(ex, "Recommandation de répétiteurs impossible pour {UserId}", userId);
-                }
-            }
+            var tutorRecommendation = await RecommendTutorsAsync(userId, request.Message, cancellationToken);
 
             // Module 13 (lot 6) : ce même endpoint est le chemin principal du
             // frontend web pour l'onglet WinAI parent (ParentWinAITab.tsx),

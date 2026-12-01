@@ -70,6 +70,14 @@ public class SendMessageRequest
     /// <summary>Contexte texte des sources (ex. erreurs de quiz), posé par le contrôleur. Jamais lu du client.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string? ResolvedSourcesContext { get; set; }
+
+    /// <summary>Tuteurs recommandés pour ce message (user_context.tutor_request), posés par le contrôleur. Jamais lus du client.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public object? ResolvedTutorRequest { get; set; }
+
+    /// <summary>Cartes de ces tuteurs, enregistrées avec le message de WinAI. Jamais lues du client.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public List<AttachmentDto>? ResolvedTutorAttachments { get; set; }
 }
 
 /// <summary>
@@ -466,6 +474,14 @@ public class ChatbotContextResponse
     public string? LearningStyle { get; set; }
     public Dictionary<string, float>? PerformanceHistory { get; set; }
     public string? ForceLanguage { get; set; }
+
+    /// <summary>
+    /// Tuteurs choisis par la plateforme pour ce message (user_context.tutor_request, Python), sur le chemin REST
+    /// (01/12/2026). Seulement dans la requête envoyée à FastAPI, jamais rempli dans GET /chatbot/context.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public object? TutorRequest { get; set; }
+
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
