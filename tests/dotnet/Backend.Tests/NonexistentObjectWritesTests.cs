@@ -63,7 +63,7 @@ namespace Backend.Tests
             db.Users.Add(new User { Id = 1, Email = "a@x.test", FirstName = "A", LastName = "A", PasswordHash = "x", Role = "student" });
             await db.SaveChangesAsync();
 
-            var result = await Messages(db, 1).ArchiveConversation(2147483000);
+            var result = await Messages(db, 1).ArchiveConversation("2147483000");
 
             Assert.IsType<NotFoundObjectResult>(result);
             Assert.Empty(db.ArchivedConversations);
@@ -77,7 +77,7 @@ namespace Backend.Tests
             db.Users.Add(new User { Id = 2, Email = "b@x.test", FirstName = "B", LastName = "B", PasswordHash = "x", Role = "student" });
             await db.SaveChangesAsync();
 
-            var result = await Messages(db, 1).ArchiveConversation(2);
+            var result = await Messages(db, 1).ArchiveConversation("2");
 
             Assert.IsType<OkObjectResult>(result);
             Assert.Single(db.ArchivedConversations);

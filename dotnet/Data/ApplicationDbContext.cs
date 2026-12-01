@@ -1955,6 +1955,11 @@ modelBuilder.Entity<Exam>(entity =>
         modelBuilder.Entity<TutorInstitutionEndorsement>().HasPublicId(); // plan UUID, lot 3b
         modelBuilder.Entity<TutorReport>().HasPublicId(); // plan UUID, lot 3b
         modelBuilder.Entity<TutorProfile>().HasPublicId(); // plan UUID, lot 3b
+        modelBuilder.Entity<DirectMessage>().HasPublicId(); // plan UUID, lot 4a
+        modelBuilder.Entity<MessageTemplate>().HasPublicId(); // plan UUID, lot 4a
+        modelBuilder.Entity<ChatGroup>().HasPublicId(); // plan UUID, lot 4a
+        modelBuilder.Entity<ChatGroupMessage>().HasPublicId(); // plan UUID, lot 4a
+        modelBuilder.Entity<StudyGroup>().HasPublicId(); // plan UUID, lot 4a
         modelBuilder.Entity<Institution>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<PricingPlan>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<Announcement>().HasQueryFilter(e => !e.IsDeleted);

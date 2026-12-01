@@ -84,7 +84,7 @@ public class GroupsController : ControllerBase
             _db.ChatGroupMembers.Add(new ChatGroupMember { ChatGroupId = group.Id, UserId = uid, Role = "member" });
         await _db.SaveChangesAsync();
 
-        return Ok(new { id = group.Id, name = group.Name, memberCount = validIds.Count + 1, notLinked = requested.Count - validIds.Count });
+        return Ok(new { id = group.Id, publicId = group.PublicId, name = group.Name, memberCount = validIds.Count + 1, notLinked = requested.Count - validIds.Count });
     }
 
     /// <summary>
@@ -115,9 +115,11 @@ public class GroupsController : ControllerBase
     public record AddGroupMembersRequest(List<int>? UserIds);
 
     /// <summary>Ajoute des membres à un groupe existant (administrateurs du groupe).</summary>
-    [HttpPost("{id:int}/members")]
-    public async Task<IActionResult> AddMembers(int id, [FromBody] AddGroupMembersRequest req)
+    [HttpPost("{id:entityref}/members")]
+    public async Task<IActionResult> AddMembers([FromRoute(Name = "id")] string idRef, [FromBody] AddGroupMembersRequest req)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.ChatGroups) is not { } id) return NotFound();
         var me = User.GetUserId();
         if (!await IsAdminAsync(id, me))
             return StatusCode(403, new { error = "Seuls les administrateurs du groupe peuvent ajouter des membres." });
@@ -169,7 +171,7 @@ public class GroupsController : ControllerBase
             var memberCount = await _db.ChatGroupMembers.CountAsync(m => m.ChatGroupId == g.Id);
             result.Add(new
             {
-                id = g.Id,
+                id = g.Id, publicId = g.PublicId,
                 name = g.Name,
                 photoUrl = g.PhotoUrl,
                 isAnnouncementOnly = g.IsAnnouncementOnly,
@@ -183,9 +185,11 @@ public class GroupsController : ControllerBase
     }
 
     /// <summary>Membres d'un groupe.</summary>
-    [HttpGet("{id:int}/members")]
-    public async Task<IActionResult> GetMembers(int id)
+    [HttpGet("{id:entityref}/members")]
+    public async Task<IActionResult> GetMembers([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.ChatGroups) is not { } id) return NotFound();
         var me = User.GetUserId();
         if (!await IsMemberAsync(id, me)) return StatusCode(403, new { error = "Tu ne fais pas partie de ce groupe." });
 
@@ -198,9 +202,11 @@ public class GroupsController : ControllerBase
     }
 
     /// <summary>Messages d'un groupe (les épinglés en tête).</summary>
-    [HttpGet("{id:int}/messages")]
-    public async Task<IActionResult> GetMessages(int id, [FromQuery] int page = 1, [FromQuery] int pageSize = 30)
+    [HttpGet("{id:entityref}/messages")]
+    public async Task<IActionResult> GetMessages([FromRoute(Name = "id")] string idRef, [FromQuery] int page = 1, [FromQuery] int pageSize = 30)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.ChatGroups) is not { } id) return NotFound();
         var me = User.GetUserId();
         if (!await IsMemberAsync(id, me)) return StatusCode(403, new { error = "Tu ne fais pas partie de ce groupe." });
         if (pageSize > 100) pageSize = 100;
@@ -214,7 +220,7 @@ public class GroupsController : ControllerBase
 
         var mapped = messages.Select(m => new
         {
-            id = m.Id,
+            id = m.Id, publicId = m.PublicId,
             senderId = m.SenderId,
             senderName = m.Sender != null ? $"{m.Sender.FirstName} {m.Sender.LastName}".Trim() : null,
             content = m.IsDeleted ? null : m.Content,
@@ -231,9 +237,11 @@ public class GroupsController : ControllerBase
     }
 
     /// <summary>Poste un message dans le groupe (bloqué pour un membre si le mode "Canal d'annonce" est actif).</summary>
-    [HttpPost("{id:int}/messages")]
-    public async Task<IActionResult> SendMessage(int id, [FromBody] SendGroupMessageRequest req)
+    [HttpPost("{id:entityref}/messages")]
+    public async Task<IActionResult> SendMessage([FromRoute(Name = "id")] string idRef, [FromBody] SendGroupMessageRequest req)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.ChatGroups) is not { } id) return NotFound();
         var me = User.GetUserId();
         if (!await IsMemberAsync(id, me)) return StatusCode(403, new { error = "Tu ne fais pas partie de ce groupe." });
         if (ContentModeration.Check(req.Content) is { } refus) return ContentModeration.ToResult(refus);
@@ -258,13 +266,16 @@ public class GroupsController : ControllerBase
         _db.ChatGroupMessages.Add(msg);
         await _db.SaveChangesAsync();
         await _tempsReel.MessageGroupeAsync(id, me, msg.Id);
-        return Ok(new { id = msg.Id, sentAt = msg.CreatedAt });
+        return Ok(new { id = msg.Id, publicId = msg.PublicId, sentAt = msg.CreatedAt });
     }
 
     /// <summary>Épingle/désépingle un message (créateur/admin uniquement).</summary>
-    [HttpPost("{id:int}/messages/{messageId:int}/pin")]
-    public async Task<IActionResult> TogglePin(int id, int messageId)
+    [HttpPost("{id:entityref}/messages/{messageId:entityref}/pin")]
+    public async Task<IActionResult> TogglePin([FromRoute(Name = "id")] string idRef, [FromRoute(Name = "messageId")] string messageIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.ChatGroups) is not { } id) return NotFound();
+        if (await HttpContext.ResolveRefAsync(messageIdRef, db => db.ChatGroupMessages) is not { } messageId) return NotFound();
         var me = User.GetUserId();
         if (!await IsAdminAsync(id, me)) return StatusCode(403, new { error = "Seul un administrateur du groupe peut épingler un message." });
 
@@ -277,9 +288,11 @@ public class GroupsController : ControllerBase
     }
 
     /// <summary>Active/désactive le mode "Canal d'annonce" (créateur/admin uniquement).</summary>
-    [HttpPut("{id:int}/announcement-mode")]
-    public async Task<IActionResult> SetAnnouncementMode(int id, [FromBody] SetAnnouncementModeRequest req)
+    [HttpPut("{id:entityref}/announcement-mode")]
+    public async Task<IActionResult> SetAnnouncementMode([FromRoute(Name = "id")] string idRef, [FromBody] SetAnnouncementModeRequest req)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.ChatGroups) is not { } id) return NotFound();
         var me = User.GetUserId();
         if (!await IsAdminAsync(id, me)) return StatusCode(403, new { error = "Seul un administrateur du groupe peut changer ce paramètre." });
 

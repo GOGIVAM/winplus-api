@@ -6,9 +6,12 @@ namespace Backend.Models.Entities;
 /// <summary>
 /// Message direct entre deux utilisateurs (ex: parent ↔ enfant, parent ↔ enseignant)
 /// </summary>
-public class DirectMessage
+public class DirectMessage : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 4a) : exposé à la place de l'entier, clé entière inchangée.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
 
     public int FromUserId { get; set; }
 

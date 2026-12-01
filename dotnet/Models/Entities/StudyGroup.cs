@@ -7,9 +7,12 @@ namespace Backend.Models.Entities;
 /// Groupe d'étude collaboratif créé par un élève (S7-2).
 /// Le code d'invitation est unique et permet de rejoindre le groupe.
 /// </summary>
-public class StudyGroup
+public class StudyGroup : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 4a) : exposé à la place de l'entier, clé entière inchangée.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
 
     public int OwnerId { get; set; }
 

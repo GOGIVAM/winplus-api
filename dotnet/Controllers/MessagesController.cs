@@ -391,9 +391,11 @@ public class MessagesController : ControllerBase
     }
 
     /// <summary>Archive une conversation  pour soi uniquement, l'autre participant n'est pas affecté.</summary>
-    [HttpPost("conversations/{participantId:int}/archive")]
-    public async Task<IActionResult> ArchiveConversation(int participantId)
+    [HttpPost("conversations/{participantId:entityref}/archive")]
+    public async Task<IActionResult> ArchiveConversation([FromRoute(Name = "participantId")] string participantIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(participantIdRef) is not { } participantId) return NotFound();
         var me = User.GetUserId();
         // Archiver une conversation avec un utilisateur qui n'existe pas laissait une ligne orpheline (aucune clé étrangère ne la refuse).
         if (!await _db.Users.AnyAsync(u => u.Id == participantId))
@@ -408,9 +410,11 @@ public class MessagesController : ControllerBase
     }
 
     /// <summary>Désarchive une conversation.</summary>
-    [HttpDelete("conversations/{participantId:int}/archive")]
-    public async Task<IActionResult> UnarchiveConversation(int participantId)
+    [HttpDelete("conversations/{participantId:entityref}/archive")]
+    public async Task<IActionResult> UnarchiveConversation([FromRoute(Name = "participantId")] string participantIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(participantIdRef) is not { } participantId) return NotFound();
         var me = User.GetUserId();
         var entry = await _db.ArchivedConversations.FirstOrDefaultAsync(a => a.UserId == me && a.OtherUserId == participantId);
         if (entry != null)
@@ -448,7 +452,7 @@ public class MessagesController : ControllerBase
             _db.DirectMessages.Add(msg);
             await _db.SaveChangesAsync();
 
-            return Ok(new { conversationId = req.ParticipantId, messageId = msg.Id });
+            return Ok(new { conversationId = req.ParticipantId, messageId = msg.Id, messagePublicId = msg.PublicId });
         }
         catch (Exception ex)
         {
@@ -492,10 +496,12 @@ public class MessagesController : ControllerBase
     }
 
     /// <summary>Récupère les messages d'une conversation.</summary>
-    [HttpGet("conversations/{participantId:int}/messages")]
-    public async Task<IActionResult> GetMessages([FromRoute] int participantId,
+    [HttpGet("conversations/{participantId:entityref}/messages")]
+    public async Task<IActionResult> GetMessages([FromRoute(Name = "participantId")] string participantIdRef,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 30)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(participantIdRef) is not { } participantId) return NotFound();
         try
         {
             var me = User.GetUserId();
@@ -528,7 +534,7 @@ public class MessagesController : ControllerBase
 
             var messages = page1.Select(m => new
             {
-                id = m.Id,
+                id = m.Id, publicId = m.PublicId,
                 content = m.IsDeleted ? null : m.Content,
                 type = m.Type,
                 fileUrl = m.IsDeleted ? null : m.FileUrl,
@@ -541,7 +547,7 @@ public class MessagesController : ControllerBase
                 scheduledSendAt = m.ScheduledSendAt,
                 isPendingScheduled = m.ScheduledSendAt.HasValue && m.ScheduledSendAt > now,
                 replyTo = m.ReplyToMessageId.HasValue && replyPreviews.TryGetValue(m.ReplyToMessageId.Value, out var rt)
-                    ? new { id = rt.Id, content = rt.IsDeleted ? "Message supprimé" : (rt.Content ?? rt.FileName ?? "Pièce jointe"), isFromMe = rt.FromUserId == me }
+                    ? new { id = rt.Id, publicId = rt.PublicId, content = rt.IsDeleted ? "Message supprimé" : (rt.Content ?? rt.FileName ?? "Pièce jointe"), isFromMe = rt.FromUserId == me }
                     : null,
                 reactions = reactions.Where(r => r.DirectMessageId == m.Id)
                     .Select(r => new { userId = r.UserId, emoji = r.Emoji, isMine = r.UserId == me })
@@ -558,10 +564,12 @@ public class MessagesController : ControllerBase
     }
 
     /// <summary>Envoie un message dans une conversation.</summary>
-    [HttpPost("conversations/{participantId:int}/messages")]
-    public async Task<IActionResult> SendMessage([FromRoute] int participantId,
+    [HttpPost("conversations/{participantId:entityref}/messages")]
+    public async Task<IActionResult> SendMessage([FromRoute(Name = "participantId")] string participantIdRef,
         [FromBody] SendMessageRequest req)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(participantIdRef) is not { } participantId) return NotFound();
         try
         {
             var me = User.GetUserId();
@@ -607,7 +615,7 @@ public class MessagesController : ControllerBase
             // Temps réel : un message programmé n'est annoncé qu'à son heure (ScheduledMessageDeliveryService).
             if (!isScheduled) await _tempsReel.MessagePriveAsync(me, participantId, msg.Id);
 
-            return Ok(new { id = msg.Id, sentAt = msg.CreatedAt, scheduledSendAt = msg.ScheduledSendAt });
+            return Ok(new { id = msg.Id, publicId = msg.PublicId, sentAt = msg.CreatedAt, scheduledSendAt = msg.ScheduledSendAt });
         }
         catch (Exception ex)
         {
@@ -617,9 +625,11 @@ public class MessagesController : ControllerBase
     }
 
     /// <summary>Annule un message programmé avant son heure d'envoi (US-MSG-06).</summary>
-    [HttpDelete("{id:int}/scheduled")]
-    public async Task<IActionResult> CancelScheduled(int id)
+    [HttpDelete("{id:entityref}/scheduled")]
+    public async Task<IActionResult> CancelScheduled([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.DirectMessages) is not { } id) return NotFound();
         try
         {
             var me = User.GetUserId();
@@ -653,7 +663,7 @@ public class MessagesController : ControllerBase
             .OrderBy(m => m.ScheduledSendAt)
             .Select(m => new
             {
-                id = m.Id,
+                id = m.Id, publicId = m.PublicId,
                 participantId = m.ToUserId,
                 participantName = m.To != null ? $"{m.To.FirstName} {m.To.LastName}".Trim() : null,
                 content = m.Content,
@@ -707,7 +717,7 @@ public class MessagesController : ControllerBase
             var otherId = m.FromUserId == me ? m.ToUserId : m.FromUserId;
             return new
             {
-                messageId = m.Id,
+                messageId = m.Id, messagePublicId = m.PublicId,
                 conversationId = otherId,
                 participantName = participants.GetValueOrDefault(otherId, "Utilisateur"),
                 content = m.Content,
@@ -723,9 +733,11 @@ public class MessagesController : ControllerBase
     }
 
     /// <summary>Supprime (soft-delete) un de mes messages.</summary>
-    [HttpDelete("{id:int}")]
-    public async Task<IActionResult> DeleteMessage(int id)
+    [HttpDelete("{id:entityref}")]
+    public async Task<IActionResult> DeleteMessage([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.DirectMessages) is not { } id) return NotFound();
         try
         {
             var me = User.GetUserId();
@@ -746,9 +758,11 @@ public class MessagesController : ControllerBase
     }
 
     /// <summary>Ajoute ou retire (toggle) ma réaction emoji sur un message.</summary>
-    [HttpPost("{id:int}/react")]
-    public async Task<IActionResult> React(int id, [FromBody] ReactToMessageRequest req)
+    [HttpPost("{id:entityref}/react")]
+    public async Task<IActionResult> React([FromRoute(Name = "id")] string idRef, [FromBody] ReactToMessageRequest req)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.DirectMessages) is not { } id) return NotFound();
         try
         {
             var me = User.GetUserId();
@@ -857,9 +871,11 @@ public class MessagesController : ControllerBase
     }
 
     /// <summary>Modifie un modèle existant.</summary>
-    [HttpPut("templates/{id:int}")]
-    public async Task<IActionResult> UpdateTemplate(int id, [FromBody] SaveTemplateRequest req)
+    [HttpPut("templates/{id:entityref}")]
+    public async Task<IActionResult> UpdateTemplate([FromRoute(Name = "id")] string idRef, [FromBody] SaveTemplateRequest req)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.MessageTemplates) is not { } id) return NotFound();
         var me = User.GetUserId();
         var template = await _db.MessageTemplates.FirstOrDefaultAsync(t => t.Id == id && t.UserId == me);
         if (template == null) return NotFound();
@@ -871,9 +887,11 @@ public class MessagesController : ControllerBase
     }
 
     /// <summary>Supprime un modèle.</summary>
-    [HttpDelete("templates/{id:int}")]
-    public async Task<IActionResult> DeleteTemplate(int id)
+    [HttpDelete("templates/{id:entityref}")]
+    public async Task<IActionResult> DeleteTemplate([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.MessageTemplates) is not { } id) return NotFound();
         var me = User.GetUserId();
         var template = await _db.MessageTemplates.FirstOrDefaultAsync(t => t.Id == id && t.UserId == me);
         if (template == null) return NotFound();
@@ -883,9 +901,11 @@ public class MessagesController : ControllerBase
     }
 
     /// <summary>Marque tous les messages de la conversation comme lus.</summary>
-    [HttpPut("conversations/{participantId:int}/read")]
-    public async Task<IActionResult> MarkRead([FromRoute] int participantId)
+    [HttpPut("conversations/{participantId:entityref}/read")]
+    public async Task<IActionResult> MarkRead([FromRoute(Name = "participantId")] string participantIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(participantIdRef) is not { } participantId) return NotFound();
         try
         {
             var me = User.GetUserId();

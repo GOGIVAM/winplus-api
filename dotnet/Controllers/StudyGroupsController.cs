@@ -1,3 +1,4 @@
+using Backend.Utils;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -57,6 +58,7 @@ public class StudyGroupsController : ControllerBase
                 .Select(m => new
                 {
                     id             = m.StudyGroupId,
+                    publicId       = m.StudyGroup.PublicId,
                     name           = m.StudyGroup!.Name,
                     subject        = m.StudyGroup.Subject,
                     description    = m.StudyGroup.Description,
@@ -79,9 +81,11 @@ public class StudyGroupsController : ControllerBase
     }
 
     /// <summary>Détail d'un groupe : membres réels et leur niveau.</summary>
-    [HttpGet("{id:int}")]
-    public async Task<IActionResult> GetOne([FromRoute] int id)
+    [HttpGet("{id:entityref}")]
+    public async Task<IActionResult> GetOne([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.StudyGroups) is not { } id) return NotFound();
         try
         {
             var userId = User.GetUserId();
@@ -114,6 +118,7 @@ public class StudyGroupsController : ControllerBase
                 data = new
                 {
                     id          = group.Id,
+                    publicId    = group.PublicId,
                     name        = group.Name,
                     subject     = group.Subject,
                     description = group.Description,
@@ -139,9 +144,11 @@ public class StudyGroupsController : ControllerBase
     /// (streak) de UsersController, aucune nouvelle mesure à instrumenter.
     /// Points = (quiz réussis x 10) + minutes de session d'étude.
     /// </summary>
-    [HttpGet("{id:int}/leaderboard")]
-    public async Task<IActionResult> GetLeaderboard([FromRoute] int id)
+    [HttpGet("{id:entityref}/leaderboard")]
+    public async Task<IActionResult> GetLeaderboard([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.StudyGroups) is not { } id) return NotFound();
         try
         {
             var userId = User.GetUserId();
@@ -264,7 +271,7 @@ public class StudyGroupsController : ControllerBase
             {
                 data = new
                 {
-                    id = group.Id, name = group.Name, subject = group.Subject,
+                    id = group.Id, publicId = group.PublicId, name = group.Name, subject = group.Subject,
                     description = group.Description, joinCode = group.JoinCode,
                     isOwner = true, memberCount = 1, createdAt = group.CreatedAt
                 },
@@ -298,7 +305,7 @@ public class StudyGroupsController : ControllerBase
             var already = await _db.StudyGroupMembers
                 .AnyAsync(m => m.StudyGroupId == group.Id && m.UserId == userId);
             if (already)
-                return Ok(new { data = new { id = group.Id, name = group.Name, alreadyMember = true }, success = true });
+                return Ok(new { data = new { id = group.Id, publicId = group.PublicId, name = group.Name, alreadyMember = true }, success = true });
 
             _db.StudyGroupMembers.Add(new StudyGroupMember { StudyGroupId = group.Id, UserId = userId });
             group.LastActivityAt = DateTime.UtcNow;
@@ -311,7 +318,7 @@ public class StudyGroupsController : ControllerBase
                 // Double envoi simultané : l'index unique (groupe, utilisateur)
                 // a refusé le doublon, l'élève est bien déjà membre.
                 if (await _db.StudyGroupMembers.AsNoTracking().AnyAsync(m => m.StudyGroupId == group.Id && m.UserId == userId))
-                    return Ok(new { data = new { id = group.Id, name = group.Name, alreadyMember = true }, success = true });
+                    return Ok(new { data = new { id = group.Id, publicId = group.PublicId, name = group.Name, alreadyMember = true }, success = true });
                 throw;
             }
 
@@ -319,7 +326,7 @@ public class StudyGroupsController : ControllerBase
 
             return Ok(new
             {
-                data = new { id = group.Id, name = group.Name, subject = group.Subject, memberCount, alreadyMember = false },
+                data = new { id = group.Id, publicId = group.PublicId, name = group.Name, subject = group.Subject, memberCount, alreadyMember = false },
                 success = true
             });
         }
@@ -331,9 +338,11 @@ public class StudyGroupsController : ControllerBase
     }
 
     /// <summary>Quitter un groupe. Le propriétaire qui part archive le groupe.</summary>
-    [HttpDelete("{id:int}/leave")]
-    public async Task<IActionResult> Leave([FromRoute] int id)
+    [HttpDelete("{id:entityref}/leave")]
+    public async Task<IActionResult> Leave([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.StudyGroups) is not { } id) return NotFound();
         try
         {
             var userId = User.GetUserId();

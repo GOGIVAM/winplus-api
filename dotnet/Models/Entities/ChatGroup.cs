@@ -8,9 +8,12 @@ namespace Backend.Models.Entities;
 /// collègues. Distinct de <see cref="DirectMessage"/> (1-1) et de
 /// <see cref="CourseChannelMessage"/> (canal public par formation, US-MSG-04).
 /// </summary>
-public class ChatGroup
+public class ChatGroup : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 4a) : exposé à la place de l'entier, clé entière inchangée.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
     public int CreatorId { get; set; }
 
     [Required, MaxLength(80)]
@@ -50,9 +53,12 @@ public class ChatGroupMember
 }
 
 /// <summary>Message posté dans un groupe de messagerie.</summary>
-public class ChatGroupMessage
+public class ChatGroupMessage : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 4a) : exposé à la place de l'entier, clé entière inchangée.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
     public int ChatGroupId { get; set; }
     public int SenderId { get; set; }
 
