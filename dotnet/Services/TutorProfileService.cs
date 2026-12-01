@@ -71,7 +71,7 @@ public class TutorProfileService : ITutorProfileService
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId)
             ?? throw new KeyNotFoundException("Utilisateur introuvable.");
         if (user.Role != "teacher")
-            throw new InvalidOperationException("Seul un compte Professeur peut activer le Mode Répétiteur.");
+            throw new InvalidOperationException("Seul un compte Professeur peut activer le Mode Tuteur.");
 
         profile = new TutorProfile { UserId = userId };
         _context.TutorProfiles.Add(profile);
@@ -351,7 +351,7 @@ public class TutorProfileService : ITutorProfileService
         profile.OnboardingStep = 5;
         profile.UpdatedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync();
-        _logger.LogInformation("Mode Répétiteur activé pour l'utilisateur {UserId}", userId);
+        _logger.LogInformation("Mode Tuteur activé pour l'utilisateur {UserId}", userId);
         return await MapToDtoAsync(profile);
     }
 
@@ -363,7 +363,7 @@ public class TutorProfileService : ITutorProfileService
         profile.IsActive = false;
         profile.UpdatedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync();
-        _logger.LogInformation("Mode Répétiteur désactivé pour l'utilisateur {UserId}", userId);
+        _logger.LogInformation("Mode Tuteur désactivé pour l'utilisateur {UserId}", userId);
         return await MapToDtoAsync(profile);
     }
 

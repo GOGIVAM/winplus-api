@@ -1,6 +1,6 @@
 """
 WinAI  Assistance de l'agent WinPlus pendant l'entretien de vérification
-d'un répétiteur (lot 9.5, suivi 17.16).
+d'un tuteur (lot 9.5, suivi 17.16).
 
 - POST /admin/tutor-interview/guide   → guide d'entretien (questions de fond,
   de pédagogie, mises en situation, sécurité avec des mineurs) et grille
@@ -120,10 +120,10 @@ DEFAULT_GRID: List[GridCriterion] = [
 
 PASS_RULE = ("Réussite conseillée si aucune note de « Sécurité avec des mineurs » n'est sous 4/5, aucune autre note "
              "sous 3/5, et une moyenne pondérée d'au moins 3,5/5. La pièce d'identité et le selfie doivent en plus être "
-             "validés par un admin : sans eux, l'entretien ne vérifie pas le répétiteur.")
+             "validés par un admin : sans eux, l'entretien ne vérifie pas le tuteur.")
 
 IDENTITY_CHECKLIST = [
-    "Demander au répétiteur de montrer sa pièce d'identité à la caméra (ou en main propre), recto puis verso.",
+    "Demander au tuteur de montrer sa pièce d'identité à la caméra (ou en main propre), recto puis verso.",
     "Vérifier que le nom de la pièce correspond au nom du compte WinPlus.",
     "Comparer la photo de la pièce au visage de la personne présente.",
     "Prendre (ou faire prendre) un selfie de la personne pendant l'entretien et le joindre au dossier avec la pièce.",
@@ -244,7 +244,7 @@ def _template_guide(body: GuideRequest) -> GuideResponse:
     ]
     where = "en visio" if body.format == "video" else "en rencontre"
     return GuideResponse(
-        intro=(f"Entretien {where} avec un répétiteur en {', '.join(subjects)} ({', '.join(levels)}). "
+        intro=(f"Entretien {where} avec un tuteur en {', '.join(subjects)} ({', '.join(levels)}). "
                "Commencez par la vérification d'identité, puis les questions de fond, de pédagogie, les mises en "
                "situation et la sécurité avec des mineurs. Notez chaque critère de la grille de 1 à 5."),
         sections=[
@@ -358,13 +358,13 @@ async def tutor_interview_guide(body: GuideRequest, current_user: UserTokenData 
     levels = _clean_list(body.levels)
     specialties = _clean_list(body.specialties)
     prompt = (
-        "Prépare un guide d'entretien de vérification pour un répétiteur (cours particuliers) au Cameroun.\n"
+        "Prépare un guide d'entretien de vérification pour un tuteur (cours particuliers) au Cameroun.\n"
         f"Matières : {', '.join(subjects) or 'non précisées'}.\n"
         f"Niveaux : {', '.join(levels) or 'non précisés'}.\n"
         f"Spécialités : {', '.join(specialties) or 'aucune'}.\n"
         f"Style déclaré : {(body.teaching_style or 'non précisé')[:50]}.\n"
         f"Forme de l'entretien : {'visio' if body.format == 'video' else 'rencontre physique'}.\n"
-        "Le répétiteur pourra donner des cours à domicile à des mineurs.\n"
+        "Le tuteur pourra donner des cours à domicile à des mineurs.\n"
         "Réponds en JSON strict avec les clés : "
         '{"intro": "2 phrases", '
         '"fond": [{"question": "...", "purpose": "...", "good_signs": "..."}], '
@@ -373,7 +373,7 @@ async def tutor_interview_guide(body: GuideRequest, current_user: UserTokenData 
         "au moins), 3 de pédagogie, 3 mises en situation concrètes, 4 sur la sécurité avec des mineurs. "
         + ("En anglais, registre formel, sans données personnelles." if is_english() else "En français, vouvoiement, sans données personnelles.")
     )
-    system = ("Tu es WinAI, assistant des agents WinPlus qui vérifient les répétiteurs. Tu proposes des questions "
+    system = ("Tu es WinAI, assistant des agents WinPlus qui vérifient les tuteurs. Tu proposes des questions "
               "d'entretien justes, vérifiables et bienveillantes. Tu ne décides jamais à la place de l'agent.")
     raw = _deepseek_json(prompt, system, max_tokens=1800)
     if not isinstance(raw, dict):
@@ -490,7 +490,7 @@ async def tutor_interview_report(body: ReportRequest, current_user: UserTokenDat
     notes = body.notes.strip()[:MAX_TEXT]
     scores_text = ", ".join(f"{k} : {v}/5" for k, v in (body.scores or {}).items()) or "non renseignées"
     prompt = (
-        "Rédige le compte rendu d'un entretien de vérification d'un répétiteur, à partir des notes de l'agent.\n"
+        "Rédige le compte rendu d'un entretien de vérification d'un tuteur, à partir des notes de l'agent.\n"
         f"Matières : {', '.join(_clean_list(body.subjects)) or 'non précisées'} ; niveaux : {', '.join(_clean_list(body.levels)) or 'non précisés'}.\n"
         f"Forme : {'visio' if body.format == 'video' else 'rencontre'}.\n"
         f"Notes de la grille (1 à 5) : {scores_text}.\n"

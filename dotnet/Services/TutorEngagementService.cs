@@ -151,7 +151,7 @@ public class TutorEngagementService : ITutorEngagementService
             subject = profile.Subjects.FirstOrDefault()?.Subject;
         else
             subject = profile.Subjects.FirstOrDefault(s => string.Equals(s.Subject.Trim(), requestedSubject.Trim(), StringComparison.OrdinalIgnoreCase))?.Subject
-                ?? throw new InvalidOperationException("Ce répétiteur n'enseigne pas cette matière.");
+                ?? throw new InvalidOperationException("Ce tuteur n'enseigne pas cette matière.");
 
         var occurrences = TutorMonthlyPlan.Occurrences(startDate, slots);
         // Semaines entières (plafond hebdomadaire) : du lundi de la première
@@ -206,7 +206,7 @@ public class TutorEngagementService : ITutorEngagementService
         var slots = TutorMonthlyPlan.ParseSlots(request.Slots, _maxSessionMinutes);
         var profile = await ProfilesWithPricing().AsNoTracking().AsSplitQuery()
             .FirstOrDefaultAsync(p => p.UserId == request.TutorUserId)
-            ?? throw new InvalidOperationException("Ce répétiteur n'existe pas.");
+            ?? throw new InvalidOperationException("Ce tuteur n'existe pas.");
         var offer = MonthlyOffer(profile);
         var enabled = offer is { IsActive: true };
         var discount = enabled ? TutorMonthlyPlan.ClampDiscount(offer!.DiscountPercent) : 0;
@@ -216,7 +216,7 @@ public class TutorEngagementService : ITutorEngagementService
 
         var plan = await BuildPlanAsync(profile, request.StartDate, slots, mode, request.Subject, request.ParticipantCount, discount);
         var conflicts = plan.Conflicts;
-        if (!enabled) conflicts.Insert(0, "Ce répétiteur ne propose pas l'engagement mensuel");
+        if (!enabled) conflicts.Insert(0, "Ce tuteur ne propose pas l'engagement mensuel");
         return new TutorEngagementQuoteDto
         {
             TutorUserId = request.TutorUserId,
@@ -275,10 +275,10 @@ public class TutorEngagementService : ITutorEngagementService
 
         var profile = await ProfilesWithPricing().AsSplitQuery()
             .FirstOrDefaultAsync(p => p.UserId == request.TutorUserId)
-            ?? throw new InvalidOperationException("Ce répétiteur n'existe pas.");
+            ?? throw new InvalidOperationException("Ce tuteur n'existe pas.");
         var offer = MonthlyOffer(profile);
         if (offer is not { IsActive: true })
-            throw new InvalidOperationException("Ce répétiteur ne propose pas l'engagement mensuel.");
+            throw new InvalidOperationException("Ce tuteur ne propose pas l'engagement mensuel.");
         // Lot 9.5 (17.11) : engagement présentiel refusé avec un tuteur non
         // vérifié ou suspendu, à la création comme au renouvellement (manuel ou automatique).
         TutorInPersonPolicy.EnsureModeAllowed(profile, mode);
@@ -759,7 +759,7 @@ public class TutorEngagementService : ITutorEngagementService
         await _context.SaveChangesAsync();
 
         await NotifyPayerSideAsync(e, new("Engagement mensuel confirmé !", "Monthly commitment confirmed!"),
-            new($"Le répétiteur a accepté l'engagement du {e.StartDate:dd/MM/yyyy} au {e.EndDate:dd/MM/yyyy} : {e.Sessions.Count(s => s.Status == "confirmed")} séances réservées.",
+            new($"Le tuteur a accepté l'engagement du {e.StartDate:dd/MM/yyyy} au {e.EndDate:dd/MM/yyyy} : {e.Sessions.Count(s => s.Status == "confirmed")} séances réservées.",
                 $"The tutor has accepted the commitment from {e.StartDate:dd/MM/yyyy} to {e.EndDate:dd/MM/yyyy}: {e.Sessions.Count(s => s.Status == "confirmed")} sessions booked."));
         return await GetByIdAsync(tutorUserId, e.Id);
     }
@@ -772,9 +772,9 @@ public class TutorEngagementService : ITutorEngagementService
             throw new InvalidOperationException("Cette demande d'engagement n'est plus en attente.");
 
         var total = await CloseRequestAsync(e, TutorEngagementStatuses.Rejected, "rejected", TutorRefundCause.TutorDeclined,
-            string.IsNullOrWhiteSpace(reason) ? "Refusé par le répétiteur." : Truncate(reason, 300));
+            string.IsNullOrWhiteSpace(reason) ? "Refusé par le tuteur." : Truncate(reason, 300));
         await NotifyPayerSideAsync(e, new("Engagement mensuel refusé", "Monthly commitment declined"),
-            new($"Le répétiteur a refusé l'engagement du {e.StartDate:dd/MM/yyyy}. {total:0} XAF ont été crédités sur le portefeuille WinPlus du payeur (remboursement intégral).",
+            new($"Le tuteur a refusé l'engagement du {e.StartDate:dd/MM/yyyy}. {total:0} XAF ont été crédités sur le portefeuille WinPlus du payeur (remboursement intégral).",
                 $"The tutor has declined the commitment starting {e.StartDate:dd/MM/yyyy}. {total:0} XAF have been credited to the payer's WinPlus wallet (full refund)."));
         await NotifyTutorFeesAsync(e, new("refusé", "declined"));
         return await GetByIdAsync(tutorUserId, e.Id);
@@ -830,7 +830,7 @@ public class TutorEngagementService : ITutorEngagementService
         e.Status = TutorEngagementStatuses.Cancelled;
         e.CancelledAt = now;
         e.CancelledByUserId = userId;
-        e.CancellationReason = why ?? (isTutor ? "Annulé par le répétiteur." : "Annulé par le payeur.");
+        e.CancellationReason = why ?? (isTutor ? "Annulé par le tuteur." : "Annulé par le payeur.");
         e.AutoRenew = false;
         e.UpdatedAt = now;
 
@@ -871,11 +871,11 @@ public class TutorEngagementService : ITutorEngagementService
         }
         await _context.SaveChangesAsync();
 
-        var who = isTutor ? "par le répétiteur" : "par le payeur";
+        var who = isTutor ? "par le tuteur" : "par le payeur";
         var whoEn = isTutor ? "by the tutor" : "by the payer";
         await NotifyPayerSideAsync(e, new("Engagement mensuel annulé", "Monthly commitment cancelled"),
             new($"L'engagement du {e.StartDate:dd/MM/yyyy} a été annulé {who} : {count} séance(s) à venir annulée(s), {refunded:0} XAF crédités sur le portefeuille WinPlus du payeur."
-                + (isTutor ? " Remboursement intégral." : " Remboursement selon la politique d'annulation du répétiteur, séance par séance."),
+                + (isTutor ? " Remboursement intégral." : " Remboursement selon la politique d'annulation du tuteur, séance par séance."),
                 $"The commitment starting {e.StartDate:dd/MM/yyyy} has been cancelled {whoEn}: {count} upcoming session(s) cancelled, {refunded:0} XAF credited to the payer's WinPlus wallet."
                 + (isTutor ? " Full refund." : " Refund under the tutor's cancellation policy, session by session.")), includeTutor: !isTutor);
         if (isTutor) await NotifyTutorFeesAsync(e, new("annulé", "cancelled"));
@@ -1104,10 +1104,10 @@ public class TutorEngagementService : ITutorEngagementService
                 var e = await LoadTrackedAsync(id);
                 if (e.Status != TutorEngagementStatuses.PendingTutorApproval) continue;
                 var total = await CloseRequestAsync(e, TutorEngagementStatuses.Expired, "expired", TutorRefundCause.TutorNoResponse,
-                    "Le répétiteur n'a pas répondu dans son délai.");
+                    "Le tuteur n'a pas répondu dans son délai.");
                 done++;
                 await NotifyPayerSideAsync(e, new("Demande d'engagement expirée - remboursement effectué", "Commitment request expired - refund made"),
-                    new($"Le répétiteur n'a pas répondu à temps pour l'engagement du {e.StartDate:dd/MM/yyyy}. {total:0} XAF ont été crédités sur le portefeuille WinPlus du payeur (remboursement intégral).",
+                    new($"Le tuteur n'a pas répondu à temps pour l'engagement du {e.StartDate:dd/MM/yyyy}. {total:0} XAF ont été crédités sur le portefeuille WinPlus du payeur (remboursement intégral).",
                         $"The tutor did not reply in time for the commitment starting {e.StartDate:dd/MM/yyyy}. {total:0} XAF have been credited to the payer's WinPlus wallet (full refund)."),
                     includeTutor: true);
                 await NotifyTutorFeesAsync(e, new("expiré", "expired"));
@@ -1224,7 +1224,7 @@ public class TutorEngagementService : ITutorEngagementService
             {
                 renewed++;
                 await NotifyPayerOnlyAsync(e, new("Engagement mensuel renouvelé", "Monthly commitment renewed"),
-                    new($"Ton engagement a été renouvelé automatiquement à partir du {created.Engagement.StartDate:dd/MM/yyyy} : {created.Engagement.TotalXaf:0} XAF débités de ton solde. Le répétiteur doit encore accepter ; sinon tu seras remboursé intégralement.",
+                    new($"Ton engagement a été renouvelé automatiquement à partir du {created.Engagement.StartDate:dd/MM/yyyy} : {created.Engagement.TotalXaf:0} XAF débités de ton solde. Le tuteur doit encore accepter ; sinon tu seras remboursé intégralement.",
                         $"Your commitment has been renewed automatically from {created.Engagement.StartDate:dd/MM/yyyy}: {created.Engagement.TotalXaf:0} XAF debited from your balance. The tutor still has to accept; otherwise you will get a full refund."));
                 continue;
             }
@@ -1251,12 +1251,12 @@ public class TutorEngagementService : ITutorEngagementService
             new($"{e.Sessions.Count} séances du {e.StartDate:dd/MM/yyyy} au {e.EndDate:dd/MM/yyyy} : {slots}. Accepte ou refuse l'engagement entier avant {e.ResponseDeadlineAt:dd/MM/yyyy HH:mm} (UTC).",
                 $"{e.Sessions.Count} sessions from {e.StartDate:dd/MM/yyyy} to {e.EndDate:dd/MM/yyyy}: {slotsEn}. Accept or decline the whole commitment before {e.ResponseDeadlineAt:dd/MM/yyyy HH:mm} (UTC)."),
             e.Id, priority: "high");
-        await NotifyPayerOnlyAsync(e, new("Paiement reçu - en attente du répétiteur", "Payment received - waiting for the tutor"),
-            new($"L'engagement du {e.StartDate:dd/MM/yyyy} est payé ({e.TotalXaf:0} XAF) et en attente d'acceptation par le répétiteur. S'il refuse ou ne répond pas, tu es remboursé intégralement.",
+        await NotifyPayerOnlyAsync(e, new("Paiement reçu - en attente du tuteur", "Payment received - waiting for the tutor"),
+            new($"L'engagement du {e.StartDate:dd/MM/yyyy} est payé ({e.TotalXaf:0} XAF) et en attente d'acceptation par le tuteur. S'il refuse ou ne répond pas, tu es remboursé intégralement.",
                 $"The commitment starting {e.StartDate:dd/MM/yyyy} is paid ({e.TotalXaf:0} XAF) and waiting for the tutor to accept it. If the tutor declines or does not reply, you get a full refund."));
         foreach (var id in ParticipantIds(e).Where(id => id != e.PayerUserId && id != e.BookedByUserId).Distinct())
             await SafePublishAsync(id, new("Un engagement mensuel a été réservé pour toi", "A monthly commitment has been booked for you"),
-                new($"{e.Sessions.Count} séances du {e.StartDate:dd/MM/yyyy} au {e.EndDate:dd/MM/yyyy}, en attente d'acceptation du répétiteur. Retrouve-les dans Mes séances.",
+                new($"{e.Sessions.Count} séances du {e.StartDate:dd/MM/yyyy} au {e.EndDate:dd/MM/yyyy}, en attente d'acceptation du tuteur. Retrouve-les dans Mes séances.",
                     $"{e.Sessions.Count} sessions from {e.StartDate:dd/MM/yyyy} to {e.EndDate:dd/MM/yyyy}, waiting for the tutor to accept. Find them in My sessions."), e.Id);
     }
 

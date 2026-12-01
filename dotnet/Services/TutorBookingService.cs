@@ -127,9 +127,9 @@ public class TutorBookingService : ITutorBookingService
     {
         var _maxSessionMinutes = maxSessionMinutes;
         if (!tutorProfile.IsActive)
-            throw new InvalidOperationException("Ce répétiteur n'est pas actif pour l'instant.");
+            throw new InvalidOperationException("Ce tuteur n'est pas actif pour l'instant.");
         if (tutorProfile.IsOnVacation)
-            throw new InvalidOperationException("Ce répétiteur a suspendu ses réservations (vacances).");
+            throw new InvalidOperationException("Ce tuteur a suspendu ses réservations (vacances).");
 
         if (!TutorPricing.IsAlignedOnSlice(start))
             throw new InvalidOperationException("Une séance commence à l'heure pile ou à la demie (tranches de 30 min).");
@@ -142,17 +142,17 @@ public class TutorBookingService : ITutorBookingService
         var inRange = TutorPricing.MergedRanges(tutorProfile.AvailabilitySlots, (int)date.DayOfWeek)
             .Any(r => r.Start <= start && r.End >= end);
         if (!inRange)
-            throw new InvalidOperationException("Ce créneau ne correspond à aucune disponibilité déclarée par le répétiteur.");
+            throw new InvalidOperationException("Ce créneau ne correspond à aucune disponibilité déclarée par le tuteur.");
 
         var sessionStartUtc = date.ToDateTime(TimeOnly.FromTimeSpan(start), DateTimeKind.Utc);
         if (sessionStartUtc < DateTime.UtcNow.AddHours(tutorProfile.NoticeHours))
-            throw new InvalidOperationException($"Ce répétiteur demande un préavis minimum de {tutorProfile.NoticeHours} heures.");
+            throw new InvalidOperationException($"Ce tuteur demande un préavis minimum de {tutorProfile.NoticeHours} heures.");
 
         if (string.IsNullOrWhiteSpace(subject))
             return null;
         var canonical = tutorProfile.Subjects
             .FirstOrDefault(s => string.Equals(s.Subject.Trim(), subject.Trim(), StringComparison.OrdinalIgnoreCase))?.Subject;
-        return canonical ?? throw new InvalidOperationException("Ce répétiteur n'enseigne pas cette matière.");
+        return canonical ?? throw new InvalidOperationException("Ce tuteur n'enseigne pas cette matière.");
     }
 
     public async Task<TutorPriceQuoteDto> GetQuoteAsync(TutorPriceQuoteRequestDto request)
@@ -169,7 +169,7 @@ public class TutorBookingService : ITutorBookingService
 
         var tutorProfile = await ProfilesWithPricing().AsNoTracking()
             .FirstOrDefaultAsync(p => p.UserId == request.TutorUserId)
-            ?? throw new InvalidOperationException("Ce répétiteur n'existe pas.");
+            ?? throw new InvalidOperationException("Ce tuteur n'existe pas.");
 
         // Lot 9.5 (17.11) : pas de devis présentiel avec un tuteur non vérifié
         // ou dont le présentiel est suspendu ; l'en ligne reste chiffrable.
@@ -188,7 +188,7 @@ public class TutorBookingService : ITutorBookingService
                 ActiveStatuses.Contains(b.Status) && b.StartTime < end && b.EndTime > start);
             if (conflict) unavailable = "Ce créneau chevauche une séance déjà réservée.";
         }
-        catch (InvalidOperationException ex) when (ex.Message != "Ce répétiteur n'enseigne pas cette matière.")
+        catch (InvalidOperationException ex) when (ex.Message != "Ce tuteur n'enseigne pas cette matière.")
         {
             unavailable = ex.Message;
         }
@@ -223,7 +223,7 @@ public class TutorBookingService : ITutorBookingService
 
         var tutorProfile = await ProfilesWithPricing()
             .FirstOrDefaultAsync(p => p.UserId == request.TutorUserId)
-            ?? throw new InvalidOperationException("Ce répétiteur n'existe pas.");
+            ?? throw new InvalidOperationException("Ce tuteur n'existe pas.");
 
         // Lot 9.5 (17.11) : réservation présentielle refusée avec un tuteur non
         // vérifié ou suspendu (relu ici, côté serveur, quel que soit le client).
@@ -249,7 +249,7 @@ public class TutorBookingService : ITutorBookingService
             TutorTrial.EnsureOffered(tutorProfile, parties.ParticipantIds.Count, durationMinutes);
             if (await TutorTrial.HasHistoryAsync(_context, tutorProfile.Id, parties.ParticipantIds, parties.PayerUserId))
                 throw new TutorBookingRuleException("essai_non_disponible",
-                    "La séance d'essai est réservée à une première rencontre : une séance a déjà été réservée avec ce répétiteur.");
+                    "La séance d'essai est réservée à une première rencontre : une séance a déjà été réservée avec ce tuteur.");
             TutorTrial.Apply(quote, tutorProfile.TrialSessionPriceXaf);
         }
         // T8 : lieu de la séance en présentiel.
@@ -343,7 +343,7 @@ public class TutorBookingService : ITutorBookingService
             {
                 var weekCount = await CountActiveBookingsInWeekAsync(tutorProfile.Id, GetWeekStart(request.SessionDate));
                 if (weekCount >= max)
-                    throw new InvalidOperationException("Ce répétiteur a atteint son nombre maximum de séances pour cette semaine. Choisis une autre semaine.");
+                    throw new InvalidOperationException("Ce tuteur a atteint son nombre maximum de séances pour cette semaine. Choisis une autre semaine.");
             }
 
             _context.TutorBookings.Add(booking);
@@ -431,7 +431,7 @@ public class TutorBookingService : ITutorBookingService
             booking.CancellationReason = "Échec de l'initiation du paiement.";
             booking.UpdatedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync();
-            _logger.LogError(ex, "Échec initiation NotchPay pour réservation répétiteur {BookingId}", booking.Id);
+            _logger.LogError(ex, "Échec initiation NotchPay pour réservation tuteur {BookingId}", booking.Id);
 
             // NotchPayService distingue déjà un rejet 4xx (numéro invalide,
             // opérateur non supporté…) d'une panne d'infra (5xx/réseau) via
@@ -596,7 +596,7 @@ public class TutorBookingService : ITutorBookingService
         await _context.SaveChangesAsync();
 
         await NotifyParticipantsAndPayerAsync(booking, new("Séance confirmée !", "Session confirmed!"),
-            new($"Le répétiteur a accepté la séance du {booking.SessionDate:dd/MM/yyyy}.",
+            new($"Le tuteur a accepté la séance du {booking.SessionDate:dd/MM/yyyy}.",
                 $"The tutor has accepted the session on {booking.SessionDate:dd/MM/yyyy}."));
         return MapToDto(booking);
     }
@@ -609,11 +609,11 @@ public class TutorBookingService : ITutorBookingService
             throw new InvalidOperationException("Cette demande n'est plus en attente.");
 
         booking.Status = "rejected";
-        booking.CancellationReason = string.IsNullOrWhiteSpace(reason) ? "Refusée par le répétiteur." : reason;
+        booking.CancellationReason = string.IsNullOrWhiteSpace(reason) ? "Refusée par le tuteur." : reason;
         booking.UpdatedAt = DateTime.UtcNow;
         var decision = await _refunds.RefundAsync(booking, TutorRefundCause.TutorDeclined);
         if (decision != null)
-            await NotifyRefundAsync(booking, decision, new("refusée par le répétiteur", "declined by the tutor"));
+            await NotifyRefundAsync(booking, decision, new("refusée par le tuteur", "declined by the tutor"));
         return MapToDto(booking);
     }
 
@@ -633,7 +633,7 @@ public class TutorBookingService : ITutorBookingService
         await _context.SaveChangesAsync();
 
         await NotifyParticipantsAndPayerAsync(booking, new("Comment s'est passée la séance ?", "How did the session go?"),
-            new($"Laisse un avis pour ce répétiteur. Tu as {_policy.DisputeWindowHours} h pour contester la séance si elle ne s'est pas bien passée ; ensuite le paiement est versé au répétiteur.",
+            new($"Laisse un avis pour ce tuteur. Tu as {_policy.DisputeWindowHours} h pour contester la séance si elle ne s'est pas bien passée ; ensuite le paiement est versé au tuteur.",
                 $"Leave a review for this tutor. You have {_policy.DisputeWindowHours} h to dispute the session if it did not go well; after that, the payment is released to the tutor."));
         return MapToDto(booking);
     }
@@ -728,17 +728,17 @@ public class TutorBookingService : ITutorBookingService
         LocalizedText message;
         if (decision.RefundXaf <= 0)
             message = decision.RefundPercent == 0
-                ? new($"Ta séance du {date} a été {reasonLabel}. Politique d'annulation du répétiteur : aucun remboursement pour une annulation aussi tardive.",
+                ? new($"Ta séance du {date} a été {reasonLabel}. Politique d'annulation du tuteur : aucun remboursement pour une annulation aussi tardive.",
                       $"Your session on {date} was {reasonEn}. Tutor's cancellation policy: no refund for such a late cancellation.")
                 : new($"Ta séance du {date} a été {reasonLabel}. Après déduction des frais Mobile Money ({decision.FeeRetainedXaf:0} XAF), il ne reste rien à rembourser.",
                       $"Your session on {date} was {reasonEn}. After deducting the Mobile Money fees ({decision.FeeRetainedXaf:0} XAF), there is nothing left to refund.");
         else if (decision.FeeBorneBy == TutorFeeBearer.Payer)
             message = new($"Ta séance du {date} a été {reasonLabel}. {decision.RefundXaf:0} XAF ont été crédités sur ton portefeuille WinPlus " +
-                          $"({decision.RefundPercent} % selon la politique du répétiteur, moins {decision.FeeRetainedXaf:0} XAF de frais Mobile Money).",
+                          $"({decision.RefundPercent} % selon la politique du tuteur, moins {decision.FeeRetainedXaf:0} XAF de frais Mobile Money).",
                           $"Your session on {date} was {reasonEn}. {decision.RefundXaf:0} XAF have been credited to your WinPlus wallet " +
                           $"({decision.RefundPercent}% under the tutor's policy, minus {decision.FeeRetainedXaf:0} XAF in Mobile Money fees).");
         else if (decision.Cause == TutorRefundCause.PayerCancelled && decision.RefundPercent < 100)
-            message = new($"Ta séance du {date} a été {reasonLabel}. {decision.RefundXaf:0} XAF ont été crédités sur ton portefeuille WinPlus ({decision.RefundPercent} % selon la politique du répétiteur).",
+            message = new($"Ta séance du {date} a été {reasonLabel}. {decision.RefundXaf:0} XAF ont été crédités sur ton portefeuille WinPlus ({decision.RefundPercent} % selon la politique du tuteur).",
                           $"Your session on {date} was {reasonEn}. {decision.RefundXaf:0} XAF have been credited to your WinPlus wallet ({decision.RefundPercent}% under the tutor's policy).");
         else
             message = new($"Ta séance du {date} a été {reasonLabel}. {decision.RefundXaf:0} XAF ont été crédités sur ton portefeuille WinPlus (remboursement intégral).",
@@ -766,7 +766,7 @@ public class TutorBookingService : ITutorBookingService
         var tutorProfile = await _context.TutorProfiles
             .Include(p => p.AvailabilitySlots)
             .FirstOrDefaultAsync(p => p.UserId == tutorUserId && p.IsActive)
-            ?? throw new InvalidOperationException("Répétiteur introuvable ou non actif.");
+            ?? throw new InvalidOperationException("Tuteur introuvable ou non actif.");
 
         var weekEnd = weekStart.AddDays(6);
         var weekBookings = await _context.TutorBookings
@@ -833,7 +833,7 @@ public class TutorBookingService : ITutorBookingService
             .FirstOrDefaultAsync(b => b.NotchpayReference == transaction.Reference);
         if (booking == null)
         {
-            _logger.LogWarning("Réservation répétiteur introuvable pour référence {Ref}", transaction.Reference);
+            _logger.LogWarning("Réservation tuteur introuvable pour référence {Ref}", transaction.Reference);
             return true;
         }
 
@@ -1038,7 +1038,7 @@ public class TutorBookingService : ITutorBookingService
             foreach (var id in ids)
                 await SafePublishAsync(id, new("Séance considérée comme effectuée", "Session considered done"),
                     new($"La séance du {date} est considérée comme effectuée. Si elle n'a pas eu lieu ou s'est mal passée, tu as {_policy.DisputeWindowHours} h pour la contester ; " +
-                        "ensuite le paiement est versé au répétiteur.",
+                        "ensuite le paiement est versé au tuteur.",
                         $"The session on {date} is considered done. If it did not take place or went badly, you have {_policy.DisputeWindowHours} h to dispute it; " +
                         "after that, the payment is released to the tutor."));
         }
@@ -1067,13 +1067,13 @@ public class TutorBookingService : ITutorBookingService
                 priority: "high", userId: tutorUserId.Value, type: "TutorBooking");
         var payerId = booking.PayerUserId ?? booking.StudentUserId;
         if (booking.PriceXaf <= 0)
-            await _ntfy.PublishLocalizedAsync(_context, $"winplus-user-{payerId}", new("Demande envoyée : en attente du répétiteur", "Request sent, waiting for the tutor"),
-                new($"Ta séance d'essai gratuite du {booking.SessionDate:dd/MM/yyyy} est en attente d'acceptation par le répétiteur.",
+            await _ntfy.PublishLocalizedAsync(_context, $"winplus-user-{payerId}", new("Demande envoyée : en attente du tuteur", "Request sent, waiting for the tutor"),
+                new($"Ta séance d'essai gratuite du {booking.SessionDate:dd/MM/yyyy} est en attente d'acceptation par le tuteur.",
                     $"Your free trial session on {booking.SessionDate:dd/MM/yyyy} is waiting for the tutor to accept it."),
                 userId: payerId, type: "TutorBooking");
         else
-            await _ntfy.PublishLocalizedAsync(_context, $"winplus-user-{payerId}", new("Paiement reçu : en attente du répétiteur", "Payment received, waiting for the tutor"),
-                new($"Ta demande du {booking.SessionDate:dd/MM/yyyy} est payée et en attente d'acceptation par le répétiteur.",
+            await _ntfy.PublishLocalizedAsync(_context, $"winplus-user-{payerId}", new("Paiement reçu : en attente du tuteur", "Payment received, waiting for the tutor"),
+                new($"Ta demande du {booking.SessionDate:dd/MM/yyyy} est payée et en attente d'acceptation par le tuteur.",
                     $"Your request for {booking.SessionDate:dd/MM/yyyy} is paid and waiting for the tutor to accept it."),
                 userId: payerId, type: "TutorBooking");
 
@@ -1081,7 +1081,7 @@ public class TutorBookingService : ITutorBookingService
         // parent, une institution, un membre du groupe) en est prévenu.
         foreach (var participantId in ParticipantIds(booking).Where(id => id != payerId && id != booking.BookedByUserId).Distinct())
             await _ntfy.PublishLocalizedAsync(_context, $"winplus-user-{participantId}", new("Une séance a été réservée pour toi", "A session has been booked for you"),
-                new($"Séance du {booking.SessionDate:dd/MM/yyyy} de {booking.StartTime:hh\\:mm} à {booking.EndTime:hh\\:mm}, en attente d'acceptation du répétiteur. Retrouve-la dans Mes séances.",
+                new($"Séance du {booking.SessionDate:dd/MM/yyyy} de {booking.StartTime:hh\\:mm} à {booking.EndTime:hh\\:mm}, en attente d'acceptation du tuteur. Retrouve-la dans Mes séances.",
                     $"Session on {booking.SessionDate:dd/MM/yyyy} from {booking.StartTime:hh\\:mm} to {booking.EndTime:hh\\:mm}, waiting for the tutor to accept. Find it in My sessions."),
                 userId: participantId, type: "TutorBooking");
     }
@@ -1353,7 +1353,7 @@ public class TutorBookingService : ITutorBookingService
         {
             "refunded_full" => $"un remboursement total ({booking.RefundAmountXaf ?? booking.PriceXaf:0} XAF crédités sur le portefeuille WinPlus du payeur)",
             "refunded_partial" => $"un remboursement partiel ({booking.RefundAmountXaf ?? refundAmount:0} XAF crédités sur le portefeuille WinPlus du payeur)",
-            _ => "la libération des fonds au répétiteur",
+            _ => "la libération des fonds au tuteur",
         };
         var decisionLabelEn = resolution switch
         {

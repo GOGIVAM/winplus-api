@@ -29,9 +29,9 @@ public static class TutorInPersonPolicy
     public static string? BlockReason(TutorProfile p)
     {
         if (IsSuspended(p))
-            return "Le présentiel de ce répétiteur est suspendu en attendant l'examen d'un signalement. Les séances en ligne restent possibles.";
+            return "Le présentiel de ce tuteur est suspendu en attendant l'examen d'un signalement. Les séances en ligne restent possibles.";
         if (!IsVerified(p))
-            return "Ce répétiteur n'est pas encore vérifié pour le présentiel : seules les séances en ligne sont possibles.";
+            return "Ce tuteur n'est pas encore vérifié pour le présentiel : seules les séances en ligne sont possibles.";
         return null;
     }
 

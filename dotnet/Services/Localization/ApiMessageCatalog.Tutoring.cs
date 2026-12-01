@@ -6,12 +6,12 @@ public static partial class ApiMessageCatalog
     private static void RegisterTutoring()
     {
         // ── Profil et documents du répétiteur ────────────────────────────────
-        Add("tutor.not_found", "Ce répétiteur n'existe pas.", "This tutor does not exist.");
-        Add("tutor.not_active", "Ce répétiteur n'est pas actif pour l'instant.", "This tutor is not active at the moment.");
-        Add("tutor.not_found_or_inactive", "Répétiteur introuvable ou non actif.", "Tutor not found or not active.");
-        Add("tutor.profile_not_found", "Profil répétiteur introuvable.", "Tutor profile not found.");
-        Add("tutor.profile_not_found_or_inactive", "Profil répétiteur introuvable ou non actif.", "Tutor profile not found or not active.");
-        Add("tutor.profile_teacher_only", "Seul un compte Professeur peut activer le Mode Répétiteur.", "Only a Teacher account can turn on Tutor Mode.");
+        Add("tutor.not_found", "Ce tuteur n'existe pas.", "This tutor does not exist.");
+        Add("tutor.not_active", "Ce tuteur n'est pas actif pour l'instant.", "This tutor is not active at the moment.");
+        Add("tutor.not_found_or_inactive", "Tuteur introuvable ou non actif.", "Tutor not found or not active.");
+        Add("tutor.profile_not_found", "Profil tuteur introuvable.", "Tutor profile not found.");
+        Add("tutor.profile_not_found_or_inactive", "Profil tuteur introuvable ou non actif.", "Tutor profile not found or not active.");
+        Add("tutor.profile_teacher_only", "Seul un compte Professeur peut activer le Mode Tuteur.", "Only a Teacher account can turn on Tutor Mode.");
         Add("tutor.profile_activate_first", "Active d'abord ton profil de tuteur.", "Activate your tutor profile first.");
         Add("tutor.file_missing", "Fichier manquant.", "File missing.");
         Add("tutor.file_too_large_10", "Fichier trop volumineux (10 Mo maximum).", "File too large (10 MB maximum).");
@@ -27,9 +27,9 @@ public static partial class ApiMessageCatalog
         Add("tutor.winai_unavailable", "WinAI est momentanément indisponible. Réessaie dans un instant.", "WinAI is temporarily unavailable. Try again in a moment.");
 
         // ── Tarifs ───────────────────────────────────────────────────────────
-        Add("tutor.pricing.not_set", "Ce répétiteur n'a pas encore fixé son tarif.", "This tutor has not set a rate yet.");
-        Add("tutor.pricing.no_group", "Ce répétiteur ne propose pas de séances de groupe.", "This tutor does not offer group sessions.");
-        AddPattern("tutor.pricing.group_max", "Ce répétiteur accepte au plus {0} élèves par séance.", "This tutor accepts at most {0} students per session.");
+        Add("tutor.pricing.not_set", "Ce tuteur n'a pas encore fixé son tarif.", "This tutor has not set a rate yet.");
+        Add("tutor.pricing.no_group", "Ce tuteur ne propose pas de séances de groupe.", "This tutor does not offer group sessions.");
+        AddPattern("tutor.pricing.group_max", "Ce tuteur accepte au plus {0} élèves par séance.", "This tutor accepts at most {0} students per session.");
         Add("tutor.pricing.base_positive", "Chaque tarif de base doit être un montant positif en XAF.", "Each base rate must be a positive amount in XAF.");
         Add("tutor.pricing.duration_tiers_duplicate", "Deux paliers de dégressivité ne peuvent pas commencer à la même durée.", "Two duration tiers cannot start at the same length.");
         Add("tutor.pricing.group_tiers_duplicate", "Deux paliers de groupe ne peuvent pas commencer à la même taille.", "Two group tiers cannot start at the same size.");
@@ -59,12 +59,12 @@ public static partial class ApiMessageCatalog
         Add("booking.not_found", "Réservation introuvable.", "Booking not found.");
         Add("booking.not_yours", "Cette réservation ne t'appartient pas.", "This booking is not yours.");
         Add("booking.no_access", "Tu n'as pas accès à cette réservation.", "You do not have access to this booking.");
-        Add("booking.slot_unavailable", "Ce créneau ne correspond à aucune disponibilité déclarée par le répétiteur.", "This slot does not match any availability declared by the tutor.");
+        Add("booking.slot_unavailable", "Ce créneau ne correspond à aucune disponibilité déclarée par le tuteur.", "This slot does not match any availability declared by the tutor.");
         Add("booking.slot_taken", "Ce créneau vient d'être réservé par un autre élève.", "This slot has just been booked by another student.");
-        Add("booking.weekly_limit", "Ce répétiteur a atteint son nombre maximum de séances pour cette semaine. Choisis une autre semaine.", "This tutor has reached the maximum number of sessions for this week. Choose another week.");
-        Add("booking.tutor_on_holiday", "Ce répétiteur a suspendu ses réservations (vacances).", "This tutor has paused bookings (holidays).");
-        AddPattern("booking.notice_hours", "Ce répétiteur demande un préavis minimum de {0} heures.", "This tutor requires at least {0} hours' notice.");
-        Add("booking.subject_not_taught", "Ce répétiteur n'enseigne pas cette matière.", "This tutor does not teach this subject.");
+        Add("booking.weekly_limit", "Ce tuteur a atteint son nombre maximum de séances pour cette semaine. Choisis une autre semaine.", "This tutor has reached the maximum number of sessions for this week. Choose another week.");
+        Add("booking.tutor_on_holiday", "Ce tuteur a suspendu ses réservations (vacances).", "This tutor has paused bookings (holidays).");
+        AddPattern("booking.notice_hours", "Ce tuteur demande un préavis minimum de {0} heures.", "This tutor requires at least {0} hours' notice.");
+        Add("booking.subject_not_taught", "Ce tuteur n'enseigne pas cette matière.", "This tutor does not teach this subject.");
         Add("booking.request_not_pending", "Cette demande n'est plus en attente.", "This request is no longer pending.");
         Add("booking.not_in_dispute", "Cette réservation n'est pas en litige.", "This booking is not in dispute.");
         Add("booking.monthly_session_started", "Cette séance du mois a déjà commencé : elle reste due (conteste-la après coup si elle n'a pas eu lieu).", "This month's session has already started: it remains due (dispute it afterwards if it did not take place).");
@@ -91,7 +91,7 @@ public static partial class ApiMessageCatalog
         AddPattern("booking.max_duration", "Une séance ne peut pas dépasser {0} h.", "A session cannot last more than {0} h.");
 
         // ── Engagement mensuel ───────────────────────────────────────────────
-        Add("engagement.not_offered", "Ce répétiteur ne propose pas l'engagement mensuel.", "This tutor does not offer monthly commitments.");
+        Add("engagement.not_offered", "Ce tuteur ne propose pas l'engagement mensuel.", "This tutor does not offer monthly commitments.");
         Add("engagement.already_renewed", "Cet engagement a déjà été renouvelé.", "This commitment has already been renewed.");
         Add("engagement.paid_by_other", "Cet engagement a été réservé et payé par quelqu'un d'autre : demande-lui de l'annuler.", "This commitment was booked and paid for by someone else: ask them to cancel it.");
         Add("engagement.cannot_cancel", "Cet engagement ne peut plus être annulé.", "This commitment can no longer be cancelled.");
@@ -134,11 +134,11 @@ public static partial class ApiMessageCatalog
         Add("report.not_found", "Signalement introuvable.", "Report not found.");
         Add("report.already_handled", "Ce signalement a déjà été traité.", "This report has already been handled.");
         Add("report.already_reviewed", "Ce signalement a déjà été examiné.", "This report has already been reviewed.");
-        Add("report.session_not_accepted", "Cette séance ne peut pas être signalée (elle n'a pas encore été acceptée par le répétiteur).", "This session cannot be reported (the tutor has not accepted it yet).");
+        Add("report.session_not_accepted", "Cette séance ne peut pas être signalée (elle n'a pas encore été acceptée par le tuteur).", "This session cannot be reported (the tutor has not accepted it yet).");
         Add("report.choose_reason", "Choisis un motif dans la liste.", "Choose a reason from the list.");
         Add("report.describe", "Décris ce qui s'est passé (10 caractères au moins).", "Describe what happened (at least 10 characters).");
         Add("report.lift_reason", "Indique le motif de la levée (examen réalisé, conclusions).", "Give the reason for lifting the suspension (review carried out, conclusions).");
-        Add("report.in_person_not_suspended", "Le présentiel de ce répétiteur n'est pas suspendu.", "This tutor's in-person sessions are not suspended.");
+        Add("report.in_person_not_suspended", "Le présentiel de ce tuteur n'est pas suspendu.", "This tutor's in-person sessions are not suspended.");
         Add("report.sent", "Merci : ton signalement a été transmis à l'équipe WinPlus, qui va l'examiner.", "Thank you: your report has been sent to the WinPlus team, who will look into it.");
         Add("report.participants_only", "Seuls les participants et le payeur de cette séance peuvent la signaler.", "Only the participants and the payer of this session can report it.");
         Add("report.already_sent", "Tu as déjà signalé cette séance.", "You have already reported this session.");
@@ -176,28 +176,28 @@ public static partial class ApiMessageCatalog
         Add("verification.interview_selfie_required", "Ajoute le selfie pris pendant l'entretien.", "Add the selfie taken during the interview.");
         Add("verification.interview_notes_first", "Enregistre d'abord tes notes d'entretien (20 caractères au moins).", "Save your interview notes first (at least 20 characters).");
         Add("verification.send_failed", "Envoi impossible pour l'instant. Réessaie dans quelques minutes.", "Sending is unavailable right now. Try again in a few minutes.");
-        Add("verification.activate_profile_first", "Active d'abord ton profil répétiteur pour demander une vérification.", "Activate your tutor profile first to request verification.");
+        Add("verification.activate_profile_first", "Active d'abord ton profil tuteur pour demander une vérification.", "Activate your tutor profile first to request verification.");
         Add("verification.endorsement_not_found", "Caution introuvable.", "Endorsement not found.");
         Add("verification.submission_handled", "Ce dépôt a déjà été traité.", "This submission has already been handled.");
-        Add("verification.no_tutor_profile", "Ce professeur n'a pas encore de profil répétiteur.", "This teacher does not have a tutor profile yet.");
-        Add("verification.tutor_not_in_school", "Ce répétiteur n'est pas rattaché à votre établissement.", "This tutor is not attached to your school.");
+        Add("verification.no_tutor_profile", "Ce professeur n'a pas encore de profil tuteur.", "This teacher does not have a tutor profile yet.");
+        Add("verification.tutor_not_in_school", "Ce tuteur n'est pas rattaché à votre établissement.", "This tutor is not attached to your school.");
         Add("verification.interview_already_done", "Cet entretien est déjà terminé.", "This interview is already finished.");
         AddVariant("verification.interview_already_done", "Cet entretien est terminé.", "This interview is finished.");
         Add("verification.interview_not_held", "Cet entretien n'a pas eu lieu.", "This interview did not take place.");
         Add("verification.endorsement_revoked", "Cette caution est déjà révoquée.", "This endorsement has already been revoked.");
         Add("verification.endorsement_not_yours", "Cette caution n'est pas celle de votre établissement.", "This endorsement does not belong to your school.");
         Add("verification.interview_form", "Choisis la forme de l'entretien : visio ou rencontre.", "Choose the interview format: video call or meeting.");
-        Add("verification.endorsement_describe", "Décris comment votre établissement a vérifié ce répétiteur (20 caractères au moins).", "Describe how your school verified this tutor (at least 20 characters).");
+        Add("verification.endorsement_describe", "Décris comment votre établissement a vérifié ce tuteur (20 caractères au moins).", "Describe how your school verified this tutor (at least 20 characters).");
         Add("verification.submission_not_found", "Dépôt introuvable.", "Submission not found.");
         Add("verification.interview_not_found", "Entretien introuvable.", "Interview not found.");
         Add("verification.check_date", "Indique la date de la vérification (aujourd'hui ou avant).", "Enter the verification date (today or earlier).");
         Add("verification.interview_datetime", "Indique la date et l'heure de l'entretien.", "Enter the date and time of the interview.");
-        Add("verification.checked_by", "Indique la personne de l'établissement qui a vérifié ce répétiteur.", "Name the person at the school who verified this tutor.");
+        Add("verification.checked_by", "Indique la personne de l'établissement qui a vérifié ce tuteur.", "Name the person at the school who verified this tutor.");
         Add("verification.meeting_city", "Indique la ville de la rencontre.", "Enter the city of the meeting.");
         Add("verification.video_link", "Indique le lien de la visio (https://…).", "Enter the video call link (https://…).");
         Add("verification.meeting_place", "Indique le lieu de la rencontre.", "Enter the place of the meeting.");
-        Add("verification.reason_required", "Indique le motif : il est transmis au répétiteur.", "Give the reason: it is sent to the tutor.");
-        Add("verification.refusal_reason_required", "Indique le motif du refus : il est transmis au répétiteur.", "Give the reason for the refusal: it is sent to the tutor.");
+        Add("verification.reason_required", "Indique le motif : il est transmis au tuteur.", "Give the reason: it is sent to the tutor.");
+        Add("verification.refusal_reason_required", "Indique le motif du refus : il est transmis au tuteur.", "Give the reason for the refusal: it is sent to the tutor.");
         Add("verification.availability_required", "Indique tes disponibilités (jours et heures).", "Enter your availability (days and times).");
         Add("verification.files_deleted", "Les fichiers de ce dépôt ont été supprimés (règle de conservation).", "The files of this submission have been deleted (retention rule).");
         Add("verification.interview_first", "Planifie et mène l'entretien avant d'enregistrer son résultat.", "Schedule and hold the interview before recording its outcome.");
@@ -207,7 +207,7 @@ public static partial class ApiMessageCatalog
         Add("verification.id_already_valid", "Ta pièce d'identité est déjà validée : aucun nouveau dépôt n'est nécessaire.", "Your ID document is already validated: no new submission is needed.");
         Add("verification.interview_request_pending", "Tu as déjà une demande d'entretien en cours.", "You already have an interview request in progress.");
         Add("verification.id_type_invalid", "Type de pièce invalide (carte d'identité, passeport, titre de séjour, permis de conduire ou autre).", "Invalid document type (identity card, passport, residence permit, driving licence or other).");
-        Add("verification.already_endorsed", "Votre établissement cautionne déjà ce répétiteur.", "Your school already endorses this tutor.");
+        Add("verification.already_endorsed", "Votre établissement cautionne déjà ce tuteur.", "Your school already endorses this tutor.");
         AddPattern("verification.file_missing", "{0} : fichier manquant.", "{0}: file missing.");
         AddPattern("verification.file_too_large", "{0} : fichier trop volumineux (8 Mo maximum).", "{0}: file too large (8 MB maximum).");
         AddPattern("verification.file_content_invalid", "{0} : le contenu du fichier ne correspond pas à une image ou à un PDF valide.", "{0}: the file content is not a valid image or PDF.");

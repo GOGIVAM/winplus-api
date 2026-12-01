@@ -60,7 +60,7 @@ public class TutorBookingLifecycleService : BackgroundService
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Erreur lors du traitement du cycle de vie des réservations Répétiteur");
+                _logger.LogError(ex, "Erreur lors du traitement du cycle de vie des réservations Tuteur");
             }
 
             await Task.Delay(Interval, stoppingToken);
@@ -73,11 +73,11 @@ public class TutorBookingLifecycleService : BackgroundService
         {
             using var scope = _scopeFactory.CreateScope();
             var count = await step(scope.ServiceProvider.GetRequiredService<ITutorBookingService>());
-            if (count > 0) _logger.LogInformation("Réservations Répétiteur, {Step} : {Count}", name, count);
+            if (count > 0) _logger.LogInformation("Réservations Tuteur, {Step} : {Count}", name, count);
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Réservations Répétiteur : échec de l'étape « {Step} »", name);
+            _logger.LogError(ex, "Réservations Tuteur : échec de l'étape « {Step} »", name);
         }
     }
 
@@ -124,9 +124,9 @@ public class TutorBookingLifecycleService : BackgroundService
             // Lot 10.6 : dans la langue du destinataire (User.Locale).
             await ntfy.PublishLocalizedAsync(db, $"winplus-user-{payerId}", new("Demande expirée — remboursement effectué", "Request expired, refund made"),
                 decision is { RefundXaf: > 0 }
-                    ? new($"Le répétiteur n'a pas répondu à temps pour ta séance du {booking.SessionDate:dd/MM/yyyy}. {decision.RefundXaf:0} XAF ont été crédités sur ton portefeuille WinPlus (remboursement intégral).",
+                    ? new($"Le tuteur n'a pas répondu à temps pour ta séance du {booking.SessionDate:dd/MM/yyyy}. {decision.RefundXaf:0} XAF ont été crédités sur ton portefeuille WinPlus (remboursement intégral).",
                           $"The tutor did not reply in time for your session on {booking.SessionDate:dd/MM/yyyy}. {decision.RefundXaf:0} XAF have been credited to your WinPlus wallet (full refund).")
-                    : new($"Le répétiteur n'a pas répondu à temps pour ta séance du {booking.SessionDate:dd/MM/yyyy}. La demande est annulée.",
+                    : new($"Le tuteur n'a pas répondu à temps pour ta séance du {booking.SessionDate:dd/MM/yyyy}. La demande est annulée.",
                           $"The tutor did not reply in time for your session on {booking.SessionDate:dd/MM/yyyy}. The request is cancelled."),
                 userId: payerId, type: "TutorBooking");
             var tutorUserId = booking.TutorProfile?.UserId;

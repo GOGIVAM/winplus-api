@@ -109,7 +109,7 @@ public sealed class TutorCoachingReportService : BackgroundService
         {
             var errorBody = await response.Content.ReadAsStringAsync(ct);
             if (response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden)
-                _logger.LogError("Coaching report : authentification service à service refusée par Python ({Status}) pour le répétiteur {TutorUserId} : {Body}", (int)response.StatusCode, tutorUserId, errorBody);
+                _logger.LogError("Coaching report : authentification service à service refusée par Python ({Status}) pour le tuteur {TutorUserId} : {Body}", (int)response.StatusCode, tutorUserId, errorBody);
             else
                 _logger.LogWarning("Coaching report generation failed for tutor {TutorUserId}: {Status} {Body}", tutorUserId, (int)response.StatusCode, errorBody);
             return;

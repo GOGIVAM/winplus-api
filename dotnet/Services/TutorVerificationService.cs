@@ -139,7 +139,7 @@ public class TutorVerificationService : ITutorVerificationService
 
     private async Task<TutorProfile> TutorProfileOfAsync(int tutorUserId) =>
         await _db.TutorProfiles.FirstOrDefaultAsync(p => p.UserId == tutorUserId)
-        ?? throw new InvalidOperationException("Active d'abord ton profil répétiteur pour demander une vérification.");
+        ?? throw new InvalidOperationException("Active d'abord ton profil tuteur pour demander une vérification.");
 
     /// <summary>Lot 10.6 : dans la langue du répétiteur (User.Locale).</summary>
     private Task NotifyTutorAsync(int tutorUserId, LocalizedText title, LocalizedText message, string? entityType = null, int? entityId = null) =>
@@ -199,8 +199,8 @@ public class TutorVerificationService : ITutorVerificationService
             await NotifyTutorAsync(profile.UserId, new("Vérification pour le présentiel retirée", "In-person verification withdrawn"),
                 new($"{reason ?? "Ta vérification n'est plus valide."} Tes séances en ligne restent possibles ; tu peux te faire vérifier par une autre voie.",
                     $"{reason ?? "Your verification is no longer valid."} Your online sessions remain available; you can get verified another way."));
-            await _ntfy.PublishAdminAsync("Répétiteur plus vérifié pour le présentiel",
-                $"Profil répétiteur #{profile.Id} : vérification retirée ({reason ?? "voie retirée"}). {upcoming} séance(s) présentielle(s) à venir déjà réservée(s), non annulée(s).",
+            await _ntfy.PublishAdminAsync("Tuteur plus vérifié pour le présentiel",
+                $"Profil tuteur #{profile.Id} : vérification retirée ({reason ?? "voie retirée"}). {upcoming} séance(s) présentielle(s) à venir déjà réservée(s), non annulée(s).",
                 priority: "default", tags: new[] { "warning" }, relatedEntityType: "TutorProfile", relatedEntityId: profile.Id);
         }
         return verified;
@@ -232,7 +232,7 @@ public class TutorVerificationService : ITutorVerificationService
     public async Task<TutorVerificationStatusDto> GetStatusForTutorAsync(int tutorUserId)
     {
         var profile = await _db.TutorProfiles.AsNoTracking().FirstOrDefaultAsync(p => p.UserId == tutorUserId)
-            ?? throw new InvalidOperationException("Active d'abord ton profil répétiteur pour demander une vérification.");
+            ?? throw new InvalidOperationException("Active d'abord ton profil tuteur pour demander une vérification.");
         return await BuildStatusAsync(profile);
     }
 
@@ -452,7 +452,7 @@ public class TutorVerificationService : ITutorVerificationService
 
         var check = await CreateIdentityCheckAsync(profile, tutorUserId, "tutor", source, interviewId, documentType, front, back, selfie);
         await _ntfy.PublishAdminAsync("Pièce d'identité à vérifier",
-            $"Un répétiteur (profil #{profile.Id}) a déposé une pièce d'identité et un selfie à comparer.",
+            $"Un tuteur (profil #{profile.Id}) a déposé une pièce d'identité et un selfie à comparer.",
             priority: "default", tags: new[] { "identification_card" }, relatedEntityType: "TutorIdentityCheck", relatedEntityId: check.Id);
         return await BuildStatusAsync(profile);
     }
@@ -484,7 +484,7 @@ public class TutorVerificationService : ITutorVerificationService
         await _db.SaveChangesAsync();
 
         await _ntfy.PublishAdminAsync("Demande d'entretien de vérification",
-            $"Profil répétiteur #{profile.Id} : entretien {(format == TutorInterviewFormats.Video ? "en visio" : $"en rencontre ({interview.City})")} demandé. Disponibilités : {interview.Availability}",
+            $"Profil tuteur #{profile.Id} : entretien {(format == TutorInterviewFormats.Video ? "en visio" : $"en rencontre ({interview.City})")} demandé. Disponibilités : {interview.Availability}",
             priority: "default", tags: new[] { "calendar" }, relatedEntityType: "TutorVerificationInterview", relatedEntityId: interview.Id);
         return await BuildStatusAsync(profile);
     }
@@ -497,11 +497,11 @@ public class TutorVerificationService : ITutorVerificationService
         if (!TutorInterviewStatuses.Open.Contains(interview.Status))
             throw new InvalidOperationException("Cet entretien est déjà terminé.");
         interview.Status = TutorInterviewStatuses.Cancelled;
-        interview.OutcomeReason = "Annulé par le répétiteur.";
+        interview.OutcomeReason = "Annulé par le tuteur.";
         interview.RoomKey = null; // salle de visio fermée : plus aucun jeton délivré
         interview.CompletedAt = DateTime.UtcNow;
         interview.UpdatedAt = DateTime.UtcNow;
-        AddEvent(profile.Id, "interview", "cancelled", tutorUserId, "tutor", "Annulé par le répétiteur.", interview.Id);
+        AddEvent(profile.Id, "interview", "cancelled", tutorUserId, "tutor", "Annulé par le tuteur.", interview.Id);
         await _db.SaveChangesAsync();
         return await BuildStatusAsync(profile);
     }
@@ -588,9 +588,9 @@ public class TutorVerificationService : ITutorVerificationService
         var statement = (request.Statement ?? "").Trim();
         var verifier = (request.VerifierName ?? "").Trim();
         if (statement.Length < 20)
-            throw new InvalidOperationException("Décris comment votre établissement a vérifié ce répétiteur (20 caractères au moins).");
+            throw new InvalidOperationException("Décris comment votre établissement a vérifié ce tuteur (20 caractères au moins).");
         if (verifier.Length < 2)
-            throw new InvalidOperationException("Indique la personne de l'établissement qui a vérifié ce répétiteur.");
+            throw new InvalidOperationException("Indique la personne de l'établissement qui a vérifié ce tuteur.");
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         if (request.VerifiedOn == default || request.VerifiedOn > today)
             throw new InvalidOperationException("Indique la date de la vérification (aujourd'hui ou avant).");
@@ -598,11 +598,11 @@ public class TutorVerificationService : ITutorVerificationService
         var linked = await _db.InstitutionTeacherLinks.AnyAsync(l =>
             l.InstitutionId == institutionId && l.TeacherId == request.TutorUserId && l.Status == "accepted");
         if (!linked)
-            throw new InvalidOperationException("Ce répétiteur n'est pas rattaché à votre établissement.");
+            throw new InvalidOperationException("Ce tuteur n'est pas rattaché à votre établissement.");
         var profile = await _db.TutorProfiles.FirstOrDefaultAsync(p => p.UserId == request.TutorUserId)
-            ?? throw new InvalidOperationException("Ce professeur n'a pas encore de profil répétiteur.");
+            ?? throw new InvalidOperationException("Ce professeur n'a pas encore de profil tuteur.");
         if (await _db.TutorInstitutionEndorsements.AnyAsync(e => e.TutorProfileId == profile.Id && e.InstitutionId == institutionId && e.Status == TutorEndorsementStatuses.Active))
-            throw new InvalidOperationException("Votre établissement cautionne déjà ce répétiteur.");
+            throw new InvalidOperationException("Votre établissement cautionne déjà ce tuteur.");
 
         var endorsement = new TutorInstitutionEndorsement
         {
@@ -620,7 +620,7 @@ public class TutorVerificationService : ITutorVerificationService
         }
         catch (DbUpdateException)
         {
-            throw new InvalidOperationException("Votre établissement cautionne déjà ce répétiteur.");
+            throw new InvalidOperationException("Votre établissement cautionne déjà ce tuteur.");
         }
         var institutionName = await _db.Institutions.AsNoTracking().IgnoreQueryFilters().Where(i => i.Id == institutionId).Select(i => i.Name).FirstOrDefaultAsync();
         AddEvent(profile.Id, "institution", "endorsed", institutionUserId, "institution",
@@ -779,7 +779,7 @@ public class TutorVerificationService : ITutorVerificationService
         if (check.Status != TutorIdentityStatuses.Pending)
             throw new InvalidOperationException("Ce dépôt a déjà été traité.");
         if (!approve && string.IsNullOrWhiteSpace(reason))
-            throw new InvalidOperationException("Indique le motif du refus : il est transmis au répétiteur.");
+            throw new InvalidOperationException("Indique le motif du refus : il est transmis au tuteur.");
 
         check.Status = approve ? TutorIdentityStatuses.Approved : TutorIdentityStatuses.Rejected;
         check.RejectionReason = approve ? null : Truncate(reason!.Trim(), 500);
@@ -985,7 +985,7 @@ public class TutorVerificationService : ITutorVerificationService
                 throw new InvalidOperationException("Rédige le compte rendu de l'entretien (30 caractères au moins) avant d'enregistrer le résultat.");
         }
         if (outcome != TutorInterviewStatuses.Passed && string.IsNullOrWhiteSpace(request.Reason))
-            throw new InvalidOperationException("Indique le motif : il est transmis au répétiteur.");
+            throw new InvalidOperationException("Indique le motif : il est transmis au tuteur.");
 
         i.Status = outcome;
         i.FinalReport = string.IsNullOrWhiteSpace(request.FinalReport) ? i.FinalReport : request.FinalReport.Trim();

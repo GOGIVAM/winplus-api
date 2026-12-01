@@ -1617,7 +1617,7 @@ public class AdminController : ControllerBase
         {
             _ = _email.SendGenericEmailAsync(email, "Diplôme vérifié · WinPlus",
                 "<p>Bonne nouvelle : ton diplôme a été validé par l'équipe WinPlus. " +
-                "Le badge « Vérifié Diplôme » est maintenant visible sur ton profil répétiteur.</p>",
+                "Le badge « Vérifié Diplôme » est maintenant visible sur ton profil tuteur.</p>",
                 NotificationCategory.Transactional);
         }
 
@@ -1655,7 +1655,7 @@ public class AdminController : ControllerBase
             // le HTML de l'e-mail (il y était inséré brut).
             _ = _email.SendGenericEmailAsync(email, "Diplôme non validé · WinPlus",
                 $"<p>Ton document n'a pas pu être validé : <strong>{System.Net.WebUtility.HtmlEncode(doc.RejectionReason)}</strong>. " +
-                "Tu peux déposer un nouveau document depuis ton profil répétiteur.</p>",
+                "Tu peux déposer un nouveau document depuis ton profil tuteur.</p>",
                 NotificationCategory.Transactional);
         }
 

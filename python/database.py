@@ -473,7 +473,7 @@ class OrderItem(Base):
 
 
 class TutorProfile(Base):
-    """Profil Mode Répétiteur  mappé sur TutorProfiles (.NET, Module 1)."""
+    """Profil Mode Tuteur  mappé sur TutorProfiles (.NET, Module 1)."""
     __tablename__ = 'TutorProfiles'
 
     Id = Column(Integer, primary_key=True)
@@ -496,7 +496,7 @@ class TutorSubject(Base):
 
 
 class TutorLevel(Base):
-    """Niveau couvert par le répétiteur  mappé sur TutorLevels (.NET)."""
+    """Niveau couvert par le tuteur  mappé sur TutorLevels (.NET)."""
     __tablename__ = 'TutorLevels'
 
     Id = Column(Integer, primary_key=True)

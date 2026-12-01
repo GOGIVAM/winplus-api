@@ -105,7 +105,7 @@ def test_rate_from_three_active_tutors_is_the_market_median(env, headers_for, mo
     body = _rate(env, headers_for).json()
     assert body["based_on"] == "market_data" and body["sample_size"] == 3
     assert (body["suggested_rate_xaf"], body["range_low_xaf"], body["range_high_xaf"]) == (3000, 2000, 6000)
-    assert "3 répétiteurs" in body["explanation"] and calls == []              # aucun appel au modèle
+    assert "3 tuteurs" in body["explanation"] and calls == []              # aucun appel au modèle
 
 
 def test_rate_level_filter_narrows_the_sample(env, headers_for, monkeypatch):

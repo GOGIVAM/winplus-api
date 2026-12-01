@@ -103,7 +103,7 @@ public sealed class ConversionRecorder
             new Dictionary<string, object?>
             {
                 ["item_id"] = $"repetiteur-{booking.TutorProfileId}",
-                ["item_name"] = Truncate(string.IsNullOrWhiteSpace(booking.Subject) ? "Séance de répétiteur" : $"Séance de répétiteur : {booking.Subject}", 100),
+                ["item_name"] = Truncate(string.IsNullOrWhiteSpace(booking.Subject) ? "Séance de tuteur" : $"Séance de tuteur : {booking.Subject}", 100),
                 ["item_category"] = "repetiteur",
                 ["price"] = decimal.Round(booking.PriceXaf, 0),
                 ["quantity"] = 1,

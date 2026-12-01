@@ -270,7 +270,7 @@ public class TutorRecommendationService : ITutorRecommendationService
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Recommandation de répétiteurs : recherche impossible");
+                _logger.LogWarning(ex, "Recommandation de tuteurs : recherche impossible");
                 return new();
             }
             var kept = found.Where(t => !exclude.Contains(t.UserId)).Take(MaxTutors).ToList();
@@ -288,7 +288,7 @@ public class TutorRecommendationService : ITutorRecommendationService
     private static TutorRecommendationCard Card(TutorSearchResultDto t, string? subject) => new()
     {
         UserId = t.UserId,
-        Name = string.IsNullOrWhiteSpace(t.FullName) ? $"Répétiteur {t.UserId}" : t.FullName!.Trim(),
+        Name = string.IsNullOrWhiteSpace(t.FullName) ? $"Tuteur {t.UserId}" : t.FullName!.Trim(),
         AvatarUrl = t.AvatarUrl,
         // Texte saisi par le répétiteur, transmis à WinAI : borné pour ne pas servir de consigne détournée.
         Title = string.IsNullOrWhiteSpace(t.Title) ? null : (t.Title!.Length > 80 ? t.Title[..80] : t.Title).Trim(),

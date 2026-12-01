@@ -107,7 +107,7 @@ public class TutorReportService : ITutorReportService
         var role = TutorFeedbackRules.RoleOf(booking, reporterUserId, await ViewerInstitutionAsync(reporterUserId))
             ?? throw new UnauthorizedAccessException("Seuls les participants et le payeur de cette séance peuvent la signaler.");
         if (!TutorFeedbackRules.ReportableStatuses.Contains(booking.Status))
-            throw new InvalidOperationException("Cette séance ne peut pas être signalée (elle n'a pas encore été acceptée par le répétiteur).");
+            throw new InvalidOperationException("Cette séance ne peut pas être signalée (elle n'a pas encore été acceptée par le tuteur).");
         if (await _db.TutorReports.AnyAsync(r => r.TutorBookingId == booking.Id && r.ReporterUserId == reporterUserId))
             throw new InvalidOperationException("Tu as déjà signalé cette séance.");
 
@@ -143,7 +143,7 @@ public class TutorReportService : ITutorReportService
         });
         await _db.SaveChangesAsync();
 
-        await _ntfy.PublishAdminAsync("Signalement d'un répétiteur",
+        await _ntfy.PublishAdminAsync("Signalement d'un tuteur",
             $"Séance #{booking.Id} du {booking.SessionDate:dd/MM/yyyy} ({booking.Mode}, {booking.Status}) signalée par un {(role == "payer" ? "payeur" : "participant")} : {TutorReportReasons.Labels[reason]}."
             + (report.Description != null ? $" « {Shorten(report.Description, 200)} »" : ""),
             priority: reason is TutorReportReasons.SafetyConcern or TutorReportReasons.Harassment ? "urgent" : "high",
@@ -208,12 +208,12 @@ public class TutorReportService : ITutorReportService
         catch (Exception ex)
         {
             // La garde à l'acceptation reste en place : le tuteur ne pourra pas accepter.
-            _logger.LogError(ex, "Refus des demandes présentielles en attente non terminé (profil répétiteur {ProfileId})", tutorProfileId);
+            _logger.LogError(ex, "Refus des demandes présentielles en attente non terminé (profil tuteur {ProfileId})", tutorProfileId);
         }
 
         var upcoming = await UpcomingInPersonAsync(tutorProfileId);
         await _ntfy.PublishAdminAsync("Présentiel suspendu automatiquement",
-            $"Profil répétiteur #{tutorProfileId} : {reason} Les séances en ligne restent possibles. "
+            $"Profil tuteur #{tutorProfileId} : {reason} Les séances en ligne restent possibles. "
             + (refused > 0 ? $"{refused} demande(s) présentielle(s) en attente refusée(s) d'office et remboursée(s) intégralement. " : "")
             + (upcoming.Count == 0
                 ? "Aucune séance présentielle à venir."
@@ -227,7 +227,7 @@ public class TutorReportService : ITutorReportService
                 "Following several reports, your in-person sessions are suspended while a member of the WinPlus team reviews the situation. Your online sessions remain available."
                 + (refused > 0 ? $" Your {refused} pending in-person request(s) have been declined and the payers fully refunded, at no cost to you." : "")),
             userId: profile.UserId, type: "TutorVerification", relatedEntityType: "TutorProfile", relatedEntityId: tutorProfileId);
-        _logger.LogWarning("Présentiel suspendu pour le profil répétiteur {ProfileId} : {Reason}", tutorProfileId, reason);
+        _logger.LogWarning("Présentiel suspendu pour le profil tuteur {ProfileId} : {Reason}", tutorProfileId, reason);
     }
 
     private async Task<List<AdminInPersonBookingDto>> UpcomingInPersonAsync(int tutorProfileId)
@@ -337,7 +337,7 @@ public class TutorReportService : ITutorReportService
     public async Task<AdminTutorSafetyFileDto> GetSafetyFileAsync(int tutorProfileId)
     {
         var p = await _db.TutorProfiles.AsNoTracking().Include(x => x.User).FirstOrDefaultAsync(x => x.Id == tutorProfileId)
-            ?? throw new InvalidOperationException("Profil répétiteur introuvable.");
+            ?? throw new InvalidOperationException("Profil tuteur introuvable.");
         var endorsements = await _db.TutorInstitutionEndorsements.AsNoTracking()
             .Include(e => e.Institution).Include(e => e.TutorProfile).ThenInclude(x => x!.User)
             .Where(e => e.TutorProfileId == tutorProfileId).OrderByDescending(e => e.CreatedAt).ToListAsync();
@@ -377,9 +377,9 @@ public class TutorReportService : ITutorReportService
         if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length < 5)
             throw new InvalidOperationException("Indique le motif de la levée (examen réalisé, conclusions).");
         var profile = await _db.TutorProfiles.FirstOrDefaultAsync(p => p.Id == tutorProfileId)
-            ?? throw new InvalidOperationException("Profil répétiteur introuvable.");
+            ?? throw new InvalidOperationException("Profil tuteur introuvable.");
         if (profile.InPersonSuspendedAt == null)
-            throw new InvalidOperationException("Le présentiel de ce répétiteur n'est pas suspendu.");
+            throw new InvalidOperationException("Le présentiel de ce tuteur n'est pas suspendu.");
 
         var now = DateTime.UtcNow;
         var motive = reason.Trim().Length > 500 ? reason.Trim()[..500] : reason.Trim();

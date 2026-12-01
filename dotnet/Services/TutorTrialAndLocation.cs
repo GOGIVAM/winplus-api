@@ -39,7 +39,7 @@ public static class TutorTrial
     public static void EnsureOffered(TutorProfile profile, int participantCount, int durationMinutes)
     {
         if (!profile.TrialSessionEnabled)
-            throw new TutorBookingRuleException("essai_non_disponible", "Ce répétiteur ne propose pas de séance d'essai.");
+            throw new TutorBookingRuleException("essai_non_disponible", "Ce tuteur ne propose pas de séance d'essai.");
         if (participantCount != 1)
             throw new TutorBookingRuleException("essai_non_disponible", "La séance d'essai est individuelle : un seul élève.");
         if (durationMinutes > MaxMinutes)

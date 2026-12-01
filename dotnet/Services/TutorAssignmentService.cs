@@ -54,9 +54,9 @@ public class TutorAssignmentService : ITutorAssignmentService
     {
         var tutor = await _db.TutorProfiles.Include(p => p.User)
             .FirstOrDefaultAsync(p => p.UserId == request.TutorUserId)
-            ?? throw new InvalidOperationException("Ce répétiteur n'existe pas.");
+            ?? throw new InvalidOperationException("Ce tuteur n'existe pas.");
         if (!tutor.IsActive)
-            throw new InvalidOperationException("Ce répétiteur n'est pas actif pour l'instant.");
+            throw new InvalidOperationException("Ce tuteur n'est pas actif pour l'instant.");
 
         var (assignerType, institutionId, studentIds) =
             await _parties.ResolveAssignmentBeneficiariesAsync(actingUserId, request.StudentUserIds, request.GroupName);
@@ -145,15 +145,15 @@ public class TutorAssignmentService : ITutorAssignmentService
         await _ntfy.PublishLocalizedAsync(_db, $"winplus-user-{a.AssignedByUserId}",
             accepted ? new("Attribution acceptée", "Assignment accepted") : new("Attribution refusée", "Assignment declined"),
             accepted
-                ? new("Le répétiteur a accepté de suivre tes élèves. Tu peux réserver une séance en un clic depuis Mes attributions.",
+                ? new("Le tuteur a accepté de suivre tes élèves. Tu peux réserver une séance en un clic depuis Mes attributions.",
                       "The tutor has agreed to tutor your students. You can book a session in one click from My assignments.")
-                : new("Le répétiteur a décliné l'attribution. Tu peux en choisir un autre.",
+                : new("Le tuteur a décliné l'attribution. Tu peux en choisir un autre.",
                       "The tutor has declined the assignment. You can choose another one."),
             userId: a.AssignedByUserId, type: "TutorAssignment");
         if (accepted)
             foreach (var b in a.Beneficiaries)
-                await _ntfy.PublishLocalizedAsync(_db, $"winplus-user-{b.StudentUserId}", new("Un répétiteur t'a été attribué", "A tutor has been assigned to you"),
-                    new($"{TutorName(a)} te suit désormais{(a.Subject != null ? $" en {a.Subject}" : "")}. Il apparaît en premier dans ta recherche de répétiteurs.",
+                await _ntfy.PublishLocalizedAsync(_db, $"winplus-user-{b.StudentUserId}", new("Un tuteur t'a été attribué", "A tutor has been assigned to you"),
+                    new($"{TutorName(a)} te suit désormais{(a.Subject != null ? $" en {a.Subject}" : "")}. Il apparaît en premier dans ta recherche de tuteurs.",
                         $"{TutorName(a)} is now your tutor{(a.Subject != null ? $" in {a.Subject}" : "")}. They appear first in your tutor search."),
                     userId: b.StudentUserId, type: "TutorAssignment");
 
@@ -182,7 +182,7 @@ public class TutorAssignmentService : ITutorAssignmentService
         var notified = isTutor ? a.AssignedByUserId : a.TutorProfile?.UserId;
         if (notified is int n)
             await _ntfy.PublishLocalizedAsync(_db, $"winplus-user-{n}", new("Attribution terminée", "Assignment ended"),
-                new("Une attribution de répétiteur a pris fin. Les séances déjà réservées ne sont pas modifiées.",
+                new("Une attribution de tuteur a pris fin. Les séances déjà réservées ne sont pas modifiées.",
                     "A tutor assignment has ended. Sessions already booked are not affected."), userId: n, type: "TutorAssignment");
         return (await MapAsync(new[] { a }))[0];
     }
@@ -197,7 +197,7 @@ public class TutorAssignmentService : ITutorAssignmentService
     }
 
     private static string TutorName(TutorAssignment a) =>
-        a.TutorProfile?.User is { } u ? $"{u.FirstName} {u.LastName}".Trim() : "Ton répétiteur";
+        a.TutorProfile?.User is { } u ? $"{u.FirstName} {u.LastName}".Trim() : "Ton tuteur";
 
     private static string? Name(User? u) =>
         u == null ? null : ($"{u.FirstName} {u.LastName}".Trim() is { Length: > 0 } n ? n : u.Email?.Split('@')[0]);

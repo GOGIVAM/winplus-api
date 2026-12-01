@@ -1224,7 +1224,7 @@ def _round_xaf_100(value: float) -> int:
 
 
 def _market_rates(session, subject: str, level: Optional[str]) -> List[float]:
-    """Tarifs horaires réels des répétiteurs actifs pour une matière (et un niveau)."""
+    """Tarifs horaires réels des tuteurs actifs pour une matière (et un niveau)."""
     query = (
         session.query(TutorProfile.HourlyRateXaf)
         .join(TutorSubject, TutorSubject.TutorProfileId == TutorProfile.Id)
@@ -1276,7 +1276,7 @@ def _build_grid_suggestion(session, body: "SuggestTutorRateRequest", fallback_ra
         ],
         explanation=(
             "Base en ligne : tarif médian observé sur WinPlus quand au moins "
-            f"{MIN_SAMPLE_FOR_MARKET_DATA} répétiteurs sont actifs dans la matière, sinon l'estimation WinAI. "
+            f"{MIN_SAMPLE_FOR_MARKET_DATA} tuteurs sont actifs dans la matière, sinon l'estimation WinAI. "
             f"Présentiel : +{IN_PERSON_MARKUP_PERCENT} % pour le déplacement. Soirs de semaine "
             f"+{EVENING_MARKUP_PERCENT} %, week-end +{WEEKEND_MARKUP_PERCENT} %, et une remise de "
             f"{DURATION_DISCOUNT_TIERS[0][1]} % dès 2 h ({DURATION_DISCOUNT_TIERS[1][1]} % dès 3 h) "
@@ -1305,7 +1305,7 @@ def _clamp(value: float, low: int, high: int) -> int:
 
 
 def _market_group_settings(session) -> List[dict]:
-    """Réglages de groupe réels des répétiteurs actifs (SQL brut : colonnes du lot 9.3)."""
+    """Réglages de groupe réels des tuteurs actifs (SQL brut : colonnes du lot 9.3)."""
     from sqlalchemy import text
     rows = session.execute(text(
         'SELECT p."Id", p."GroupPricingMethod", p."MaxGroupSize", p."GroupFlatPricePercent" '
@@ -1349,13 +1349,13 @@ def _build_group_suggestion(session) -> TutorGroupPricingSuggestion:
                 last_percent = percent
         tiers = tiers[:GROUP_MAX_TIERS] or [(s, p) for s, p in DEFAULT_GROUP_TIERS if s <= max_size]
         based_on, sample = "market_data", len(profiles)
-        why = (f"Réglages observés chez {len(profiles)} répétiteurs WinPlus qui proposent déjà des séances de groupe "
+        why = (f"Réglages observés chez {len(profiles)} tuteurs WinPlus qui proposent déjà des séances de groupe "
                "(taille maximale et remises médianes).")
     else:
         max_size, flat = DEFAULT_GROUP_MAX_SIZE, DEFAULT_GROUP_FLAT_PERCENT
         tiers = [(s, p) for s, p in DEFAULT_GROUP_TIERS if s <= max_size]
         based_on, sample = "estimation", len(profiles)
-        why = ("Pas encore assez de répétiteurs en groupe sur WinPlus pour une donnée de marché : estimation WinAI "
+        why = ("Pas encore assez de tuteurs en groupe sur WinPlus pour une donnée de marché : estimation WinAI "
                "pour un petit groupe de soutien.")
 
     return TutorGroupPricingSuggestion(
@@ -1410,7 +1410,7 @@ def _suggest_single_rate(body: SuggestTutorRateRequest) -> SuggestTutorRateRespo
             based_on="market_data",
             sample_size=len(rates),
             explanation=(
-                f"Basé sur {len(rates)} répétiteurs déjà actifs sur WinPlus en {body.subject}"
+                f"Basé sur {len(rates)} tuteurs déjà actifs sur WinPlus en {body.subject}"
                 f"{f' niveau {body.level}' if body.level else ''} : tarif médian observé."
             ),
         )
@@ -1420,7 +1420,7 @@ def _suggest_single_rate(body: SuggestTutorRateRequest) -> SuggestTutorRateRespo
     # un fait de marché.
     prompt = (
         f"Estime un tarif horaire de cours particulier au Cameroun (Douala/Yaoundé), "
-        f"en Francs CFA (XAF), pour un répétiteur en {body.subject}"
+        f"en Francs CFA (XAF), pour un tuteur en {body.subject}"
         f"{f', niveau {body.level}' if body.level else ''}"
         f"{f', ville {body.city}' if body.city else ''}.\n"
         "Réponds en JSON strict : "
@@ -1448,7 +1448,7 @@ def _suggest_single_rate(body: SuggestTutorRateRequest) -> SuggestTutorRateRespo
         range_high_xaf=5000,
         based_on="estimation",
         sample_size=len(rates),
-        explanation="Estimation par défaut : pas encore assez de répétiteurs actifs sur WinPlus dans cette matière pour une donnée de marché fiable.",
+        explanation="Estimation par défaut : pas encore assez de tuteurs actifs sur WinPlus dans cette matière pour une donnée de marché fiable.",
     )
 
 
@@ -1486,7 +1486,7 @@ async def analyze_tutor_profile(
 ):
     missing_line = f"Champs structurels manquants : {', '.join(body.missing_fields)}.\n" if body.missing_fields else "Tous les champs structurels sont remplis.\n"
     prompt = (
-        "Voici le profil répétiteur d'un professeur sur WinPlus :\n"
+        "Voici le profil tuteur d'un professeur sur WinPlus :\n"
         f"Titre : {body.title or '(vide)'}\n"
         f"Bio : {body.tutor_bio or '(vide)'}\n"
         f"Matières : {', '.join(body.subjects) or '(aucune)'}\n"
@@ -1500,7 +1500,7 @@ async def analyze_tutor_profile(
         '[{"field":"bio","suggestion":"..."}, ...]  field parmi : title, bio, subjects, levels, hourlyRate, video, general.'
     )
     system = (
-        "Tu es WinAI, coach en optimisation de profil pour répétiteurs. "
+        "Tu es WinAI, coach en optimisation de profil pour tuteurs. "
         "Réponds uniquement avec un tableau JSON valide, suggestions courtes et concrètes."
     )
     raw = _deepseek_json(prompt, system, max_tokens=500)
@@ -1759,7 +1759,7 @@ async def generate_revision_sheet(
         'Réponds en JSON strict, sans texte autour.'
     )
     system = (
-        "Tu es WinAI, assistant pédagogique pour répétiteurs. Base-toi uniquement sur les comptes-rendus "
+        "Tu es WinAI, assistant pédagogique pour tuteurs. Base-toi uniquement sur les comptes-rendus "
         "fournis, n'invente aucune notion qui n'y apparaît pas. Réponds uniquement en JSON valide."
     )
 
@@ -2024,7 +2024,7 @@ async def generate_coaching_report(
         'plutôt que d\'inventer des détails.'
     )
     system = (
-        "Tu es WinAI, coach pédagogique pour répétiteurs sur la plateforme WinPlus. Base-toi uniquement "
+        "Tu es WinAI, coach pédagogique pour tuteurs sur la plateforme WinPlus. Base-toi uniquement "
         "sur les données fournies. Réponds uniquement en JSON valide."
     )
 

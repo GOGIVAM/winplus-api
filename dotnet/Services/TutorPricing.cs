@@ -159,14 +159,14 @@ public static class TutorPricing
         {
             // Contrôlé avant tout calcul : un groupe refusé n'a pas de prix.
             if (!grid.Group.Enabled)
-                throw new InvalidOperationException("Ce répétiteur ne propose pas de séances de groupe.");
+                throw new InvalidOperationException("Ce tuteur ne propose pas de séances de groupe.");
             if (participantCount > grid.Group.MaxGroupSize)
-                throw new InvalidOperationException($"Ce répétiteur accepte au plus {grid.Group.MaxGroupSize} élèves par séance.");
+                throw new InvalidOperationException($"Ce tuteur accepte au plus {grid.Group.MaxGroupSize} élèves par séance.");
         }
 
         var category = ModeCategory(mode);
         var resolved = ResolveBaseHourlyRate(grid, subject, category)
-            ?? throw new InvalidOperationException("Ce répétiteur n'a pas encore fixé son tarif.");
+            ?? throw new InvalidOperationException("Ce tuteur n'a pas encore fixé son tarif.");
         var baseRate = resolved.Rate;
         var halfHourBase = baseRate / 2m;
 

@@ -39,7 +39,7 @@ public sealed class TutorInPersonRequestCloser
 
     /// <summary>Motif posé sur la demande refusée d'office.</summary>
     public static string ReasonFor(TutorProfile profile) =>
-        "Présentiel du répétiteur suspendu : demande refusée d'office et remboursée intégralement.";
+        "Présentiel du tuteur suspendu : demande refusée d'office et remboursée intégralement.";
 
     /// <summary>
     /// Vrai si cette demande présentielle ne peut pas être acceptée : présentiel
@@ -100,7 +100,7 @@ public sealed class TutorInPersonRequestCloser
             ? $" {refunded:0} XAF have been credited to the payer's WinPlus wallet (full refund)."
             : "";
         await NotifyAsync(recipients, new("Demande de séance refusée", "Session request declined"),
-            new($"Le présentiel de ce répétiteur n'est plus disponible pour le moment : la demande de séance du {b.SessionDate:dd/MM/yyyy} est refusée.{money} Tu peux réserver une séance en ligne ou choisir un autre répétiteur.",
+            new($"Le présentiel de ce tuteur n'est plus disponible pour le moment : la demande de séance du {b.SessionDate:dd/MM/yyyy} est refusée.{money} Tu peux réserver une séance en ligne ou choisir un autre tuteur.",
                 $"This tutor's in-person sessions are not available for now: the session request for {b.SessionDate:dd/MM/yyyy} is declined.{moneyEn} You can book an online session or choose another tutor."),
             "TutorBooking", b.Id);
         if (b.TutorProfile?.UserId is int tutor)
@@ -152,7 +152,7 @@ public sealed class TutorInPersonRequestCloser
             ? $" {total:0} XAF have been credited to the payer's WinPlus wallet (full refund)."
             : "";
         await NotifyAsync(recipients, new("Engagement mensuel refusé", "Monthly commitment declined"),
-            new($"Le présentiel de ce répétiteur n'est plus disponible pour le moment : l'engagement du {e.StartDate:dd/MM/yyyy} au {e.EndDate:dd/MM/yyyy} est refusé.{money} Tu peux réserver en ligne ou choisir un autre répétiteur.",
+            new($"Le présentiel de ce tuteur n'est plus disponible pour le moment : l'engagement du {e.StartDate:dd/MM/yyyy} au {e.EndDate:dd/MM/yyyy} est refusé.{money} Tu peux réserver en ligne ou choisir un autre tuteur.",
                 $"This tutor's in-person sessions are not available for now: the commitment from {e.StartDate:dd/MM/yyyy} to {e.EndDate:dd/MM/yyyy} is declined.{moneyEn} You can book online or choose another tutor."),
             "TutorEngagement", e.Id);
         if (e.TutorProfile?.UserId is int tutor)

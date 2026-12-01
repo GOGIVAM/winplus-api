@@ -65,7 +65,7 @@ def test_template_guide_has_four_sections_and_fixed_grid():
     assert len(guide.sections[0].questions) == 3       # deux matières + la question sur l'erreur fréquente
     assert len(guide.sections[3].questions) == 4
     assert guide.based_on == "template" and guide.grid == ti.DEFAULT_GRID and guide.pass_rule == ti.PASS_RULE
-    assert guide.intro.startswith("Entretien en visio avec un répétiteur en Maths, Physique (Terminale).")
+    assert guide.intro.startswith("Entretien en visio avec un tuteur en Maths, Physique (Terminale).")
     assert "Terminale" in guide.sections[0].questions[0].question
 
 
