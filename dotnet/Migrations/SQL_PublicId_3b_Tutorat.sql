@@ -1,7 +1,7 @@
 -- Migration: PublicId_3b_Tutorat
 -- 30/11/2026 : plan UUID, lot 3b (tutorat, routes authentifiées). Dote de leur identifiant public "PublicId"
 -- (uuid), à côté de la clé entière inchangée : réservations, engagements mensuels, affectations, profils de
--- répétiteur, et dossiers de vérification (contrôles d'identité, entretiens, cautions d'établissement,
+-- tuteur, et dossiers de vérification (contrôles d'identité, entretiens, cautions d'établissement,
 -- signalements). Repose sur winplus_ensure_public_id (SQL_PublicId_0_Socle.sql).
 -- Equivalent EF : PublicId + HasPublicId() de chaque entité (ApplicationDbContext).
 --
