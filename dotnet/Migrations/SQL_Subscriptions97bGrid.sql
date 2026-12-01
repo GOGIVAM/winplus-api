@@ -13,6 +13,9 @@
 -- Lot 9.6 : droit ai.feature.session_material ajouté aux familles professeur
 -- d'une base neuve ; une base déjà migrée le reçoit par SQL_TutorSessionMaterials.sql
 -- (une seule fois, sans écraser un réglage admin).
+-- 01/12/2026 : ai.feature.attachments (pièces jointes WinAI) posé aussi pour les familles parent et
+-- professeur : 'true' sur les paliers payants, 'false' sur Gratuit (règle de Georges : fonctions WinAI sur les
+-- plans payants). Une base déjà migrée l'a reçu par SQL_PlanEntitlements_WinAiGaps.sql ou par correctif de données.
 --
 -- Prérequis : SQL_Subscriptions97bSocle.sql (tables PlanVersions, PlanPrices,
 -- PlanEntitlements, colonnes PlanKey, Audience, IsFreeTier, SortOrder).
@@ -103,22 +106,22 @@ SELECT pg_temp.grid97b_family('student-ultime', 'student', 'Ultime', FALSE, 3, 7
 SELECT pg_temp.grid97b_family('parent-free', 'parent', 'Gratuit', TRUE, 0, 0,
     'Le suivi de base d''un enfant.',
     ARRAY['children.max','1', 'children.catalog','false', 'parent.monthly_credit_xaf','0', 'parent.realtime_alerts','false',
-          'ai.reference_tokens','200000', 'ai.topup','true', 'ai.feature.chat','true', 'ai.feature.parent_advisor','true',
+          'ai.reference_tokens','200000', 'ai.topup','true', 'ai.feature.chat','true', 'ai.feature.parent_advisor','true', 'ai.feature.attachments','false',
           'ai.parent_bonus_per_child','0', 'ai.parent_bonus_shares','0']);
 SELECT pg_temp.grid97b_family('parent-basique', 'parent', 'Basique', FALSE, 1, 4000,
     'Un enfant suivi, avec le catalogue complet et un bonus WinAI.',
     ARRAY['children.max','1', 'children.catalog','true', 'parent.monthly_credit_xaf','0', 'parent.realtime_alerts','false',
-          'ai.reference_tokens','400000', 'ai.topup','true', 'ai.feature.chat','true', 'ai.feature.parent_advisor','true',
+          'ai.reference_tokens','400000', 'ai.topup','true', 'ai.feature.chat','true', 'ai.feature.parent_advisor','true', 'ai.feature.attachments','true',
           'ai.parent_bonus_per_child','400000', 'ai.parent_bonus_shares','1']);
 SELECT pg_temp.grid97b_family('parent-famille', 'parent', 'Famille', FALSE, 2, 8000,
     'Jusqu''à 3 enfants, alertes en temps réel et dotation du portefeuille.',
     ARRAY['children.max','3', 'children.catalog','true', 'parent.monthly_credit_xaf','1000', 'parent.realtime_alerts','true',
-          'ai.reference_tokens','600000', 'ai.topup','true', 'ai.feature.chat','true', 'ai.feature.parent_advisor','true',
+          'ai.reference_tokens','600000', 'ai.topup','true', 'ai.feature.chat','true', 'ai.feature.parent_advisor','true', 'ai.feature.attachments','true',
           'ai.parent_bonus_per_child','400000', 'ai.parent_bonus_shares','3']);
 SELECT pg_temp.grid97b_family('parent-famille-plus', 'parent', 'Famille+', FALSE, 3, 12000,
     'Jusqu''à 5 enfants, bonus WinAI renforcé et dotation de 2 000 XAF.',
     ARRAY['children.max','5', 'children.catalog','true', 'parent.monthly_credit_xaf','2000', 'parent.realtime_alerts','true',
-          'ai.reference_tokens','1000000', 'ai.topup','true', 'ai.feature.chat','true', 'ai.feature.parent_advisor','true',
+          'ai.reference_tokens','1000000', 'ai.topup','true', 'ai.feature.chat','true', 'ai.feature.parent_advisor','true', 'ai.feature.attachments','true',
           'ai.parent_bonus_per_child','500000', 'ai.parent_bonus_shares','5']);
 
 -- ── Professeur (étude 1.5, parts 18.21 : 70 / 70 / 75 / 80 %) ────────────
@@ -128,28 +131,28 @@ SELECT pg_temp.grid97b_family('teacher-free', 'teacher', 'Gratuit', TRUE, 0, 0,
           'teacher.max_students_per_class','30', 'teacher.max_published_courses','1',
           'ai.reference_tokens','200000', 'ai.topup','true', 'ai.feature.chat','true', 'ai.feature.teacher_assist','true',
           'ai.feature.quiz_generation','false', 'ai.feature.correction_assist','false', 'ai.feature.course_builder','false',
-          'ai.feature.session_material','true']);
+          'ai.feature.session_material','true', 'ai.feature.attachments','false']);
 SELECT pg_temp.grid97b_family('teacher-fondateur', 'teacher', 'Fondateur', FALSE, 1, 5000,
     'Trois classes, le catalogue, la génération de quiz et la correction assistée.',
     ARRAY['teacher.revenue_share','70', 'catalog.access','true', 'teacher.max_classes','3',
           'teacher.max_students_per_class','50', 'teacher.max_published_courses','3',
           'ai.reference_tokens','1000000', 'ai.topup','true', 'ai.feature.chat','true', 'ai.feature.teacher_assist','true',
           'ai.feature.quiz_generation','true', 'ai.feature.correction_assist','true', 'ai.feature.course_builder','false',
-          'ai.feature.session_material','true']);
+          'ai.feature.session_material','true', 'ai.feature.attachments','true']);
 SELECT pg_temp.grid97b_family('teacher-pro', 'teacher', 'Pro', FALSE, 2, 10000,
     'Dix classes, 75 % sur le tutorat et la création de formation assistée.',
     ARRAY['teacher.revenue_share','75', 'catalog.access','true', 'teacher.max_classes','10',
           'teacher.max_students_per_class','100', 'teacher.max_published_courses','10',
           'ai.reference_tokens','2400000', 'ai.topup','true', 'ai.feature.chat','true', 'ai.feature.teacher_assist','true',
           'ai.feature.quiz_generation','true', 'ai.feature.correction_assist','true', 'ai.feature.course_builder','true',
-          'ai.feature.session_material','true']);
+          'ai.feature.session_material','true', 'ai.feature.attachments','true']);
 SELECT pg_temp.grid97b_family('teacher-expert', 'teacher', 'Expert', FALSE, 3, 15000,
     'Classes et formations illimitées, 80 % sur le tutorat.',
     ARRAY['teacher.revenue_share','80', 'catalog.access','true', 'teacher.max_classes','-1',
           'teacher.max_students_per_class','-1', 'teacher.max_published_courses','-1',
           'ai.reference_tokens','5000000', 'ai.topup','true', 'ai.feature.chat','true', 'ai.feature.teacher_assist','true',
           'ai.feature.quiz_generation','true', 'ai.feature.correction_assist','true', 'ai.feature.course_builder','true',
-          'ai.feature.session_material','true']);
+          'ai.feature.session_material','true', 'ai.feature.attachments','true']);
 
 DROP FUNCTION IF EXISTS pg_temp.grid97b_family(TEXT, TEXT, TEXT, BOOLEAN, INTEGER, NUMERIC, TEXT, TEXT[]);
 

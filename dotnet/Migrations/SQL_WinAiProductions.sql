@@ -2,8 +2,8 @@
 -- Atelier WinAI (25/11/2026) : productions générées pour l'élève à partir de ses sources
 -- (fiches recto verso, script de résumé audio), et droit ai.feature.flashcards.
 --   * Fiches recto verso : réservées par défaut aux plans Standard et au-dessus (valeur par
---     défaut du catalogue : false ; ouvertes ici sur Standard, Premium, Ultime, Famille,
---     Famille+). Réglable ensuite par l'administration.
+--     défaut du catalogue : false ; ouvertes ici sur Standard, Premium, Ultime, Basique (parent,
+--     ajouté le 01/12/2026), Famille, Famille+). Réglable ensuite par l'administration.
 --   * Résumé audio : inclus dans tous les plans, débité en jetons WinAI (pas de droit).
 -- Equivalent EF : Models/Entities/WinAiProduction.cs, Data/ApplicationDbContext.WinAiProductions.cs.
 --
@@ -47,7 +47,7 @@ BEGIN
     SELECT v."Id", 'ai.feature.flashcards', 'true'
       FROM "PlanVersions" v
       JOIN "PricingPlans" p ON p."Id" = v."PricingPlanId"
-     WHERE p."PlanKey" IN ('student-standard', 'student-premium', 'student-ultime', 'parent-famille', 'parent-famille-plus')
+     WHERE p."PlanKey" IN ('student-standard', 'student-premium', 'student-ultime', 'parent-basique', 'parent-famille', 'parent-famille-plus')
     ON CONFLICT ("PlanVersionId", "Key") DO NOTHING;
 END $$;
 

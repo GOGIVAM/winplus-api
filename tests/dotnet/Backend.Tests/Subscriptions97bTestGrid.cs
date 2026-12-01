@@ -64,6 +64,8 @@ namespace Backend.Tests
                 ["ai.reference_tokens"] = tokens.ToString(),
                 ["ai.parent_bonus_per_child"] = bonus.ToString(),
                 ["ai.parent_bonus_shares"] = shares.ToString(),
+                // 01/12/2026 : pièces jointes WinAI sur les paliers payants (catalogue ouvert), pas sur Gratuit.
+                ["ai.feature.attachments"] = cat ? "true" : "false",
             };
             Add("parent-free", "parent", "Gratuit", true, 0, 0, Parent(1, false, 0, false, 200_000, 0, 0));
             Add("parent-basique", "parent", "Basique", false, 1, 4000, Parent(1, true, 0, false, 400_000, 400_000, 1));
@@ -83,6 +85,8 @@ namespace Backend.Tests
                 ["ai.feature.course_builder"] = builder ? "true" : "false",
                 // Lot 9.6 : support de séance WinAI, ouvert sur tous les plans professeur.
                 ["ai.feature.session_material"] = "true",
+                // 01/12/2026 : pièces jointes WinAI sur les paliers payants (catalogue ouvert), pas sur Gratuit.
+                ["ai.feature.attachments"] = cat ? "true" : "false",
             };
             Add("teacher-free", "teacher", "Gratuit", true, 0, 0, Teacher(70, false, 1, 30, 1, 200_000, false, false, false));
             Add("teacher-fondateur", "teacher", "Fondateur", false, 1, 5000, Teacher(70, true, 3, 50, 3, 1_000_000, true, true, false));
