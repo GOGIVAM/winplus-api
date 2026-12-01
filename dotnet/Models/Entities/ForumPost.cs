@@ -3,11 +3,14 @@ using System.ComponentModel.DataAnnotations.Schema;
 
 namespace Backend.Models.Entities;
 
-public class ForumPost
+public class ForumPost : IHasPublicId
 {
     [Key]
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 3a) : exposé à la place de l'entier, clé entière inchangée.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
 
     [Required]
     [ForeignKey("Thread")]

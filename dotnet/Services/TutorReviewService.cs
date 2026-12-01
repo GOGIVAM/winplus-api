@@ -174,6 +174,7 @@ public class TutorReviewService : ITutorReviewService
     private static TutorReviewDto MapToDto(TutorReview r) => new()
     {
         Id = r.Id,
+        PublicId = r.PublicId,
         TutorBookingId = r.TutorBookingId,
         StudentName = r.Student != null ? $"{r.Student.FirstName} {r.Student.LastName}".Trim() : null,
         StudentAvatarUrl = r.Student?.AvatarUrl,

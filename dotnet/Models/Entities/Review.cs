@@ -6,9 +6,12 @@ namespace Backend.Models.Entities;
 /// <summary>
 /// Review entity - represents a user review/rating for a subject/course
 /// </summary>
-public class Review
+public class Review : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 3a) : exposé à la place de l'entier, clé entière inchangée.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
     
     [Required]
     public int UserId { get; set; }

@@ -118,12 +118,14 @@ public class ForumController : ControllerBase
     /// <summary>
     /// Récupère un thread par son identifiant
     /// </summary>
-    [HttpGet("threads/{id:int}")]
+    [HttpGet("threads/{id:entityref}")]
     [AllowAnonymous]
     [ProducesResponseType(typeof(ForumThreadResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetThread(int id)
+    public async Task<IActionResult> GetThread([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.ForumThreads) is not { } id) return NotFound();
         try
         {
             var result = await _forumService.GetThreadByIdAsync(id);
@@ -169,12 +171,14 @@ public class ForumController : ControllerBase
     /// <summary>
     /// Récupère les posts d'un thread et incrémente le compteur de vues
     /// </summary>
-    [HttpGet("threads/{id:int}/posts")]
+    [HttpGet("threads/{id:entityref}/posts")]
     [AllowAnonymous]
     [ProducesResponseType(typeof(ForumPostListResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetPosts(int id)
+    public async Task<IActionResult> GetPosts([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.ForumThreads) is not { } id) return NotFound();
         try
         {
             var result = await _forumService.GetPostsAsync(id);
@@ -194,12 +198,14 @@ public class ForumController : ControllerBase
     /// <summary>
     /// Crée un post dans un thread et notifie l'auteur du thread via Ntfy
     /// </summary>
-    [HttpPost("threads/{id:int}/posts")]
+    [HttpPost("threads/{id:entityref}/posts")]
     [ProducesResponseType(typeof(ForumPostResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> CreatePost(int id, [FromBody] CreatePostRequest request)
+    public async Task<IActionResult> CreatePost([FromRoute(Name = "id")] string idRef, [FromBody] CreatePostRequest request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.ForumThreads) is not { } id) return NotFound();
         if (PostingDisabled() is { } disabled) return disabled;
         if (!ModelState.IsValid)
             return BadRequest(ModelState);
@@ -260,12 +266,14 @@ public class ForumController : ControllerBase
     /// <summary>
     /// Vote sur un post (up/down)  HTTP 409 si déjà voté
     /// </summary>
-    [HttpPost("posts/{id}/vote")]
+    [HttpPost("posts/{id:entityref}/vote")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     [ProducesResponseType(StatusCodes.Status409Conflict)]
-    public async Task<IActionResult> VoteOnPost(int id, [FromBody] VoteRequest request)
+    public async Task<IActionResult> VoteOnPost([FromRoute(Name = "id")] string idRef, [FromBody] VoteRequest request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.ForumPosts) is not { } id) return NotFound();
         if (!ModelState.IsValid)
             return BadRequest(ModelState);
 
@@ -293,12 +301,14 @@ public class ForumController : ControllerBase
     /// <summary>
     /// Marque un post comme réponse acceptée  réservé à l'auteur du thread
     /// </summary>
-    [HttpPost("posts/{id}/accept")]
+    [HttpPost("posts/{id:entityref}/accept")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> AcceptPost(int id)
+    public async Task<IActionResult> AcceptPost([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.ForumPosts) is not { } id) return NotFound();
         try
         {
             var userId = User.GetUserId();
@@ -323,12 +333,14 @@ public class ForumController : ControllerBase
     /// <summary>
     /// Soft-delete un thread  réservé à l'auteur ou aux admins
     /// </summary>
-    [HttpDelete("threads/{id:int}")]
+    [HttpDelete("threads/{id:entityref}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> DeleteThread(int id)
+    public async Task<IActionResult> DeleteThread([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.ForumThreads) is not { } id) return NotFound();
         try
         {
             var userId = User.GetUserId();
@@ -407,11 +419,13 @@ public class ForumController : ControllerBase
     }
 
     /// <summary>Suit un fil. Idempotent : suivre un fil déjà suivi ne crée pas de doublon.</summary>
-    [HttpPost("threads/{id:int}/follow")]
+    [HttpPost("threads/{id:entityref}/follow")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> FollowThread(int id)
+    public async Task<IActionResult> FollowThread([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.ForumThreads) is not { } id) return NotFound();
         try
         {
             await _forumService.FollowThreadAsync(User.GetUserId(), id);
@@ -429,10 +443,12 @@ public class ForumController : ControllerBase
     }
 
     /// <summary>Arrête de suivre un fil. Idempotent : ne pas suivre déjà n'est pas une erreur.</summary>
-    [HttpDelete("threads/{id:int}/follow")]
+    [HttpDelete("threads/{id:entityref}/follow")]
     [ProducesResponseType(StatusCodes.Status200OK)]
-    public async Task<IActionResult> UnfollowThread(int id)
+    public async Task<IActionResult> UnfollowThread([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.ForumThreads) is not { } id) return NotFound();
         try
         {
             await _forumService.UnfollowThreadAsync(User.GetUserId(), id);

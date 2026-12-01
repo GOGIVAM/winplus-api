@@ -20,6 +20,8 @@ public class ReportTutorReviewRequestDto
 public class TutorReviewDto
 {
     public int Id { get; set; }
+    /// <summary>Identifiant public (plan UUID, lot 3a).</summary>
+    public Guid PublicId { get; set; }
     public int TutorBookingId { get; set; }
     public string? StudentName { get; set; }
     public string? StudentAvatarUrl { get; set; }

@@ -70,6 +70,7 @@ public class ForumService : IForumService
             .Select(t => new ForumThreadResponse
             {
                 Id = t.Id,
+                PublicId = t.PublicId,
                 UserId = t.UserId,
                 AuthorName = t.User != null ? ReviewAuthorPrivacy.ForumName(t.User.FirstName, t.User.LastName, t.User.Role) : null,
                 AuthorRole = t.User != null ? t.User.Role : null,
@@ -108,6 +109,7 @@ public class ForumService : IForumService
             .Select(t => new ForumThreadResponse
             {
                 Id = t.Id,
+                PublicId = t.PublicId,
                 UserId = t.UserId,
                 AuthorName = t.User != null ? ReviewAuthorPrivacy.ForumName(t.User.FirstName, t.User.LastName, t.User.Role) : null,
                 AuthorRole = t.User != null ? t.User.Role : null,
@@ -153,6 +155,7 @@ public class ForumService : IForumService
         return new ForumThreadResponse
         {
             Id = thread.Id,
+            PublicId = thread.PublicId,
             UserId = thread.UserId,
             AuthorName = thread.User != null ? ReviewAuthorPrivacy.ForumName(thread.User.FirstName, thread.User.LastName, thread.User.Role) : null,
             Title = thread.Title,
@@ -185,6 +188,7 @@ public class ForumService : IForumService
             .Select(p => new ForumPostResponse
             {
                 Id = p.Id,
+                PublicId = p.PublicId,
                 ThreadId = p.ThreadId,
                 UserId = p.UserId,
                 AuthorName = p.User != null ? ReviewAuthorPrivacy.ForumName(p.User.FirstName, p.User.LastName, p.User.Role) : null,
@@ -229,6 +233,7 @@ public class ForumService : IForumService
         return new ForumPostResponse
         {
             Id = post.Id,
+            PublicId = post.PublicId,
             ThreadId = post.ThreadId,
             UserId = post.UserId,
             AuthorName = post.User != null ? ReviewAuthorPrivacy.ForumName(post.User.FirstName, post.User.LastName, post.User.Role) : null,
@@ -438,6 +443,7 @@ public class ForumService : IForumService
             .Select(t => new ForumThreadResponse
             {
                 Id = t.Id,
+                PublicId = t.PublicId,
                 UserId = t.UserId,
                 AuthorName = t.User != null ? ReviewAuthorPrivacy.ForumName(t.User.FirstName, t.User.LastName, t.User.Role) : null,
                 AuthorRole = t.User != null ? t.User.Role : null,

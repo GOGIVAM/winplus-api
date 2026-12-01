@@ -18,6 +18,13 @@ public class TutorProfileService : ITutorProfileService
 
     private readonly IStorageService? _storage;
 
+    /// <summary>Libellé d'adresse d'un tuteur (plan UUID, lot 3a) : nom affiché en slug, « tuteur » s'il est vide.</summary>
+    public static string TutorSlug(string? firstName, string? lastName)
+    {
+        var slug = Backend.Utils.Slugs.FromTitle($"{firstName} {lastName}");
+        return string.IsNullOrEmpty(slug) ? "tuteur" : slug;
+    }
+
     public TutorProfileService(ApplicationDbContext context, ILogger<TutorProfileService> logger, IStorageService? storage = null)
     {
         _context = context;
@@ -633,6 +640,8 @@ public class TutorProfileService : ITutorProfileService
             OffersOnline = p.OffersOnline,
             EndorsedByInstitutions = endorsements.GetValueOrDefault(p.Id) ?? new List<string>(),
             UserId = p.UserId,
+            PublicId = p.PublicId,
+            Slug = TutorSlug(p.User?.FirstName, p.User?.LastName),
             FullName = p.User != null ? $"{p.User.FirstName} {p.User.LastName}".Trim() : null,
             AvatarUrl = p.User?.AvatarUrl,
             Title = p.Title,
@@ -809,6 +818,7 @@ public class TutorProfileService : ITutorProfileService
             EndorsedByInstitutions = endorsedBy,
             Id = profile.Id,
             PublicId = profile.PublicId,
+            Slug = TutorSlug(user?.FirstName, user?.LastName),
             UserId = profile.UserId,
             FullName = user != null ? $"{user.FirstName} {user.LastName}".Trim() : null,
             AvatarUrl = user?.AvatarUrl ?? user?.ProfileImageUrl,

@@ -23,6 +23,8 @@ public class VoteRequest
 public class ForumThreadResponse
 {
     public int Id { get; set; }
+    /// <summary>Identifiant public (plan UUID, lot 3a).</summary>
+    public Guid PublicId { get; set; }
     public int UserId { get; set; }
     public string? AuthorName { get; set; }
     public string? AuthorRole { get; set; }
@@ -56,6 +58,8 @@ public class ForumThreadListResponse
 public class ForumPostResponse
 {
     public int Id { get; set; }
+    /// <summary>Identifiant public (plan UUID, lot 3a).</summary>
+    public Guid PublicId { get; set; }
     public int ThreadId { get; set; }
     public int UserId { get; set; }
     public string? AuthorName { get; set; }

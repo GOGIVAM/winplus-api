@@ -31,20 +31,24 @@ public class TutorReviewController : ControllerBase
     }
 
     /// <summary>Le répétiteur répond publiquement à un avis.</summary>
-    [HttpPost("{id:int}/reply")]
+    [HttpPost("{id:entityref}/reply")]
     [Authorize]
-    public async Task<ActionResult<TutorReviewDto>> Reply(int id, [FromBody] ReplyToTutorReviewRequestDto request)
+    public async Task<ActionResult<TutorReviewDto>> Reply([FromRoute(Name = "id")] string idRef, [FromBody] ReplyToTutorReviewRequestDto request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorReviews) is not { } id) return NotFound();
         if (ContentModeration.Check(request.Reply) is { } refus) return ContentModeration.ToResult(refus);
         try { return Ok(await _service.ReplyAsync(User.GetUserId(), id, request.Reply)); }
         catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
     }
 
     /// <summary>Signale un avis comme abusif  l'équipe WinPlus tranche.</summary>
-    [HttpPost("{id:int}/report")]
+    [HttpPost("{id:entityref}/report")]
     [Authorize]
-    public async Task<IActionResult> Report(int id, [FromBody] ReportTutorReviewRequestDto request)
+    public async Task<IActionResult> Report([FromRoute(Name = "id")] string idRef, [FromBody] ReportTutorReviewRequestDto request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorReviews) is not { } id) return NotFound();
         try
         {
             await _service.ReportAsync(User.GetUserId(), id, request.Reason);
@@ -54,8 +58,12 @@ public class TutorReviewController : ControllerBase
     }
 
     /// <summary>Avis publics d'un répétiteur (fiche publique).</summary>
-    [HttpGet("tutor/{tutorUserId:int}")]
+    [HttpGet("tutor/{tutorUserId:entityref}")]
     [AllowAnonymous]
-    public async Task<ActionResult<List<TutorReviewDto>>> GetForTutor(int tutorUserId, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
-        => Ok(await _service.GetForTutorAsync(tutorUserId, page, pageSize));
+    public async Task<ActionResult<List<TutorReviewDto>>> GetForTutor([FromRoute(Name = "tutorUserId")] string tutorUserIdRef, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
+    {
+        // Plan UUID : l'entier (compte du tuteur) ou l'identifiant public du profil tuteur est accepté.
+        if (await HttpContext.ResolveTutorUserRefAsync(tutorUserIdRef) is not { } tutorUserId) return NotFound();
+        return Ok(await _service.GetForTutorAsync(tutorUserId, page, pageSize));
+    }
 }

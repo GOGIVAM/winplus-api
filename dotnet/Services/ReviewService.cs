@@ -256,6 +256,7 @@ public class ReviewService : IReviewService
         return new ReviewDto
         {
             Id = review.Id,
+            PublicId = review.PublicId,
             UserId = review.UserId,
             UserName = review.User != null ? $"{review.User.FirstName} {review.User.LastName}" : "Unknown",
             UserAvatar = review.User?.AvatarUrl,

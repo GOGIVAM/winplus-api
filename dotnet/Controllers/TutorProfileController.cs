@@ -250,10 +250,12 @@ public class TutorProfileController : ControllerBase
     public IActionResult GetReferential() => Ok(new { success = true, data = TutorReferential.View() });
 
     /// <summary>Fiche publique d'un répétiteur (US-10, côté élève)  404 si non actif.</summary>
-    [HttpGet("{userId:int}")]
+    [HttpGet("{userId:entityref}")]
     [AllowAnonymous]
-    public async Task<ActionResult<TutorProfileDto>> GetPublic(int userId)
+    public async Task<ActionResult<TutorProfileDto>> GetPublic([FromRoute(Name = "userId")] string userIdRef)
     {
+        // Plan UUID : l'entier (compte du tuteur) ou l'identifiant public du profil tuteur est accepté.
+        if (await HttpContext.ResolveTutorUserRefAsync(userIdRef) is not { } userId) return NotFound();
         var profile = await _service.GetPublicProfileAsync(userId);
         if (profile == null) return NotFound(new { message = "Profil tuteur introuvable ou non actif." });
         // T7 : éligibilité à la séance d'essai pour un compte connecté (absente pour un visiteur).

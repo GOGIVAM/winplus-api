@@ -90,6 +90,23 @@ public static class EntityRefHttpExtensions
     }
 
     /// <summary>
+    /// Compte d'un tuteur désigné par une route publique du tutorat (fiche, calendrier, avis) : l'entier reste
+    /// l'identifiant du COMPTE du tuteur (ancienne forme, rendue sans requête) ; l'uuid est l'identifiant public du
+    /// PROFIL tuteur (celui que portent la fiche et la recherche), traduit en compte. Aucun filtre : l'action garde ses
+    /// propres règles (profil actif, etc.). Null si la référence est invalide ou inconnue (404).
+    /// </summary>
+    public static async Task<int?> ResolveTutorUserRefAsync(this Microsoft.AspNetCore.Http.HttpContext http, string? raw)
+    {
+        if (!EntityRef.TryParse(raw, out var reference)) return null;
+        if (reference.Id is { } id) return id;
+        var db = (Backend.Data.ApplicationDbContext)http.RequestServices.GetService(typeof(Backend.Data.ApplicationDbContext))!;
+        return await db.TutorProfiles.IgnoreQueryFilters()
+            .Where(p => p.PublicId == reference.PublicId)
+            .Select(p => (int?)p.UserId)
+            .FirstOrDefaultAsync();
+    }
+
+    /// <summary>
     /// Identifiant entier de l'entité désignée par une route (entier ou uuid), quelle qu'elle soit : même règle que
     /// <see cref="ResolveUserRefAsync"/> (aucun filtre, l'action garde ses propres contrôles). Exemple :
     /// <c>await HttpContext.ResolveRefAsync(idRef, db =&gt; db.TutorBookings)</c>.

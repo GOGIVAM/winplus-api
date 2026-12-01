@@ -1,3 +1,4 @@
+using Backend.Utils;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using Backend.Services;
@@ -19,10 +20,12 @@ public class ReviewsController : ControllerBase
         _logger = logger;
     }
 
-    [HttpPost("subjects/{subjectId}")]
+    [HttpPost("subjects/{subjectId:entityref}")]
     [Authorize]
-    public async Task<IActionResult> CreateReview(int subjectId, [FromBody] CreateReviewRequest request)
+    public async Task<IActionResult> CreateReview([FromRoute(Name = "subjectId")] string subjectIdRef, [FromBody] CreateReviewRequest request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(subjectIdRef, db => db.Subjects) is not { } subjectId) return NotFound();
         try
         {
             var userId = User.GetUserId();
@@ -50,9 +53,11 @@ public class ReviewsController : ControllerBase
         }
     }
 
-    [HttpGet("{id}")]
-    public async Task<IActionResult> GetReview(int id)
+    [HttpGet("{id:entityref}")]
+    public async Task<IActionResult> GetReview([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.Reviews) is not { } id) return NotFound();
         try
         {
             var review = await _reviewService.GetReviewAsync(id);
@@ -74,12 +79,14 @@ public class ReviewsController : ControllerBase
         }
     }
 
-    [HttpGet("subjects/{subjectId}")]
+    [HttpGet("subjects/{subjectId:entityref}")]
     public async Task<IActionResult> GetSubjectReviews(
-        int subjectId,
+        [FromRoute(Name = "subjectId")] string subjectIdRef,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(subjectIdRef, db => db.Subjects) is not { } subjectId) return NotFound();
         try
         {
             var reviews = await _reviewService.GetSubjectReviewsAsync(subjectId, page, pageSize);
@@ -109,10 +116,12 @@ public class ReviewsController : ControllerBase
         }
     }
 
-    [HttpPut("{id}")]
+    [HttpPut("{id:entityref}")]
     [Authorize]
-    public async Task<IActionResult> UpdateReview(int id, [FromBody] UpdateReviewRequest request)
+    public async Task<IActionResult> UpdateReview([FromRoute(Name = "id")] string idRef, [FromBody] UpdateReviewRequest request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.Reviews) is not { } id) return NotFound();
         try
         {
             var userId = User.GetUserId();
@@ -141,10 +150,12 @@ public class ReviewsController : ControllerBase
         }
     }
 
-    [HttpDelete("{id}")]
+    [HttpDelete("{id:entityref}")]
     [Authorize]
-    public async Task<IActionResult> DeleteReview(int id)
+    public async Task<IActionResult> DeleteReview([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.Reviews) is not { } id) return NotFound();
         try
         {
             var userId = User.GetUserId();
@@ -171,10 +182,12 @@ public class ReviewsController : ControllerBase
         }
     }
 
-    [HttpPost("{id}/helpful")]
+    [HttpPost("{id:entityref}/helpful")]
     [Authorize]
-    public async Task<IActionResult> MarkAsHelpful(int id)
+    public async Task<IActionResult> MarkAsHelpful([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.Reviews) is not { } id) return NotFound();
         try
         {
             var result = await _reviewService.MarkAsHelpfulAsync(id);

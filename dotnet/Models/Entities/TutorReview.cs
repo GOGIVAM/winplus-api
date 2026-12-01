@@ -10,9 +10,12 @@ namespace Backend.Models.Entities;
 /// TutorBookingId + StudentUserId). Pas d'avis anonyme, pas d'avis sans séance
 /// effectuée.
 /// </summary>
-public class TutorReview
+public class TutorReview : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 3a) : exposé à la place de l'entier, clé entière inchangée.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
 
     public int TutorBookingId { get; set; }
     public int TutorProfileId { get; set; }

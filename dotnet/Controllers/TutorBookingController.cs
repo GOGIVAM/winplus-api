@@ -213,10 +213,12 @@ public class TutorBookingController : ControllerBase
     }
 
     /// <summary>Calendrier de disponibilité réelle d'un répétiteur pour une semaine (US-ELV-01), fermé automatiquement si son plafond hebdo est atteint.</summary>
-    [HttpGet("tutor/{tutorUserId:int}/calendar")]
+    [HttpGet("tutor/{tutorUserId:entityref}/calendar")]
     [AllowAnonymous]
-    public async Task<ActionResult<List<TutorAvailabilityOccurrenceDto>>> GetCalendar(int tutorUserId, [FromQuery] DateOnly weekStart)
+    public async Task<ActionResult<List<TutorAvailabilityOccurrenceDto>>> GetCalendar([FromRoute(Name = "tutorUserId")] string tutorUserIdRef, [FromQuery] DateOnly weekStart)
     {
+        // Plan UUID : l'entier (compte du tuteur) ou l'identifiant public du profil tuteur est accepté.
+        if (await HttpContext.ResolveTutorUserRefAsync(tutorUserIdRef) is not { } tutorUserId) return NotFound();
         try
         {
             return Ok(await _service.GetAvailabilityCalendarAsync(tutorUserId, weekStart));

@@ -1965,6 +1965,10 @@ modelBuilder.Entity<Exam>(entity =>
         modelBuilder.Entity<TeacherMeetingSlot>().HasPublicId(); // plan UUID, lot 4b
         modelBuilder.Entity<ParentTeacherMeeting>().HasPublicId(); // plan UUID, lot 4b
         modelBuilder.Entity<VisioEnregistrement>().HasPublicId(); // plan UUID, lot 4b
+        modelBuilder.Entity<ForumThread>().HasPublicId(); // plan UUID, lot 3a
+        modelBuilder.Entity<ForumPost>().HasPublicId(); // plan UUID, lot 3a
+        modelBuilder.Entity<Review>().HasPublicId(); // plan UUID, lot 3a
+        modelBuilder.Entity<TutorReview>().HasPublicId(); // plan UUID, lot 3a
         modelBuilder.Entity<Institution>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<PricingPlan>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<Announcement>().HasQueryFilter(e => !e.IsDeleted);

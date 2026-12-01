@@ -6,6 +6,8 @@ public class TutorProfileDto
     public int Id { get; set; }
     /// <summary>Identifiant public (plan UUID, lot 3b) : à utiliser dans les liens.</summary>
     public Guid PublicId { get; set; }
+    /// <summary>Libellé de l'adresse /tuteurs/&lt;slug&gt;-&lt;publicId&gt; (plan UUID, lot 3a) : tiré du nom affiché, pour la lecture seulement ; seul publicId identifie le tuteur.</summary>
+    public string Slug { get; set; } = "tuteur";
     public int UserId { get; set; }
     public string? FullName { get; set; }
     public string? AvatarUrl { get; set; }
@@ -304,6 +306,10 @@ public class TutorOnboardingStatusDto
 public class TutorSearchResultDto
 {
     public int UserId { get; set; }
+    /// <summary>Identifiant public du profil tuteur (plan UUID, lot 3a) : accepté par la fiche, le calendrier et les avis.</summary>
+    public Guid PublicId { get; set; }
+    /// <summary>Libellé de l'adresse /tuteurs/&lt;slug&gt;-&lt;publicId&gt; (plan UUID, lot 3a) : tiré du nom affiché, pour la lecture seulement ; seul publicId identifie le tuteur.</summary>
+    public string Slug { get; set; } = "tuteur";
     public string? FullName { get; set; }
     public string? AvatarUrl { get; set; }
     public string? Title { get; set; }

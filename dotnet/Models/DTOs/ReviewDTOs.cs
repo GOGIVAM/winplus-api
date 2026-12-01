@@ -39,6 +39,8 @@ public class UpdateReviewRequest
 public class ReviewDto
 {
     public int Id { get; set; }
+    /// <summary>Identifiant public (plan UUID, lot 3a).</summary>
+    public Guid PublicId { get; set; }
     
     public int UserId { get; set; }
     
