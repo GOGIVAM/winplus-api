@@ -4,6 +4,8 @@ using Backend.Extensions;
 using Backend.Models.DTOs;
 using Backend.Services;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 /// <summary>
@@ -77,9 +79,11 @@ public class TutorVerificationController : ControllerBase
         catch (InvalidOperationException ex) { return Fail(ex); }
     }
 
-    [HttpPost("me/interview/{id:int}/cancel")]
-    public async Task<ActionResult<TutorVerificationStatusDto>> CancelInterview(int id)
+    [HttpPost("me/interview/{id:entityref}/cancel")]
+    public async Task<ActionResult<TutorVerificationStatusDto>> CancelInterview([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorVerificationInterviews) is not { } id) return NotFound();
         try { return Ok(await _service.CancelInterviewAsync(User.GetUserId(), id)); }
         catch (InvalidOperationException ex) { return Fail(ex); }
     }
@@ -101,9 +105,11 @@ public class TutorVerificationController : ControllerBase
         catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException) { return Fail(ex); }
     }
 
-    [HttpPost("institution/endorsements/{id:int}/revoke")]
-    public async Task<ActionResult<TutorEndorsementDto>> Revoke(int id, [FromBody] ReasonRequestDto? request)
+    [HttpPost("institution/endorsements/{id:entityref}/revoke")]
+    public async Task<ActionResult<TutorEndorsementDto>> Revoke([FromRoute(Name = "id")] string idRef, [FromBody] ReasonRequestDto? request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorInstitutionEndorsements) is not { } id) return NotFound();
         try { return Ok(await _service.RevokeEndorsementAsync(User.GetUserId(), id, request?.Reason)); }
         catch (Exception ex) when (ex is InvalidOperationException or UnauthorizedAccessException) { return Fail(ex); }
     }

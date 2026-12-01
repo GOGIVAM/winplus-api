@@ -1947,6 +1947,14 @@ modelBuilder.Entity<Exam>(entity =>
         modelBuilder.Entity<Order>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<Order>().HasPublicId(); // plan UUID, lot 2a
         modelBuilder.Entity<Payment>().HasPublicId(); // plan UUID, lot 2a
+        modelBuilder.Entity<TutorBooking>().HasPublicId(); // plan UUID, lot 3b
+        modelBuilder.Entity<TutorEngagement>().HasPublicId(); // plan UUID, lot 3b
+        modelBuilder.Entity<TutorAssignment>().HasPublicId(); // plan UUID, lot 3b
+        modelBuilder.Entity<TutorIdentityCheck>().HasPublicId(); // plan UUID, lot 3b
+        modelBuilder.Entity<TutorVerificationInterview>().HasPublicId(); // plan UUID, lot 3b
+        modelBuilder.Entity<TutorInstitutionEndorsement>().HasPublicId(); // plan UUID, lot 3b
+        modelBuilder.Entity<TutorReport>().HasPublicId(); // plan UUID, lot 3b
+        modelBuilder.Entity<TutorProfile>().HasPublicId(); // plan UUID, lot 3b
         modelBuilder.Entity<Institution>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<PricingPlan>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<Announcement>().HasQueryFilter(e => !e.IsDeleted);

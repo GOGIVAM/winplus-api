@@ -14,9 +14,12 @@ namespace Backend.Models.Entities;
 /// d'extension 9.4 : un engagement mensuel pourra être souscrit à partir d'une
 /// attribution active.
 /// </summary>
-public class TutorAssignment
+public class TutorAssignment : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 3b) : exposé aux clients à la place de l'entier.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
 
     public int TutorProfileId { get; set; }
 

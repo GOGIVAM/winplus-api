@@ -1206,6 +1206,7 @@ public class TutorBookingService : ITutorBookingService
         return new TutorBookingDto
         {
             Id = b.Id,
+            PublicId = b.PublicId,
             TutorUserId = b.TutorProfile?.UserId ?? 0,
             TutorName = b.TutorProfile?.User != null ? $"{b.TutorProfile.User.FirstName} {b.TutorProfile.User.LastName}".Trim() : null,
             TutorAvatarUrl = b.TutorProfile?.User?.AvatarUrl,

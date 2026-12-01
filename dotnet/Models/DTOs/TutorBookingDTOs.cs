@@ -113,6 +113,8 @@ public class TutorBookableStudyGroupDto
 public class TutorAssignmentDto
 {
     public int Id { get; set; }
+    /// <summary>Identifiant public (plan UUID, lot 3b) : à utiliser dans les liens.</summary>
+    public Guid PublicId { get; set; }
     public int TutorUserId { get; set; }
     public string? TutorName { get; set; }
     public string? TutorAvatarUrl { get; set; }
@@ -223,6 +225,8 @@ public class TutorPriceQuoteSegmentDto
 public class TutorBookingDto
 {
     public int Id { get; set; }
+    /// <summary>Identifiant public (plan UUID, lot 3b) : à utiliser dans les liens.</summary>
+    public Guid PublicId { get; set; }
     public int TutorUserId { get; set; }
     public string? TutorName { get; set; }
     public string? TutorAvatarUrl { get; set; }

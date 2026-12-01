@@ -274,6 +274,7 @@ public class TutorVerificationService : ITutorVerificationService
     private static TutorIdentityCheckSummaryDto IdentitySummary(TutorIdentityCheck c) => new()
     {
         Id = c.Id,
+        PublicId = c.PublicId,
         Source = c.Source,
         DocumentType = c.DocumentType,
         HasBack = c.BackFileRef != null,
@@ -300,6 +301,7 @@ public class TutorVerificationService : ITutorVerificationService
     private static TutorInterviewSummaryDto InterviewSummary(TutorVerificationInterview i, bool hasIdentity) => new()
     {
         Id = i.Id,
+        PublicId = i.PublicId,
         Format = i.Format,
         Status = i.Status,
         Availability = i.Availability,
@@ -531,6 +533,7 @@ public class TutorVerificationService : ITutorVerificationService
     private static TutorEndorsementDto EndorsementDto(TutorInstitutionEndorsement e, bool valid) => new()
     {
         Id = e.Id,
+        PublicId = e.PublicId,
         TutorProfileId = e.TutorProfileId,
         TutorUserId = e.TutorProfile?.UserId ?? 0,
         TutorName = DisplayName(e.TutorProfile?.User),

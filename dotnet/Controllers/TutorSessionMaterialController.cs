@@ -4,6 +4,8 @@ using Backend.Extensions;
 using Backend.Models.DTOs;
 using Backend.Services;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 /// <summary>
@@ -32,13 +34,20 @@ public class TutorSessionMaterialController : ControllerBase
     }
 
     /// <summary>Support de la séance vu par le compte connecté (tuteur, participant ou payeur).</summary>
-    [HttpGet("{id:int}/material")]
-    public Task<IActionResult> Get(int id) => Run(async () => await _service.GetAsync(User.GetUserId(), id));
+    [HttpGet("{id:entityref}/material")]
+    public async Task<IActionResult> Get([FromRoute(Name = "id")] string idRef)
+    {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorBookings) is not { } id) return NotFound();
+        return await Run(async () => await _service.GetAsync(User.GetUserId(), id));
+    }
 
     /// <summary>Le tuteur génère ou relance la génération (copie de travail, non partagée).</summary>
-    [HttpPost("{id:int}/material/generate")]
-    public async Task<IActionResult> Generate(int id, [FromBody] GenerateTutorSessionMaterialRequestDto? request, CancellationToken ct)
+    [HttpPost("{id:entityref}/material/generate")]
+    public async Task<IActionResult> Generate([FromRoute(Name = "id")] string idRef, [FromBody] GenerateTutorSessionMaterialRequestDto? request, CancellationToken ct)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorBookings) is not { } id) return NotFound();
         try
         {
             var (refusal, view) = await _service.GenerateAsync(User.GetUserId(), id, request?.Instructions,
@@ -51,18 +60,31 @@ public class TutorSessionMaterialController : ControllerBase
     }
 
     /// <summary>Le tuteur enregistre ses modifications de la copie de travail.</summary>
-    [HttpPut("{id:int}/material")]
-    public Task<IActionResult> Update(int id, [FromBody] UpdateTutorSessionMaterialRequestDto request) =>
-        Run(async () => await _service.UpdateAsync(User.GetUserId(), id, request.Content));
+    [HttpPut("{id:entityref}/material")]
+    public async Task<IActionResult> Update([FromRoute(Name = "id")] string idRef, [FromBody] UpdateTutorSessionMaterialRequestDto request)
+    {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorBookings) is not { } id) return NotFound();
+        return await Run(async () => await _service.UpdateAsync(User.GetUserId(), id, request.Content));
+    }
 
     /// <summary>Le tuteur partage la copie de travail avec les participants et le payeur.</summary>
-    [HttpPost("{id:int}/material/share")]
-    public Task<IActionResult> Share(int id) => Run(async () => await _service.ShareAsync(User.GetUserId(), id));
+    [HttpPost("{id:entityref}/material/share")]
+    public async Task<IActionResult> Share([FromRoute(Name = "id")] string idRef)
+    {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorBookings) is not { } id) return NotFound();
+        return await Run(async () => await _service.ShareAsync(User.GetUserId(), id));
+    }
 
     /// <summary>Un élève participant envoie ses réponses (quiz noté, exercices transmis au tuteur).</summary>
-    [HttpPost("{id:int}/material/submit")]
-    public Task<IActionResult> Submit(int id, [FromBody] SubmitTutorSessionMaterialRequestDto request) =>
-        Run(async () => await _service.SubmitAsync(User.GetUserId(), id, request));
+    [HttpPost("{id:entityref}/material/submit")]
+    public async Task<IActionResult> Submit([FromRoute(Name = "id")] string idRef, [FromBody] SubmitTutorSessionMaterialRequestDto request)
+    {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorBookings) is not { } id) return NotFound();
+        return await Run(async () => await _service.SubmitAsync(User.GetUserId(), id, request));
+    }
 
     /// <summary>Réglage du tuteur : génération automatique à l'acceptation d'une séance (désactivée par défaut).</summary>
     [HttpGet("session-material/settings")]

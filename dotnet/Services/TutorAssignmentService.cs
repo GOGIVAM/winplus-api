@@ -212,6 +212,7 @@ public class TutorAssignmentService : ITutorAssignmentService
         return items.Select(a => new TutorAssignmentDto
         {
             Id = a.Id,
+            PublicId = a.PublicId,
             TutorUserId = a.TutorProfile?.UserId ?? 0,
             TutorName = a.TutorProfile?.User is { } u ? $"{u.FirstName} {u.LastName}".Trim() : null,
             TutorAvatarUrl = a.TutorProfile?.User?.AvatarUrl,

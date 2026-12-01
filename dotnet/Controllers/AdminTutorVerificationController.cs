@@ -6,6 +6,8 @@ using Backend.Extensions;
 using Backend.Models.DTOs;
 using Backend.Services;
 
+using Backend.Utils;
+
 namespace Backend.Controllers;
 
 /// <summary>
@@ -65,59 +67,91 @@ public class AdminTutorVerificationController : ControllerBase
     public Task<ActionResult> IdentityChecks([FromQuery] string? status) => Run(() => _verification.GetIdentityChecksAsync(status));
 
     /// <summary>URL de lecture courtes (présignées) du recto, du verso et du selfie, pour la comparaison.</summary>
-    [HttpGet("identity-checks/{id:int}/files")]
-    public Task<ActionResult> IdentityFiles(int id)
+    [HttpGet("identity-checks/{id:entityref}/files")]
+    public async Task<ActionResult> IdentityFiles([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorIdentityChecks) is not { } id) return NotFound();
         Response.Headers["Cache-Control"] = "no-store";
-        return Run(() => _verification.GetIdentityFilesAsync(id, "/api/admin/tutor-verification/identity-checks"));
+        return await Run(() => _verification.GetIdentityFilesAsync(id, "/api/admin/tutor-verification/identity-checks"));
     }
 
     /// <summary>Lecture d'un fichier en stockage privé local (développement, sans S3).</summary>
-    [HttpGet("identity-checks/{id:int}/files/{kind}")]
-    public async Task<IActionResult> IdentityFile(int id, string kind)
+    [HttpGet("identity-checks/{id:entityref}/files/{kind}")]
+    public async Task<IActionResult> IdentityFile([FromRoute(Name = "id")] string idRef, string kind)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorIdentityChecks) is not { } id) return NotFound();
         var file = await _verification.OpenIdentityFileAsync(id, kind);
         if (file is not { } f) return NotFound();
         Response.Headers["Cache-Control"] = "no-store";
         return File(f.Content, f.ContentType);
     }
 
-    [HttpPost("identity-checks/{id:int}/approve")]
-    public Task<ActionResult> ApproveIdentity(int id) => RunAudited(() => _verification.ReviewIdentityAsync(User.GetUserId(), id, true, null),
+    [HttpPost("identity-checks/{id:entityref}/approve")]
+    public async Task<ActionResult> ApproveIdentity([FromRoute(Name = "id")] string idRef)
+    {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorIdentityChecks) is not { } id) return NotFound();
+        return await RunAudited(() => _verification.ReviewIdentityAsync(User.GetUserId(), id, true, null),
         Backend.Models.Entities.AdminAuditActions.TutorIdentityDecided, "TutorIdentityCheck", id, new { decision = "approved" });
+    }
 
-    [HttpPost("identity-checks/{id:int}/reject")]
-    public Task<ActionResult> RejectIdentity(int id, [FromBody] ReasonRequestDto request) =>
-        RunAudited(() => _verification.ReviewIdentityAsync(User.GetUserId(), id, false, request?.Reason),
+    [HttpPost("identity-checks/{id:entityref}/reject")]
+    public async Task<ActionResult> RejectIdentity([FromRoute(Name = "id")] string idRef, [FromBody] ReasonRequestDto request)
+    {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorIdentityChecks) is not { } id) return NotFound();
+        return await RunAudited(() => _verification.ReviewIdentityAsync(User.GetUserId(), id, false, request?.Reason),
             Backend.Models.Entities.AdminAuditActions.TutorIdentityDecided, "TutorIdentityCheck", id, new { decision = "rejected" }, request?.Reason);
+    }
 
     // ── Entretiens ──
 
     [HttpGet("interviews")]
     public Task<ActionResult> Interviews([FromQuery] string? status) => Run(() => _verification.GetInterviewsAsync(status));
 
-    [HttpGet("interviews/{id:int}")]
-    public Task<ActionResult> Interview(int id) => Run(() => _verification.GetInterviewAsync(id));
+    [HttpGet("interviews/{id:entityref}")]
+    public async Task<ActionResult> Interview([FromRoute(Name = "id")] string idRef)
+    {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorVerificationInterviews) is not { } id) return NotFound();
+        return await Run(() => _verification.GetInterviewAsync(id));
+    }
 
-    [HttpPost("interviews/{id:int}/schedule")]
-    public Task<ActionResult> Schedule(int id, [FromBody] ScheduleInterviewDto request) =>
-        Run(() => _verification.ScheduleInterviewAsync(User.GetUserId(), id, request));
+    [HttpPost("interviews/{id:entityref}/schedule")]
+    public async Task<ActionResult> Schedule([FromRoute(Name = "id")] string idRef, [FromBody] ScheduleInterviewDto request)
+    {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorVerificationInterviews) is not { } id) return NotFound();
+        return await Run(() => _verification.ScheduleInterviewAsync(User.GetUserId(), id, request));
+    }
 
-    [HttpPut("interviews/{id:int}/notes")]
-    public Task<ActionResult> SaveNotes(int id, [FromBody] SaveInterviewNotesDto request) =>
-        Run(() => _verification.SaveInterviewNotesAsync(User.GetUserId(), id, request));
+    [HttpPut("interviews/{id:entityref}/notes")]
+    public async Task<ActionResult> SaveNotes([FromRoute(Name = "id")] string idRef, [FromBody] SaveInterviewNotesDto request)
+    {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorVerificationInterviews) is not { } id) return NotFound();
+        return await Run(() => _verification.SaveInterviewNotesAsync(User.GetUserId(), id, request));
+    }
 
-    [HttpPost("interviews/{id:int}/complete")]
-    public Task<ActionResult> Complete(int id, [FromBody] CompleteInterviewDto request) =>
-        RunAudited(() => _verification.CompleteInterviewAsync(User.GetUserId(), id, request),
+    [HttpPost("interviews/{id:entityref}/complete")]
+    public async Task<ActionResult> Complete([FromRoute(Name = "id")] string idRef, [FromBody] CompleteInterviewDto request)
+    {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorVerificationInterviews) is not { } id) return NotFound();
+        return await RunAudited(() => _verification.CompleteInterviewAsync(User.GetUserId(), id, request),
             Backend.Models.Entities.AdminAuditActions.TutorInterviewCompleted, "TutorInterview", id, request);
+    }
 
     /// <summary>L'agent joint au dossier la pièce d'identité et le selfie pris pendant l'entretien.</summary>
-    [HttpPost("interviews/{id:int}/identity")]
+    [HttpPost("interviews/{id:entityref}/identity")]
     [RequestSizeLimit(3 * TutorVerificationService.MaxIdentityFileBytes + 64 * 1024)]
-    public async Task<ActionResult> InterviewIdentity(int id, [FromForm] string documentType,
+    public async Task<ActionResult> InterviewIdentity([FromRoute(Name = "id")] string idRef, [FromForm] string documentType,
         [FromForm] IFormFile? front, [FromForm] IFormFile? back, [FromForm] IFormFile? selfie)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorVerificationInterviews) is not { } id) return NotFound();
         if (Upload(front) is not { } f) return BadRequest(new { message = "Ajoute la photo du recto de la pièce d'identité." });
         if (Upload(selfie) is not { } s) return BadRequest(new { message = "Ajoute le selfie pris pendant l'entretien." });
         return await Run(() => _verification.SubmitIdentityForInterviewAsync(User.GetUserId(), id, documentType, f, Upload(back), s));
@@ -153,9 +187,11 @@ public class AdminTutorVerificationController : ControllerBase
     }
 
     /// <summary>Guide d'entretien et grille d'évaluation générés par WinAI selon le profil du tuteur.</summary>
-    [HttpPost("interviews/{id:int}/ai-guide")]
-    public async Task<ActionResult> AiGuide(int id, CancellationToken ct)
+    [HttpPost("interviews/{id:entityref}/ai-guide")]
+    public async Task<ActionResult> AiGuide([FromRoute(Name = "id")] string idRef, CancellationToken ct)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorVerificationInterviews) is not { } id) return NotFound();
         AdminInterviewDto interview;
         try { interview = await _verification.GetInterviewAsync(id); }
         catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
@@ -175,9 +211,11 @@ public class AdminTutorVerificationController : ControllerBase
     }
 
     /// <summary>Brouillon de compte rendu rédigé par WinAI à partir des notes et de la grille de l'agent.</summary>
-    [HttpPost("interviews/{id:int}/ai-report")]
-    public async Task<ActionResult> AiReport(int id, CancellationToken ct)
+    [HttpPost("interviews/{id:entityref}/ai-report")]
+    public async Task<ActionResult> AiReport([FromRoute(Name = "id")] string idRef, CancellationToken ct)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorVerificationInterviews) is not { } id) return NotFound();
         AdminInterviewDto interview;
         try { interview = await _verification.GetInterviewAsync(id); }
         catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
@@ -214,10 +252,14 @@ public class AdminTutorVerificationController : ControllerBase
 
     // ── Caution (révocation par un admin si besoin) ──
 
-    [HttpPost("endorsements/{id:int}/revoke")]
-    public Task<ActionResult> RevokeEndorsement(int id, [FromBody] ReasonRequestDto request) =>
-        RunAudited(() => _verification.RevokeEndorsementAsync(User.GetUserId(), id, request?.Reason, asAdmin: true),
+    [HttpPost("endorsements/{id:entityref}/revoke")]
+    public async Task<ActionResult> RevokeEndorsement([FromRoute(Name = "id")] string idRef, [FromBody] ReasonRequestDto request)
+    {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorInstitutionEndorsements) is not { } id) return NotFound();
+        return await RunAudited(() => _verification.RevokeEndorsementAsync(User.GetUserId(), id, request?.Reason, asAdmin: true),
             Backend.Models.Entities.AdminAuditActions.TutorEndorsementRevoked, "TutorEndorsement", id, reason: request?.Reason);
+    }
 
     // ── Signalements, suspensions, historique, contrôle ──
 
@@ -225,21 +267,34 @@ public class AdminTutorVerificationController : ControllerBase
     public Task<ActionResult> Reports([FromQuery] string? status, [FromQuery] int? tutorProfileId) =>
         Run(() => _reports.GetReportsAsync(status, tutorProfileId));
 
-    [HttpPost("reports/{id:int}/review")]
-    public Task<ActionResult> ReviewReport(int id, [FromBody] ReasonRequestDto request) =>
-        RunAudited(() => _reports.MarkReviewedAsync(User.GetUserId(), id, request?.Reason),
+    [HttpPost("reports/{id:entityref}/review")]
+    public async Task<ActionResult> ReviewReport([FromRoute(Name = "id")] string idRef, [FromBody] ReasonRequestDto request)
+    {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorReports) is not { } id) return NotFound();
+        return await RunAudited(() => _reports.MarkReviewedAsync(User.GetUserId(), id, request?.Reason),
             Backend.Models.Entities.AdminAuditActions.TutorReportReviewed, "TutorReport", id, reason: request?.Reason);
+    }
 
     [HttpGet("suspensions")]
     public Task<ActionResult> Suspensions() => Run(() => _reports.GetSuspendedAsync());
 
-    [HttpGet("tutors/{tutorProfileId:int}")]
-    public Task<ActionResult> SafetyFile(int tutorProfileId) => Run(() => _reports.GetSafetyFileAsync(tutorProfileId));
+    [HttpGet("tutors/{tutorProfileId:entityref}")]
+    public async Task<ActionResult> SafetyFile([FromRoute(Name = "tutorProfileId")] string tutorProfileIdRef)
+    {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(tutorProfileIdRef, db => db.TutorProfiles) is not { } tutorProfileId) return NotFound();
+        return await Run(() => _reports.GetSafetyFileAsync(tutorProfileId));
+    }
 
-    [HttpPost("tutors/{tutorProfileId:int}/lift-suspension")]
-    public Task<ActionResult> LiftSuspension(int tutorProfileId, [FromBody] ReasonRequestDto request) =>
-        RunAudited(() => _reports.LiftSuspensionAsync(User.GetUserId(), tutorProfileId, request?.Reason),
+    [HttpPost("tutors/{tutorProfileId:entityref}/lift-suspension")]
+    public async Task<ActionResult> LiftSuspension([FromRoute(Name = "tutorProfileId")] string tutorProfileIdRef, [FromBody] ReasonRequestDto request)
+    {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(tutorProfileIdRef, db => db.TutorProfiles) is not { } tutorProfileId) return NotFound();
+        return await RunAudited(() => _reports.LiftSuspensionAsync(User.GetUserId(), tutorProfileId, request?.Reason),
             Backend.Models.Entities.AdminAuditActions.TutorSuspensionLifted, "TutorProfile", tutorProfileId, reason: request?.Reason);
+    }
 
     /// <summary>Contrôle : séances présentielles à venir avec un tuteur non vérifié ou suspendu (non annulées).</summary>
     [HttpGet("in-person-control")]

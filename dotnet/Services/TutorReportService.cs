@@ -154,6 +154,7 @@ public class TutorReportService : ITutorReportService
         return new TutorReportCreatedDto
         {
             Id = report.Id,
+            PublicId = report.PublicId,
             Message = "Merci : ton signalement a été transmis à l'équipe WinPlus, qui va l'examiner.",
         };
     }
@@ -352,6 +353,7 @@ public class TutorReportService : ITutorReportService
             Endorsements = endorsements.Select(e => new TutorEndorsementDto
             {
                 Id = e.Id,
+                PublicId = e.PublicId,
                 TutorProfileId = e.TutorProfileId,
                 TutorUserId = p.UserId,
                 TutorName = DisplayName(p.User),

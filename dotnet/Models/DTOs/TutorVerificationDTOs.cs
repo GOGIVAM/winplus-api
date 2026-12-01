@@ -34,6 +34,8 @@ public class TutorVerificationStatusDto
 public class TutorIdentityCheckSummaryDto
 {
     public int Id { get; set; }
+    /// <summary>Identifiant public (plan UUID, lot 3b) : à utiliser dans les liens.</summary>
+    public Guid PublicId { get; set; }
     public string Source { get; set; } = "";
     public string DocumentType { get; set; } = "";
     public bool HasBack { get; set; }
@@ -48,6 +50,8 @@ public class TutorIdentityCheckSummaryDto
 public class TutorInterviewSummaryDto
 {
     public int Id { get; set; }
+    /// <summary>Identifiant public (plan UUID, lot 3b) : à utiliser dans les liens.</summary>
+    public Guid PublicId { get; set; }
     public string Format { get; set; } = "";
     public string Status { get; set; } = "";
     public string? Availability { get; set; }
@@ -70,6 +74,8 @@ public class TutorInterviewSummaryDto
 public class TutorEndorsementDto
 {
     public int Id { get; set; }
+    /// <summary>Identifiant public (plan UUID, lot 3b) : à utiliser dans les liens.</summary>
+    public Guid PublicId { get; set; }
     public int TutorProfileId { get; set; }
     public int TutorUserId { get; set; }
     public string? TutorName { get; set; }
@@ -321,5 +327,7 @@ public class TutorReportReasonDto
 public class TutorReportCreatedDto
 {
     public int Id { get; set; }
+    /// <summary>Identifiant public (plan UUID, lot 3b) : à utiliser dans les liens.</summary>
+    public Guid PublicId { get; set; }
     public string Message { get; set; } = "";
 }

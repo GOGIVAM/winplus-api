@@ -808,6 +808,7 @@ public class TutorProfileService : ITutorProfileService
                 : profile.InPersonVerificationRoutes.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList(),
             EndorsedByInstitutions = endorsedBy,
             Id = profile.Id,
+            PublicId = profile.PublicId,
             UserId = profile.UserId,
             FullName = user != null ? $"{user.FirstName} {user.LastName}".Trim() : null,
             AvatarUrl = user?.AvatarUrl ?? user?.ProfileImageUrl,

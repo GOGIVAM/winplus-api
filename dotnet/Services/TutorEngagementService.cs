@@ -608,6 +608,7 @@ public class TutorEngagementService : ITutorEngagementService
             return new TutorEngagementSessionDto
             {
                 Id = s.Id,
+                PublicId = s.PublicId,
                 SessionDate = s.SessionDate,
                 StartTime = TutorPricing.Hhmm(s.StartTime),
                 EndTime = TutorPricing.Hhmm(s.EndTime),
@@ -648,6 +649,7 @@ public class TutorEngagementService : ITutorEngagementService
         return new TutorEngagementDto
         {
             Id = e.Id,
+            PublicId = e.PublicId,
             TutorUserId = e.TutorProfile?.UserId ?? 0,
             TutorName = DisplayName(e.TutorProfile?.User),
             TutorAvatarUrl = e.TutorProfile?.User?.AvatarUrl,

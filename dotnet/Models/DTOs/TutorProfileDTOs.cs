@@ -4,6 +4,8 @@ namespace Backend.Models.DTOs;
 public class TutorProfileDto
 {
     public int Id { get; set; }
+    /// <summary>Identifiant public (plan UUID, lot 3b) : à utiliser dans les liens.</summary>
+    public Guid PublicId { get; set; }
     public int UserId { get; set; }
     public string? FullName { get; set; }
     public string? AvatarUrl { get; set; }

@@ -104,6 +104,8 @@ public class TutorEngagementQuoteDto
 public class TutorEngagementSessionDto
 {
     public int Id { get; set; }
+    /// <summary>Identifiant public (plan UUID, lot 3b) : à utiliser dans les liens.</summary>
+    public Guid PublicId { get; set; }
     public DateOnly SessionDate { get; set; }
     public string StartTime { get; set; } = null!;
     public string EndTime { get; set; } = null!;
@@ -131,6 +133,8 @@ public class TutorEngagementSessionDto
 public class TutorEngagementDto
 {
     public int Id { get; set; }
+    /// <summary>Identifiant public (plan UUID, lot 3b) : à utiliser dans les liens.</summary>
+    public Guid PublicId { get; set; }
     public int TutorUserId { get; set; }
     public string? TutorName { get; set; }
     public string? TutorAvatarUrl { get; set; }

@@ -10,9 +10,12 @@ namespace Backend.Models.Entities;
 /// temps ; ce profil n'existe que si l'utilisateur a activé le mode Répétiteur
 /// au moins une fois (voir Workflow 1  Onboarding Répétiteur).
 /// </summary>
-public class TutorProfile
+public class TutorProfile : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 3b) : exposé aux clients à la place de l'entier.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
 
     public int UserId { get; set; }
 

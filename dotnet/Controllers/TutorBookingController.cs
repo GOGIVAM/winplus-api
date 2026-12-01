@@ -84,9 +84,11 @@ public class TutorBookingController : ControllerBase
     }
 
     /// <summary>Statut d'une réservation (polling du paiement depuis le front).</summary>
-    [HttpGet("{id:int}")]
-    public async Task<ActionResult<TutorBookingDto>> GetById(int id)
+    [HttpGet("{id:entityref}")]
+    public async Task<ActionResult<TutorBookingDto>> GetById([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorBookings) is not { } id) return NotFound();
         try
         {
             return Ok(await _service.GetByIdAsync(User.GetUserId(), id));
@@ -113,9 +115,11 @@ public class TutorBookingController : ControllerBase
         => Ok(await _service.GetPendingRequestsAsync(User.GetUserId()));
 
     /// <summary>Annule une réservation (élève ou répétiteur concerné uniquement).</summary>
-    [HttpPost("{id:int}/cancel")]
-    public async Task<ActionResult<TutorBookingDto>> Cancel(int id, [FromBody] CancelTutorBookingRequestDto request)
+    [HttpPost("{id:entityref}/cancel")]
+    public async Task<ActionResult<TutorBookingDto>> Cancel([FromRoute(Name = "id")] string idRef, [FromBody] CancelTutorBookingRequestDto request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorBookings) is not { } id) return NotFound();
         if (ContentModeration.Check(request?.Reason) is { } refus) return ContentModeration.ToResult(refus);
         try
         {
@@ -128,9 +132,11 @@ public class TutorBookingController : ControllerBase
     }
 
     /// <summary>Le répétiteur accepte une demande en attente.</summary>
-    [HttpPut("{id:int}/confirm")]
-    public async Task<ActionResult<TutorBookingDto>> Confirm(int id)
+    [HttpPut("{id:entityref}/confirm")]
+    public async Task<ActionResult<TutorBookingDto>> Confirm([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorBookings) is not { } id) return NotFound();
         TutorBookingDto dto;
         try { dto = await _service.ConfirmBookingAsync(User.GetUserId(), id); }
         catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
@@ -176,26 +182,32 @@ public class TutorBookingController : ControllerBase
     }
 
     /// <summary>Le répétiteur refuse une demande en attente  remboursement déclenché.</summary>
-    [HttpPut("{id:int}/decline")]
-    public async Task<ActionResult<TutorBookingDto>> Decline(int id, [FromBody] DeclineTutorBookingRequestDto request)
+    [HttpPut("{id:entityref}/decline")]
+    public async Task<ActionResult<TutorBookingDto>> Decline([FromRoute(Name = "id")] string idRef, [FromBody] DeclineTutorBookingRequestDto request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorBookings) is not { } id) return NotFound();
         if (ContentModeration.Check(request?.Reason) is { } refus) return ContentModeration.ToResult(refus);
         try { return Ok(await _service.DeclineBookingAsync(User.GetUserId(), id, request.Reason)); }
         catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
     }
 
     /// <summary>Le répétiteur marque la séance effectuée (disponible dès l'heure de fin prévue).</summary>
-    [HttpPut("{id:int}/complete")]
-    public async Task<ActionResult<TutorBookingDto>> Complete(int id)
+    [HttpPut("{id:entityref}/complete")]
+    public async Task<ActionResult<TutorBookingDto>> Complete([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorBookings) is not { } id) return NotFound();
         try { return Ok(await _service.CompleteBookingAsync(User.GetUserId(), id)); }
         catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
     }
 
     /// <summary>L'élève conteste une séance marquée effectuée, dans la fenêtre de contestation (24 h par défaut, TutorBooking:DisputeWindowHours).</summary>
-    [HttpPut("{id:int}/dispute")]
-    public async Task<ActionResult<TutorBookingDto>> Dispute(int id, [FromBody] DisputeTutorBookingRequestDto request)
+    [HttpPut("{id:entityref}/dispute")]
+    public async Task<ActionResult<TutorBookingDto>> Dispute([FromRoute(Name = "id")] string idRef, [FromBody] DisputeTutorBookingRequestDto request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorBookings) is not { } id) return NotFound();
         try { return Ok(await _service.DisputeBookingAsync(User.GetUserId(), id, request.Reason)); }
         catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
     }
@@ -216,9 +228,11 @@ public class TutorBookingController : ControllerBase
     }
 
     /// <summary>WinAI génère le compte-rendu structuré de la séance à partir d'une transcription (US-REP-07).</summary>
-    [HttpPost("{id:int}/summarize")]
-    public async Task<IActionResult> Summarize(int id, [FromBody] GenerateTutorBookingSummaryRequestDto request, CancellationToken ct)
+    [HttpPost("{id:entityref}/summarize")]
+    public async Task<IActionResult> Summarize([FromRoute(Name = "id")] string idRef, [FromBody] GenerateTutorBookingSummaryRequestDto request, CancellationToken ct)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorBookings) is not { } id) return NotFound();
         // Seul le répétiteur de la séance peut en générer le compte-rendu.
         if (_db == null) return StatusCode(500);
         var userId = User.GetUserId();
@@ -240,9 +254,11 @@ public class TutorBookingController : ControllerBase
     }
 
     /// <summary>Enregistre le compte-rendu édité par le répétiteur avant envoi à l'élève.</summary>
-    [HttpPut("{id:int}/summary")]
-    public async Task<ActionResult<TutorBookingDto>> UpdateSummary(int id, [FromBody] UpdateTutorBookingSummaryRequestDto request)
+    [HttpPut("{id:entityref}/summary")]
+    public async Task<ActionResult<TutorBookingDto>> UpdateSummary([FromRoute(Name = "id")] string idRef, [FromBody] UpdateTutorBookingSummaryRequestDto request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorBookings) is not { } id) return NotFound();
         try { return Ok(await _service.SetSummaryAsync(User.GetUserId(), id, request.SummaryText)); }
         catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
     }
@@ -254,10 +270,12 @@ public class TutorBookingController : ControllerBase
         => Ok(await _service.GetDisputedBookingsAsync());
 
     /// <summary>Support WinPlus : tranche un litige (remboursement total/partiel ou libération des fonds).</summary>
-    [HttpPost("{id:int}/resolve-dispute")]
+    [HttpPost("{id:entityref}/resolve-dispute")]
     [Authorize(Roles = "admin")]
-    public async Task<ActionResult<TutorBookingDto>> ResolveDispute(int id, [FromBody] ResolveTutorBookingDisputeRequestDto request)
+    public async Task<ActionResult<TutorBookingDto>> ResolveDispute([FromRoute(Name = "id")] string idRef, [FromBody] ResolveTutorBookingDisputeRequestDto request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorBookings) is not { } id) return NotFound();
         try
         {
             var result = await _service.ResolveDisputeAsync(User.GetUserId(), id, request.Resolution, request.Note, request.AmountXaf);

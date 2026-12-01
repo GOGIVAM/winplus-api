@@ -63,25 +63,31 @@ public class TutorAssignmentController : ControllerBase
     public async Task<ActionResult<List<TutorAssignmentDto>>> GetAsTutor()
         => Ok(await _service.GetAsTutorAsync(User.GetUserId()));
 
-    [HttpPut("{id:int}/accept")]
-    public async Task<ActionResult<TutorAssignmentDto>> Accept(int id, [FromBody] RespondTutorAssignmentRequestDto? request)
+    [HttpPut("{id:entityref}/accept")]
+    public async Task<ActionResult<TutorAssignmentDto>> Accept([FromRoute(Name = "id")] string idRef, [FromBody] RespondTutorAssignmentRequestDto? request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorAssignments) is not { } id) return NotFound();
         if (ContentModeration.Check(request?.Note) is { } refus) return ContentModeration.ToResult(refus);
         try { return Ok(await _service.AcceptAsync(User.GetUserId(), id, request?.Note)); }
         catch (InvalidOperationException ex) { return Fail(ex); }
     }
 
-    [HttpPut("{id:int}/decline")]
-    public async Task<ActionResult<TutorAssignmentDto>> Decline(int id, [FromBody] RespondTutorAssignmentRequestDto? request)
+    [HttpPut("{id:entityref}/decline")]
+    public async Task<ActionResult<TutorAssignmentDto>> Decline([FromRoute(Name = "id")] string idRef, [FromBody] RespondTutorAssignmentRequestDto? request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorAssignments) is not { } id) return NotFound();
         if (ContentModeration.Check(request?.Note) is { } refus) return ContentModeration.ToResult(refus);
         try { return Ok(await _service.DeclineAsync(User.GetUserId(), id, request?.Note)); }
         catch (InvalidOperationException ex) { return Fail(ex); }
     }
 
-    [HttpPut("{id:int}/end")]
-    public async Task<ActionResult<TutorAssignmentDto>> End(int id)
+    [HttpPut("{id:entityref}/end")]
+    public async Task<ActionResult<TutorAssignmentDto>> End([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorAssignments) is not { } id) return NotFound();
         try { return Ok(await _service.EndAsync(User.GetUserId(), id)); }
         catch (InvalidOperationException ex) { return Fail(ex); }
     }

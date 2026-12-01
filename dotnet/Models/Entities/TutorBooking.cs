@@ -12,9 +12,12 @@ namespace Backend.Models.Entities;
 /// épreuves/formations  voir Order.cs) pour ne pas coupler le module
 /// Répétiteur au panier/checkout existant.
 /// </summary>
-public class TutorBooking
+public class TutorBooking : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 3b) : exposé aux clients à la place de l'entier.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
 
     public int TutorProfileId { get; set; }
     public int StudentUserId { get; set; }

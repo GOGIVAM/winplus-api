@@ -88,6 +88,20 @@ public static class EntityRefHttpExtensions
         var db = (Backend.Data.ApplicationDbContext)http.RequestServices.GetService(typeof(Backend.Data.ApplicationDbContext))!;
         return await db.Users.IgnoreQueryFilters().ResolveIdAsync(reference);
     }
+
+    /// <summary>
+    /// Identifiant entier de l'entité désignée par une route (entier ou uuid), quelle qu'elle soit : même règle que
+    /// <see cref="ResolveUserRefAsync"/> (aucun filtre, l'action garde ses propres contrôles). Exemple :
+    /// <c>await HttpContext.ResolveRefAsync(idRef, db =&gt; db.TutorBookings)</c>.
+    /// </summary>
+    public static async Task<int?> ResolveRefAsync<T>(this Microsoft.AspNetCore.Http.HttpContext http, string? raw,
+        Func<Backend.Data.ApplicationDbContext, IQueryable<T>> set) where T : class, IHasPublicId
+    {
+        if (!EntityRef.TryParse(raw, out var reference)) return null;
+        if (reference.Id is { } id) return id;
+        var db = (Backend.Data.ApplicationDbContext)http.RequestServices.GetService(typeof(Backend.Data.ApplicationDbContext))!;
+        return await set(db).IgnoreQueryFilters().ResolveIdAsync(reference);
+    }
 }
 
 public static class EntityRefQueryExtensions

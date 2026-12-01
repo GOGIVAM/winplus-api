@@ -51,8 +51,13 @@ public class TutorEngagementController : ControllerBase
     public Task<ActionResult<TutorEngagementCreatedResponseDto>> Create([FromBody] CreateTutorEngagementRequestDto request) =>
         Run(() => _service.CreateAsync(User.GetUserId(), request));
 
-    [HttpGet("{id:int}")]
-    public Task<ActionResult<TutorEngagementDto>> GetById(int id) => Run(() => _service.GetByIdAsync(User.GetUserId(), id));
+    [HttpGet("{id:entityref}")]
+    public async Task<ActionResult<TutorEngagementDto>> GetById([FromRoute(Name = "id")] string idRef)
+    {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorEngagements) is not { } id) return NotFound();
+        return await Run(() => _service.GetByIdAsync(User.GetUserId(), id));
+    }
 
     /// <summary>Engagements côté payeur ou participant.</summary>
     [HttpGet("mine")]
@@ -67,28 +72,49 @@ public class TutorEngagementController : ControllerBase
     public Task<ActionResult<List<TutorPendingEngagementDto>>> GetPending() => Run(() => _service.GetPendingForTutorAsync(User.GetUserId()));
 
     /// <summary>Le tuteur accepte l'engagement entier.</summary>
-    [HttpPut("{id:int}/accept")]
-    public Task<ActionResult<TutorEngagementDto>> Accept(int id) => Run(() => _service.AcceptAsync(User.GetUserId(), id));
+    [HttpPut("{id:entityref}/accept")]
+    public async Task<ActionResult<TutorEngagementDto>> Accept([FromRoute(Name = "id")] string idRef)
+    {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorEngagements) is not { } id) return NotFound();
+        return await Run(() => _service.AcceptAsync(User.GetUserId(), id));
+    }
 
     /// <summary>Le tuteur refuse l'engagement entier : remboursement intégral, séance par séance.</summary>
-    [HttpPut("{id:int}/decline")]
-    public Task<ActionResult<TutorEngagementDto>> Decline(int id, [FromBody] DeclineTutorBookingRequestDto request) =>
-        ContentModeration.Check(request?.Reason) is { } refus
-            ? Task.FromResult<ActionResult<TutorEngagementDto>>(ContentModeration.ToResult(refus))
-            : Run(() => _service.DeclineAsync(User.GetUserId(), id, request?.Reason));
+    [HttpPut("{id:entityref}/decline")]
+    public async Task<ActionResult<TutorEngagementDto>> Decline([FromRoute(Name = "id")] string idRef, [FromBody] DeclineTutorBookingRequestDto request)
+    {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorEngagements) is not { } id) return NotFound();
+        if (ContentModeration.Check(request?.Reason) is { } refus)
+            return ContentModeration.ToResult(refus);
+        return await Run(() => _service.DeclineAsync(User.GetUserId(), id, request?.Reason));
+    }
 
     /// <summary>Annule l'engagement : séances futures annulées et remboursées (politique du tuteur par séance si le payeur annule ; intégral si le tuteur annule).</summary>
-    [HttpPost("{id:int}/cancel")]
-    public Task<ActionResult<TutorEngagementDto>> Cancel(int id, [FromBody] CancelTutorEngagementRequestDto request) =>
-        Run(() => _service.CancelAsync(User.GetUserId(), id, request?.Reason));
+    [HttpPost("{id:entityref}/cancel")]
+    public async Task<ActionResult<TutorEngagementDto>> Cancel([FromRoute(Name = "id")] string idRef, [FromBody] CancelTutorEngagementRequestDto request)
+    {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorEngagements) is not { } id) return NotFound();
+        return await Run(() => _service.CancelAsync(User.GetUserId(), id, request?.Reason));
+    }
 
     /// <summary>Active ou coupe le renouvellement automatique (paiement par solde uniquement).</summary>
-    [HttpPut("{id:int}/auto-renew")]
-    public Task<ActionResult<TutorEngagementDto>> SetAutoRenew(int id, [FromBody] SetTutorEngagementAutoRenewRequestDto request) =>
-        Run(() => _service.SetAutoRenewAsync(User.GetUserId(), id, request.Enabled));
+    [HttpPut("{id:entityref}/auto-renew")]
+    public async Task<ActionResult<TutorEngagementDto>> SetAutoRenew([FromRoute(Name = "id")] string idRef, [FromBody] SetTutorEngagementAutoRenewRequestDto request)
+    {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorEngagements) is not { } id) return NotFound();
+        return await Run(() => _service.SetAutoRenewAsync(User.GetUserId(), id, request.Enabled));
+    }
 
     /// <summary>Renouvelle l'engagement pour la période suivante, mêmes créneaux (paiement d'avance).</summary>
-    [HttpPost("{id:int}/renew")]
-    public Task<ActionResult<TutorEngagementCreatedResponseDto>> Renew(int id, [FromBody] RenewTutorEngagementRequestDto request) =>
-        Run(() => _service.RenewAsync(User.GetUserId(), id, request));
+    [HttpPost("{id:entityref}/renew")]
+    public async Task<ActionResult<TutorEngagementCreatedResponseDto>> Renew([FromRoute(Name = "id")] string idRef, [FromBody] RenewTutorEngagementRequestDto request)
+    {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TutorEngagements) is not { } id) return NotFound();
+        return await Run(() => _service.RenewAsync(User.GetUserId(), id, request));
+    }
 }

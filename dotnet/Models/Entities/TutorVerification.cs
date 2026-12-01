@@ -39,9 +39,12 @@ public static class TutorVerificationRoutes
 /// URL présignée de 5 minutes. Conservation limitée : voir
 /// TutorVerificationService.PurgeExpiredIdentityFilesAsync.
 /// </summary>
-public class TutorIdentityCheck
+public class TutorIdentityCheck : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 3b) : exposé aux clients à la place de l'entier.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
     public int TutorProfileId { get; set; }
 
     /// <summary>tutor (déposé par le tuteur) | interview (joint pendant l'entretien, par le tuteur ou l'agent).</summary>
@@ -132,9 +135,12 @@ public static class TutorIdentityStatuses
 /// WinAI (guide, grille, brouillon de compte rendu). Un entretien réussi ne
 /// vérifie le tuteur que si une pièce d'identité + selfie est validée.
 /// </summary>
-public class TutorVerificationInterview
+public class TutorVerificationInterview : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 3b) : exposé aux clients à la place de l'entier.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
     public int TutorProfileId { get; set; }
 
     /// <summary>video | in_person.</summary>
@@ -223,9 +229,12 @@ public static class TutorInterviewStatuses
 /// (VerifiedOn). Révocable par l'institution ; la révocation du rattachement
 /// la révoque aussi. Une caution ne compte que tant que le rattachement existe.
 /// </summary>
-public class TutorInstitutionEndorsement
+public class TutorInstitutionEndorsement : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 3b) : exposé aux clients à la place de l'entier.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
     public int TutorProfileId { get; set; }
     public int InstitutionId { get; set; }
     public int EndorsedByUserId { get; set; }
@@ -303,9 +312,12 @@ public class TutorVerificationEvent
 /// (TutorSafety:ReportThreshold signalements en TutorSafety:ReportWindowDays
 /// jours, 3 en 30 par défaut), le présentiel du tuteur est suspendu.
 /// </summary>
-public class TutorReport
+public class TutorReport : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 3b) : exposé aux clients à la place de l'entier.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
     public int TutorProfileId { get; set; }
     public int TutorBookingId { get; set; }
     public int ReporterUserId { get; set; }

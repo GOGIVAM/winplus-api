@@ -18,9 +18,12 @@ namespace Backend.Models.Entities;
 /// libération et remboursement restent séance par séance, avec exactement le
 /// code des séances uniques (17.8).
 /// </summary>
-public class TutorEngagement
+public class TutorEngagement : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 3b) : exposé aux clients à la place de l'entier.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
 
     public int TutorProfileId { get; set; }
 

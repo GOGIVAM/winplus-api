@@ -239,7 +239,7 @@ namespace Backend.Tests
             var http = new DefaultHttpContext { User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("user_id", Tutor.ToString()), new Claim(ClaimTypes.Role, "teacher") }, "test")) };
             ctl.ControllerContext = new ControllerContext { HttpContext = http };
 
-            Assert.Equal(403, Status(await ctl.Generate(id, new GenerateTutorSessionMaterialRequestDto(), CancellationToken.None)));
+            Assert.Equal(403, Status(await ctl.Generate(id.ToString(), new GenerateTutorSessionMaterialRequestDto(), CancellationToken.None)));
         }
 
         // ── Accès, partage, corrigés masqués ────────────────────────────────
