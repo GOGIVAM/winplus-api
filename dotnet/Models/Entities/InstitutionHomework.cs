@@ -7,9 +7,12 @@ namespace Backend.Models.Entities;
 /// catalogue ou une épreuve transformée en quiz. Schéma posé par
 /// Migrations/SQL_InstitutionHomework.sql.
 /// </summary>
-public class InstitutionHomework
+public class InstitutionHomework : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 5) : exposé à la place de l'entier, clé entière inchangée.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
 
     public int InstitutionId { get; set; }
 

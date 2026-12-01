@@ -9,9 +9,12 @@ namespace Backend.Models.Entities;
 /// n'importe laquelle des deux parties (suppression de la ligne).
 /// Status: pending | accepted | rejected
 /// </summary>
-public class InstitutionTeacherLink
+public class InstitutionTeacherLink : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 5) : exposé à la place de l'entier, clé entière inchangée.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
 
     [Required]
     public int InstitutionId { get; set; }

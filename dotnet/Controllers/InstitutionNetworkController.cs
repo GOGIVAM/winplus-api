@@ -1,3 +1,4 @@
+using Backend.Utils;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -78,7 +79,7 @@ public class InstitutionNetworkController : ControllerBase
 
         var results = await query
             .OrderBy(i => i.Name)
-            .Select(i => new { i.Id, i.Name, i.City, i.Country, i.Type })
+            .Select(i => new { i.Id, i.PublicId, i.Name, i.City, i.Country, i.Type })
             .Take(30)
             .ToListAsync();
 
@@ -202,9 +203,11 @@ public class InstitutionNetworkController : ControllerBase
     }
 
     /// <summary>Accepte une demande d'affiliation.</summary>
-    [HttpPut("affiliation/{id:int}/accept")]
-    public async Task<IActionResult> AcceptAffiliation(int id)
+    [HttpPut("affiliation/{id:entityref}/accept")]
+    public async Task<IActionResult> AcceptAffiliation([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.InstitutionTeacherLinks) is not { } id) return NotFound();
         var me = User.GetUserId();
         var link = await _db.InstitutionTeacherLinks.FindAsync(id);
         if (link == null) return NotFound();
@@ -221,9 +224,11 @@ public class InstitutionNetworkController : ControllerBase
     }
 
     /// <summary>Rejette une demande d'affiliation.</summary>
-    [HttpPut("affiliation/{id:int}/reject")]
-    public async Task<IActionResult> RejectAffiliation(int id)
+    [HttpPut("affiliation/{id:entityref}/reject")]
+    public async Task<IActionResult> RejectAffiliation([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.InstitutionTeacherLinks) is not { } id) return NotFound();
         var me = User.GetUserId();
         var link = await _db.InstitutionTeacherLinks.FindAsync(id);
         if (link == null) return NotFound();
@@ -251,7 +256,7 @@ public class InstitutionNetworkController : ControllerBase
             var links = await _db.InstitutionTeacherLinks.AsNoTracking()
                 .Where(l => l.TeacherId == me && l.Status == "accepted")
                 .Include(l => l.Institution)
-                .Select(l => new { l.Id, l.CreatedAt, Institution = new { l.Institution!.Id, l.Institution.Name, l.Institution.City, l.Institution.Type } })
+                .Select(l => new { l.Id, l.PublicId, l.CreatedAt, Institution = new { l.Institution!.Id, l.Institution.PublicId, l.Institution.Name, l.Institution.City, l.Institution.Type } })
                 .ToListAsync();
             return Ok(links);
         }
@@ -261,7 +266,7 @@ public class InstitutionNetworkController : ControllerBase
             var links = await _db.InstitutionTeacherLinks.AsNoTracking()
                 .Where(l => l.InstitutionId == myInstitutionId && l.Status == "accepted")
                 .Include(l => l.Teacher)
-                .Select(l => new { l.Id, l.CreatedAt, Teacher = new { l.Teacher!.Id, l.Teacher.FirstName, l.Teacher.LastName, l.Teacher.AvatarUrl } })
+                .Select(l => new { l.Id, l.PublicId, l.CreatedAt, Teacher = new { l.Teacher!.Id, l.Teacher.FirstName, l.Teacher.LastName, l.Teacher.AvatarUrl } })
                 .ToListAsync();
             return Ok(links);
         }
@@ -269,9 +274,11 @@ public class InstitutionNetworkController : ControllerBase
     }
 
     /// <summary>Révoque une affiliation  l'institution ou le prof peut le faire.</summary>
-    [HttpDelete("affiliation/{id:int}")]
-    public async Task<IActionResult> RevokeAffiliation(int id)
+    [HttpDelete("affiliation/{id:entityref}")]
+    public async Task<IActionResult> RevokeAffiliation([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.InstitutionTeacherLinks) is not { } id) return NotFound();
         var me = User.GetUserId();
         var link = await _db.InstitutionTeacherLinks.FindAsync(id);
         if (link == null) return NotFound();
@@ -500,9 +507,11 @@ public class InstitutionNetworkController : ControllerBase
     /// notifie l'élève + ses parents liés. Étape "consent" : acceptation
     /// finale, crée le lien prof-élève et notifie toutes les parties.
     /// </summary>
-    [HttpPut("access-requests/{id:int}/accept")]
-    public async Task<IActionResult> AcceptAccessRequest(int id)
+    [HttpPut("access-requests/{id:entityref}/accept")]
+    public async Task<IActionResult> AcceptAccessRequest([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TeacherStudentAccessRequests) is not { } id) return NotFound();
         var me = User.GetUserId();
         var request = await _db.TeacherStudentAccessRequests
             .Include(r => r.Teacher).Include(r => r.Student).Include(r => r.Institution)
@@ -580,9 +589,11 @@ public class InstitutionNetworkController : ControllerBase
     /// l'élève ou du parent est définitif  l'autre ne peut plus répondre et
     /// l'institution ne peut pas passer outre.
     /// </summary>
-    [HttpPut("access-requests/{id:int}/reject")]
-    public async Task<IActionResult> RejectAccessRequest(int id)
+    [HttpPut("access-requests/{id:entityref}/reject")]
+    public async Task<IActionResult> RejectAccessRequest([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TeacherStudentAccessRequests) is not { } id) return NotFound();
         var me = User.GetUserId();
         var request = await _db.TeacherStudentAccessRequests
             .Include(r => r.Teacher).Include(r => r.Student).Include(r => r.Institution)

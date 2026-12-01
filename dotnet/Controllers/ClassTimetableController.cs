@@ -1,3 +1,4 @@
+using Backend.Utils;
 using System.Text.RegularExpressions;
 using Backend.Data;
 using Backend.Extensions;
@@ -57,23 +58,27 @@ public class ClassTimetableController : ControllerBase
 
     private static object Map(ClassTimetableSlot s) => new
     {
-        s.Id, s.StudyGroupId, s.DayOfWeek, s.StartTime, s.EndTime, s.Subject, s.Room, s.TeacherUserId,
+        s.Id, s.PublicId, s.StudyGroupId, s.DayOfWeek, s.StartTime, s.EndTime, s.Subject, s.Room, s.TeacherUserId,
         teacher = s.Teacher == null ? null : $"{s.Teacher.FirstName} {s.Teacher.LastName}".Trim(),
         groupName = s.StudyGroup?.Name,
     };
 
-    [HttpGet("classes/{groupId:int}")]
-    public async Task<IActionResult> List([FromRoute] int groupId)
+    [HttpGet("classes/{groupId:entityref}")]
+    public async Task<IActionResult> List([FromRoute(Name = "groupId")] string groupIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(groupIdRef, db => db.StudyGroups) is not { } groupId) return NotFound();
         if (!await CanReadAsync(groupId, User.GetUserId())) return NotFound(new { error = "Classe introuvable." });
         var rows = await _db.ClassTimetableSlots.AsNoTracking().Include(s => s.Teacher).Include(s => s.StudyGroup)
             .Where(s => s.StudyGroupId == groupId).OrderBy(s => s.DayOfWeek).ThenBy(s => s.StartTime).ToListAsync();
         return Ok(new { data = rows.Select(Map), success = true });
     }
 
-    [HttpPost("classes/{groupId:int}/slots")]
-    public async Task<IActionResult> Create([FromRoute] int groupId, [FromBody] SlotRequest req)
+    [HttpPost("classes/{groupId:entityref}/slots")]
+    public async Task<IActionResult> Create([FromRoute(Name = "groupId")] string groupIdRef, [FromBody] SlotRequest req)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(groupIdRef, db => db.StudyGroups) is not { } groupId) return NotFound();
         if (!await OwnsAsync(groupId, User.GetUserId())) return Forbid();
         var error = await ValidateAsync(groupId, req, null);
         if (error != null) return BadRequest(new { error });
@@ -84,12 +89,14 @@ public class ClassTimetableController : ControllerBase
         };
         _db.ClassTimetableSlots.Add(slot);
         await _db.SaveChangesAsync();
-        return Ok(new { data = new { slot.Id }, success = true });
+        return Ok(new { data = new { slot.Id, slot.PublicId }, success = true });
     }
 
-    [HttpPut("slots/{id:int}")]
-    public async Task<IActionResult> Update([FromRoute] int id, [FromBody] SlotRequest req)
+    [HttpPut("slots/{id:entityref}")]
+    public async Task<IActionResult> Update([FromRoute(Name = "id")] string idRef, [FromBody] SlotRequest req)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.ClassTimetableSlots) is not { } id) return NotFound();
         var slot = await _db.ClassTimetableSlots.FirstOrDefaultAsync(s => s.Id == id);
         if (slot == null) return NotFound(new { error = "Créneau introuvable." });
         if (!await OwnsAsync(slot.StudyGroupId, User.GetUserId())) return Forbid();
@@ -102,9 +109,11 @@ public class ClassTimetableController : ControllerBase
         return Ok(new { success = true });
     }
 
-    [HttpDelete("slots/{id:int}")]
-    public async Task<IActionResult> Delete([FromRoute] int id)
+    [HttpDelete("slots/{id:entityref}")]
+    public async Task<IActionResult> Delete([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.ClassTimetableSlots) is not { } id) return NotFound();
         var slot = await _db.ClassTimetableSlots.FirstOrDefaultAsync(s => s.Id == id);
         if (slot == null) return NotFound(new { error = "Créneau introuvable." });
         if (!await OwnsAsync(slot.StudyGroupId, User.GetUserId())) return Forbid();

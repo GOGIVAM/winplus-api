@@ -1,3 +1,4 @@
+using Backend.Utils;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -83,9 +84,11 @@ public class AdminInstitutionWalletController : ControllerBase
         return Ok(new { data = new { items, total, page, pageSize }, success = true });
     }
 
-    [HttpGet("{institutionId:int}/wallet")]
-    public async Task<IActionResult> Get(int institutionId)
+    [HttpGet("{institutionId:entityref}/wallet")]
+    public async Task<IActionResult> Get([FromRoute(Name = "institutionId")] string institutionIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(institutionIdRef, db => db.Institutions) is not { } institutionId) return NotFound();
         var institution = await _db.Institutions.AsNoTracking().Where(i => i.Id == institutionId && !i.IsDeleted)
             .Select(i => new { i.Id, i.Name, i.City, i.WalletOwnerUserId }).FirstOrDefaultAsync();
         if (institution == null) return NotFound(new { success = false, error = "Institution introuvable." });
@@ -145,9 +148,11 @@ public class AdminInstitutionWalletController : ControllerBase
         });
     }
 
-    [HttpPost("{institutionId:int}/wallet/holder")]
-    public async Task<IActionResult> ChangeHolder(int institutionId, [FromBody] ChangeInstitutionWalletHolderRequest request)
+    [HttpPost("{institutionId:entityref}/wallet/holder")]
+    public async Task<IActionResult> ChangeHolder([FromRoute(Name = "institutionId")] string institutionIdRef, [FromBody] ChangeInstitutionWalletHolderRequest request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(institutionIdRef, db => db.Institutions) is not { } institutionId) return NotFound();
         try
         {
             var result = await _holders.ChangeHolderAsync(institutionId, request.NewHolderUserId, User.GetUserId(), request.Reason, request.ClientRequestId);

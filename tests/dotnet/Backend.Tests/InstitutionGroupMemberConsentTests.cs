@@ -56,7 +56,7 @@ namespace Backend.Tests
             var (db, ctl) = Build();
             using (db)
             {
-                Assert.IsType<OkObjectResult>(await ctl.AddMember(1, new AddGroupMemberRequest("Confirme@t.l")));
+                Assert.IsType<OkObjectResult>(await ctl.AddMember("1", new AddGroupMemberRequest("Confirme@t.l")));
                 Assert.Single(db.StudyGroupMembers.Where(m => m.UserId == 2));
             }
         }
@@ -71,7 +71,7 @@ namespace Backend.Tests
             var (db, ctl) = Build();
             using (db)
             {
-                Assert.IsType<NotFoundObjectResult>(await ctl.AddMember(1, new AddGroupMemberRequest(email)));
+                Assert.IsType<NotFoundObjectResult>(await ctl.AddMember("1", new AddGroupMemberRequest(email)));
                 Assert.Empty(db.StudyGroupMembers);
             }
         }

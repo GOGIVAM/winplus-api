@@ -1,3 +1,4 @@
+using Backend.Utils;
 using System.Text.Json;
 using Backend.Data;
 using Backend.Extensions;
@@ -345,7 +346,7 @@ public class InstitutionBulletinsController : ControllerBase
                 .Where(l => l.StudentId == req.StudentId && l.Status == "accepted").Select(l => l.ParentId).ToListAsync();
             Notify(data.InstitutionName, data.StudentName, label, bulletin.Id, req.StudentId, parents);
 
-            return Ok(new { data = new { bulletin.Id, parents = parents.Count }, success = true });
+            return Ok(new { data = new { bulletin.Id, bulletin.PublicId, parents = parents.Count }, success = true });
         }
         catch (Exception ex)
         {
@@ -385,7 +386,7 @@ public class InstitutionBulletinsController : ControllerBase
 
     private static object Summary(InstitutionBulletin b, string? studentName) => new
     {
-        b.Id, b.StudentId, studentName, b.PeriodLabel, b.PeriodStart, b.PeriodEnd, b.SharedAt,
+        b.Id, b.PublicId, b.StudentId, studentName, b.PeriodLabel, b.PeriodStart, b.PeriodEnd, b.SharedAt,
         institutionName = b.Institution?.Name,
     };
 
@@ -439,9 +440,11 @@ public class InstitutionBulletinsController : ControllerBase
         }
     }
 
-    [HttpGet("{id:int}")]
-    public async Task<IActionResult> Get([FromRoute] int id)
+    [HttpGet("{id:entityref}")]
+    public async Task<IActionResult> Get([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.InstitutionBulletins) is not { } id) return NotFound();
         try
         {
             var me = User.GetUserId();
@@ -463,7 +466,7 @@ public class InstitutionBulletinsController : ControllerBase
             {
                 data = new
                 {
-                    b.Id, b.PeriodLabel, b.PeriodStart, b.PeriodEnd, b.SharedAt, b.Appreciation,
+                    b.Id, b.PublicId, b.PeriodLabel, b.PeriodStart, b.PeriodEnd, b.SharedAt, b.Appreciation,
                     institutionName = b.Institution?.Name, bulletin = data,
                 },
                 success = true,
@@ -476,9 +479,11 @@ public class InstitutionBulletinsController : ControllerBase
         }
     }
 
-    [HttpDelete("{id:int}")]
-    public async Task<IActionResult> Delete([FromRoute] int id)
+    [HttpDelete("{id:entityref}")]
+    public async Task<IActionResult> Delete([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.InstitutionBulletins) is not { } id) return NotFound();
         var me = User.GetUserId();
         if (User.GetUserRole() != "institution") return Forbid();
         var institutionId = await MyInstitutionIdAsync(me);

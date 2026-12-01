@@ -1,3 +1,4 @@
+using Backend.Utils;
 using Backend.Services;
 using Backend.Data;
 using Backend.Extensions;
@@ -80,7 +81,7 @@ public class InstitutionAnnouncementsController : ControllerBase
                 .Take(100)
                 .Select(a => new
                 {
-                    a.Id, a.Title, a.Content, a.Audience, a.Type, a.RecipientCount, a.ExpiresAt, a.CreatedAt,
+                    a.Id, a.PublicId, a.Title, a.Content, a.Audience, a.Type, a.RecipientCount, a.ExpiresAt, a.CreatedAt,
                     groupId = a.StudyGroupId,
                     groupName = a.StudyGroup != null ? a.StudyGroup.Name : null,
                 })
@@ -152,7 +153,7 @@ public class InstitutionAnnouncementsController : ControllerBase
             var institutionName = await _db.Institutions.Where(i => i.Id == institutionId).Select(i => i.Name).FirstOrDefaultAsync() ?? "Votre établissement";
             Notify(institutionName, announcement.Id, title, type, recipients.ToList());
 
-            return Ok(new { data = new { announcement.Id, recipientCount = recipients.Count }, success = true });
+            return Ok(new { data = new { announcement.Id, announcement.PublicId, recipientCount = recipients.Count }, success = true });
         }
         catch (Exception ex)
         {
@@ -193,9 +194,11 @@ public class InstitutionAnnouncementsController : ControllerBase
 
     // Audit du 30/11 : rôle vérifié avant la validation du corps (un élève recevait 400 au lieu de 403).
     [Authorize(Roles = "institution")]
-    [HttpDelete("{id:int}")]
-    public async Task<IActionResult> Delete([FromRoute] int id)
+    [HttpDelete("{id:entityref}")]
+    public async Task<IActionResult> Delete([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.InstitutionAnnouncements) is not { } id) return NotFound();
         try
         {
             var me = User.GetUserId();
@@ -267,7 +270,7 @@ public class InstitutionAnnouncementsController : ControllerBase
                 .Take(20)
                 .Select(a => new
                 {
-                    a.Id, a.Title, a.Content, a.Type, a.CreatedAt, a.ExpiresAt,
+                    a.Id, a.PublicId, a.Title, a.Content, a.Type, a.CreatedAt, a.ExpiresAt,
                     institutionName = a.Institution != null ? a.Institution.Name : null,
                     groupName = a.StudyGroup != null ? a.StudyGroup.Name : null,
                 })

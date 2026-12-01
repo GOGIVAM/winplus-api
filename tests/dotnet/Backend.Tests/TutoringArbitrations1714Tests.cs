@@ -250,7 +250,7 @@ namespace Backend.Tests
         {
             using (var db = Fresh())
             {
-                var res = await ImportController(db, InstB).Import(InstitutionId, new ImportStudentsRequest
+                var res = await ImportController(db, InstB).Import(InstitutionId.ToString(), new ImportStudentsRequest
                 {
                     Rows = new List<ImportStudentRow>
                     {

@@ -1,3 +1,4 @@
+using Backend.Utils;
 using Backend.Services;
 using System.Globalization;
 using Microsoft.AspNetCore.Authorization;
@@ -134,9 +135,9 @@ public class InstitutionStudentsController : ControllerBase
     }
 
     /// <summary>Annuaire filtrable et paginé.</summary>
-    [HttpGet("{institutionId:int}/students")]
+    [HttpGet("{institutionId:entityref}/students")]
     public async Task<IActionResult> GetStudents(
-        [FromRoute] int institutionId,
+        [FromRoute(Name = "institutionId")] string institutionIdRef,
         [FromQuery] string? search,
         [FromQuery] string? level,
         [FromQuery] string? group,
@@ -144,6 +145,8 @@ public class InstitutionStudentsController : ControllerBase
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 25)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(institutionIdRef, db => db.Institutions) is not { } institutionId) return NotFound();
         try
         {
             if (!await CanAccessAsync(institutionId))
@@ -246,9 +249,11 @@ public class InstitutionStudentsController : ControllerBase
     /// seuls les emails correspondant à un compte existant sont rattachés,
     /// les autres sont renvoyés en erreur ligne à ligne.
     /// </summary>
-    [HttpPost("{institutionId:int}/students/import")]
-    public async Task<IActionResult> Import([FromRoute] int institutionId, [FromBody] ImportStudentsRequest request)
+    [HttpPost("{institutionId:entityref}/students/import")]
+    public async Task<IActionResult> Import([FromRoute(Name = "institutionId")] string institutionIdRef, [FromBody] ImportStudentsRequest request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(institutionIdRef, db => db.Institutions) is not { } institutionId) return NotFound();
         try
         {
             if (!await CanAccessAsync(institutionId))
@@ -336,9 +341,11 @@ public class InstitutionStudentsController : ControllerBase
     }
 
     /// <summary>KPIs calculés : élèves actifs, licences, quiz de la semaine, réussite.</summary>
-    [HttpGet("{institutionId:int}/kpis")]
-    public async Task<IActionResult> GetKpis([FromRoute] int institutionId)
+    [HttpGet("{institutionId:entityref}/kpis")]
+    public async Task<IActionResult> GetKpis([FromRoute(Name = "institutionId")] string institutionIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(institutionIdRef, db => db.Institutions) is not { } institutionId) return NotFound();
         try
         {
             if (!await CanAccessAsync(institutionId))
@@ -387,9 +394,11 @@ public class InstitutionStudentsController : ControllerBase
     }
 
     /// <summary>Matières les plus travaillées, mesurées sur les sessions d'étude.</summary>
-    [HttpGet("{institutionId:int}/subject-stats")]
-    public async Task<IActionResult> GetSubjectStats([FromRoute] int institutionId, [FromQuery] int top = 6)
+    [HttpGet("{institutionId:entityref}/subject-stats")]
+    public async Task<IActionResult> GetSubjectStats([FromRoute(Name = "institutionId")] string institutionIdRef, [FromQuery] int top = 6)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(institutionIdRef, db => db.Institutions) is not { } institutionId) return NotFound();
         try
         {
             if (!await CanAccessAsync(institutionId))
@@ -423,13 +432,15 @@ public class InstitutionStudentsController : ControllerBase
     /// Génère les données d'un rapport (global, par groupe, individuel, à risque).
     /// Le rendu PDF est fait côté client à partir de ces données réelles.
     /// </summary>
-    [HttpPost("{institutionId:int}/reports")]
+    [HttpPost("{institutionId:entityref}/reports")]
     public async Task<IActionResult> GenerateReport(
-        [FromRoute] int institutionId,
+        [FromRoute(Name = "institutionId")] string institutionIdRef,
         [FromQuery] string type = "global",
         [FromQuery] int period = 30,
         [FromQuery] int? studentId = null)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(institutionIdRef, db => db.Institutions) is not { } institutionId) return NotFound();
         try
         {
             if (!await CanAccessAsync(institutionId))

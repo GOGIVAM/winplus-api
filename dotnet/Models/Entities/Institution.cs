@@ -3,9 +3,12 @@ namespace Backend.Models.Entities;
 /// <summary>
 /// Institution éducative (université, école, etc.)
 /// </summary>
-public class Institution
+public class Institution : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 5) : exposé à la place de l'entier, clé entière inchangée.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
     
     /// <summary>
     /// Nom de l'institution

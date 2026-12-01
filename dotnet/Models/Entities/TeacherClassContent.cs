@@ -8,9 +8,12 @@ namespace Backend.Models.Entities;
 /// professeur ; tous les élèves de la classe y accèdent ensuite sans payer
 /// individuellement (voir TeacherClassContentService).
 /// </summary>
-public class TeacherClassContent
+public class TeacherClassContent : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 5) : exposé à la place de l'entier, clé entière inchangée.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
 
     public int TeacherClassId { get; set; }
 

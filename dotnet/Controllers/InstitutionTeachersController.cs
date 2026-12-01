@@ -1,3 +1,4 @@
+using Backend.Utils;
 using Backend.Data;
 using Backend.Extensions;
 using Backend.Models.Entities;
@@ -122,9 +123,11 @@ public class InstitutionTeachersController : ControllerBase
     public record AssignTeacherRequest(int TeacherId);
 
     /// <summary>Affecte un enseignant affilié à une classe de l'établissement.</summary>
-    [HttpPost("groups/{groupId:int}")]
-    public async Task<IActionResult> AssignToGroup([FromRoute] int groupId, [FromBody] AssignTeacherRequest req)
+    [HttpPost("groups/{groupId:entityref}")]
+    public async Task<IActionResult> AssignToGroup([FromRoute(Name = "groupId")] string groupIdRef, [FromBody] AssignTeacherRequest req)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(groupIdRef, db => db.StudyGroups) is not { } groupId) return NotFound();
         try
         {
             var me = User.GetUserId();
@@ -159,9 +162,12 @@ public class InstitutionTeachersController : ControllerBase
     }
 
     /// <summary>Retire un enseignant d'une classe (son affiliation reste).</summary>
-    [HttpDelete("groups/{groupId:int}/{teacherId:int}")]
-    public async Task<IActionResult> RemoveFromGroup([FromRoute] int groupId, [FromRoute] int teacherId)
+    [HttpDelete("groups/{groupId:entityref}/{teacherId:entityref}")]
+    public async Task<IActionResult> RemoveFromGroup([FromRoute(Name = "groupId")] string groupIdRef, [FromRoute(Name = "teacherId")] string teacherIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(groupIdRef, db => db.StudyGroups) is not { } groupId) return NotFound();
+        if (await HttpContext.ResolveUserRefAsync(teacherIdRef) is not { } teacherId) return NotFound();
         try
         {
             var me = User.GetUserId();

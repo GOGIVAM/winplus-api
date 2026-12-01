@@ -63,9 +63,9 @@ namespace Backend.Tests
             var (db, ctl) = Build(userId, role);
             using (db)
             {
-                Assert.Equal(403, Status(await ctl.GetStudents(Etab, null, null, null, null)));
-                Assert.Equal(403, Status(await ctl.GetKpis(Etab)));
-                Assert.Equal(403, Status(await ctl.GetSubjectStats(Etab)));
+                Assert.Equal(403, Status(await ctl.GetStudents(Etab.ToString(), null, null, null, null)));
+                Assert.Equal(403, Status(await ctl.GetKpis(Etab.ToString())));
+                Assert.Equal(403, Status(await ctl.GetSubjectStats(Etab.ToString())));
             }
         }
 
@@ -77,7 +77,7 @@ namespace Backend.Tests
             var (db, ctl) = Build(userId, role);
             using (db)
             {
-                Assert.Equal(200, Status(await ctl.GetStudents(Etab, null, null, null, null)));
+                Assert.Equal(200, Status(await ctl.GetStudents(Etab.ToString(), null, null, null, null)));
             }
         }
     }

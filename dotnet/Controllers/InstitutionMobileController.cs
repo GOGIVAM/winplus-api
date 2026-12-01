@@ -1,3 +1,4 @@
+using Backend.Utils;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -50,7 +51,7 @@ public class InstitutionMobileController : ControllerBase
                 .Where(g => g.OwnerId == userId && g.IsActive)
                 .Select(g => new
                 {
-                    id = g.Id,
+                    id = g.Id, publicId = g.PublicId,
                     name = g.Name,
                     description = g.Description,
                     level = g.Subject ?? "",
@@ -93,7 +94,7 @@ public class InstitutionMobileController : ControllerBase
             _db.StudyGroups.Add(group);
             await _db.SaveChangesAsync();
 
-            return Ok(new { id = group.Id, joinCode = group.JoinCode });
+            return Ok(new { id = group.Id, publicId = group.PublicId, joinCode = group.JoinCode });
         }
         catch (Exception ex)
         {
@@ -103,9 +104,11 @@ public class InstitutionMobileController : ControllerBase
     }
 
     /// <summary>DELETE /api/institution/groups/{id}  supprimer un groupe.</summary>
-    [HttpDelete("groups/{id:int}")]
-    public async Task<IActionResult> DeleteGroup([FromRoute] int id)
+    [HttpDelete("groups/{id:entityref}")]
+    public async Task<IActionResult> DeleteGroup([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.StudyGroups) is not { } id) return NotFound();
         try
         {
             var userId = User.GetUserId();
@@ -124,9 +127,11 @@ public class InstitutionMobileController : ControllerBase
     }
 
     /// <summary>GET /api/institution/groups/{id}/members  membres d'un groupe.</summary>
-    [HttpGet("groups/{id:int}/members")]
-    public async Task<IActionResult> GetGroupMembers([FromRoute] int id)
+    [HttpGet("groups/{id:entityref}/members")]
+    public async Task<IActionResult> GetGroupMembers([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.StudyGroups) is not { } id) return NotFound();
         try
         {
             var userId = User.GetUserId();
@@ -178,9 +183,11 @@ public class InstitutionMobileController : ControllerBase
     }
 
     /// <summary>POST /api/institution/groups/{id}/members  ajouter un membre par email.</summary>
-    [HttpPost("groups/{id:int}/members")]
-    public async Task<IActionResult> AddMember([FromRoute] int id, [FromBody] AddGroupMemberRequest req)
+    [HttpPost("groups/{id:entityref}/members")]
+    public async Task<IActionResult> AddMember([FromRoute(Name = "id")] string idRef, [FromBody] AddGroupMemberRequest req)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.StudyGroups) is not { } id) return NotFound();
         try
         {
             var userId = User.GetUserId();
@@ -222,9 +229,12 @@ public class InstitutionMobileController : ControllerBase
     }
 
     /// <summary>DELETE /api/institution/groups/{id}/members/{memberId}  retirer un membre.</summary>
-    [HttpDelete("groups/{id:int}/members/{memberId:int}")]
-    public async Task<IActionResult> RemoveMember([FromRoute] int id, [FromRoute] int memberId)
+    [HttpDelete("groups/{id:entityref}/members/{memberId:entityref}")]
+    public async Task<IActionResult> RemoveMember([FromRoute(Name = "id")] string idRef, [FromRoute(Name = "memberId")] string memberIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.StudyGroups) is not { } id) return NotFound();
+        if (await HttpContext.ResolveUserRefAsync(memberIdRef) is not { } memberId) return NotFound();
         try
         {
             var userId = User.GetUserId();

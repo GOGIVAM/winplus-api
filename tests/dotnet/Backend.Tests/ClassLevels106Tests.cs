@@ -91,7 +91,7 @@ namespace Backend.Tests
 
             foreach (var level in new[] { "Upper Sixth", "Terminale" })
             {
-                var res = Assert.IsType<OkObjectResult>(await ctl.GetStudents(10, null, level, null, null));
+                var res = Assert.IsType<OkObjectResult>(await ctl.GetStudents("10", null, level, null, null));
                 var json = JsonSerializer.SerializeToNode(res.Value)!;
                 var only = Assert.Single(json["data"]!.AsArray());
                 Assert.Equal("Terminale", (string)only!["level"]!);

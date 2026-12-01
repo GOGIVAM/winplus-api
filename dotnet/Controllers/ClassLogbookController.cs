@@ -1,3 +1,4 @@
+using Backend.Utils;
 using Backend.Data;
 using Backend.Extensions;
 using Backend.Models.Entities;
@@ -57,7 +58,7 @@ public class ClassLogbookController : ControllerBase
 
     private static object Map(ClassLogbookEntry e, int me) => new
     {
-        e.Id, e.StudyGroupId, e.Subject, e.LessonDate, e.Content, e.HomeworkText, e.HomeworkDue, e.CreatedAt,
+        e.Id, e.PublicId, e.StudyGroupId, e.Subject, e.LessonDate, e.Content, e.HomeworkText, e.HomeworkDue, e.CreatedAt,
         groupName = e.StudyGroup?.Name,
         author = e.Author == null ? null : $"{e.Author.FirstName} {e.Author.LastName}".Trim(),
         mine = e.AuthorUserId == me,
@@ -98,9 +99,11 @@ public class ClassLogbookController : ControllerBase
         return Ok(new { data = classes, success = true });
     }
 
-    [HttpGet("classes/{groupId:int}")]
-    public async Task<IActionResult> List([FromRoute] int groupId, [FromQuery] int take = 60)
+    [HttpGet("classes/{groupId:entityref}")]
+    public async Task<IActionResult> List([FromRoute(Name = "groupId")] string groupIdRef, [FromQuery] int take = 60)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(groupIdRef, db => db.StudyGroups) is not { } groupId) return NotFound();
         var me = User.GetUserId();
         if (await AccessAsync(groupId, me) == Access.None) return NotFound(new { error = "Classe introuvable." });
         take = Math.Clamp(take, 1, 200);
@@ -110,9 +113,11 @@ public class ClassLogbookController : ControllerBase
         return Ok(new { data = rows.Select(e => Map(e, me)), success = true });
     }
 
-    [HttpPost("classes/{groupId:int}")]
-    public async Task<IActionResult> Create([FromRoute] int groupId, [FromBody] EntryRequest req)
+    [HttpPost("classes/{groupId:entityref}")]
+    public async Task<IActionResult> Create([FromRoute(Name = "groupId")] string groupIdRef, [FromBody] EntryRequest req)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(groupIdRef, db => db.StudyGroups) is not { } groupId) return NotFound();
         try
         {
             var me = User.GetUserId();
@@ -187,9 +192,11 @@ public class ClassLogbookController : ControllerBase
         return (e, e.AuthorUserId == me || e.StudyGroup?.OwnerId == me);
     }
 
-    [HttpPut("entries/{id:int}")]
-    public async Task<IActionResult> Update([FromRoute] int id, [FromBody] EntryRequest req)
+    [HttpPut("entries/{id:entityref}")]
+    public async Task<IActionResult> Update([FromRoute(Name = "id")] string idRef, [FromBody] EntryRequest req)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.ClassLogbookEntries) is not { } id) return NotFound();
         var me = User.GetUserId();
         var (e, allowed) = await EditableAsync(id, me);
         if (e == null) return NotFound(new { error = "Entrée introuvable." });
@@ -206,9 +213,11 @@ public class ClassLogbookController : ControllerBase
         return Ok(new { success = true });
     }
 
-    [HttpDelete("entries/{id:int}")]
-    public async Task<IActionResult> Delete([FromRoute] int id)
+    [HttpDelete("entries/{id:entityref}")]
+    public async Task<IActionResult> Delete([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.ClassLogbookEntries) is not { } id) return NotFound();
         var me = User.GetUserId();
         var (e, allowed) = await EditableAsync(id, me);
         if (e == null) return NotFound(new { error = "Entrée introuvable." });

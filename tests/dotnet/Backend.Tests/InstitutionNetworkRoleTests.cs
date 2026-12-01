@@ -65,10 +65,10 @@ namespace Backend.Tests
             var (db, ctl) = Build(caller, role);
             using (db)
             {
-                Assert.IsType<ForbidResult>(await ctl.AcceptAccessRequest(1));
-                Assert.IsType<ForbidResult>(await ctl.RejectAccessRequest(1));
-                Assert.IsType<ForbidResult>(await ctl.AcceptAffiliation(1));
-                Assert.IsType<ForbidResult>(await ctl.RevokeAffiliation(1)); // rattachement d'un autre professeur
+                Assert.IsType<ForbidResult>(await ctl.AcceptAccessRequest("1"));
+                Assert.IsType<ForbidResult>(await ctl.RejectAccessRequest("1"));
+                Assert.IsType<ForbidResult>(await ctl.AcceptAffiliation("1"));
+                Assert.IsType<ForbidResult>(await ctl.RevokeAffiliation("1")); // rattachement d'un autre professeur
                 Assert.Equal("pending", db.TeacherStudentAccessRequests.Find(1)!.Status);
                 Assert.Equal("institution", db.TeacherStudentAccessRequests.Find(1)!.Stage);
                 Assert.Equal("pending", db.InstitutionTeacherLinks.Find(1)!.Status);
@@ -82,7 +82,7 @@ namespace Backend.Tests
             var (db, ctl) = Build(CompteEtab, "institution");
             using (db)
             {
-                Assert.IsType<OkObjectResult>(await ctl.RevokeAffiliation(2));
+                Assert.IsType<OkObjectResult>(await ctl.RevokeAffiliation("2"));
                 Assert.Null(db.InstitutionTeacherLinks.Find(2));
             }
         }

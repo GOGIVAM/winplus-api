@@ -7,9 +7,12 @@ namespace Backend.Models.Entities;
 /// ouvert sur une fenêtre de dates, avec une durée. Schéma posé par
 /// Migrations/SQL_InstitutionMockExams.sql.
 /// </summary>
-public class InstitutionMockExam
+public class InstitutionMockExam : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 5) : exposé à la place de l'entier, clé entière inchangée.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
     public int InstitutionId { get; set; }
     public int CreatedByUserId { get; set; }
     public int QuizId { get; set; }

@@ -7,9 +7,12 @@ namespace Backend.Models.Entities;
 /// Contenu figé au partage dans DataJson. Schéma posé par
 /// Migrations/SQL_InstitutionBulletins.sql.
 /// </summary>
-public class InstitutionBulletin
+public class InstitutionBulletin : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 5) : exposé à la place de l'entier, clé entière inchangée.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
     public int InstitutionId { get; set; }
     public int StudentId { get; set; }
     public int CreatedByUserId { get; set; }

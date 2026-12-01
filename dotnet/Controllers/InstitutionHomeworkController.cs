@@ -1,3 +1,4 @@
+using Backend.Utils;
 using Backend.Data;
 using Backend.Extensions;
 using Backend.Models.Entities;
@@ -77,7 +78,7 @@ public class InstitutionHomeworkController : ControllerBase
                 .Take(100)
                 .Select(h => new
                 {
-                    h.Id, h.Title, h.Instructions, h.DueDate, h.CreatedAt, h.QuizId, h.ExamId, h.StudyGroupId,
+                    h.Id, h.PublicId, h.Title, h.Instructions, h.DueDate, h.CreatedAt, h.QuizId, h.ExamId, h.StudyGroupId,
                     groupName = h.StudyGroup != null ? h.StudyGroup.Name : null,
                     quizTitle = h.Quiz != null ? h.Quiz.Title : null,
                     quizSubject = h.Quiz != null ? h.Quiz.Subject : null,
@@ -109,9 +110,11 @@ public class InstitutionHomeworkController : ControllerBase
         }
     }
 
-    [HttpGet("{id:int}/progress")]
-    public async Task<IActionResult> Progress([FromRoute] int id)
+    [HttpGet("{id:entityref}/progress")]
+    public async Task<IActionResult> Progress([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.InstitutionHomework) is not { } id) return NotFound();
         try
         {
             var me = User.GetUserId();
@@ -208,7 +211,7 @@ public class InstitutionHomeworkController : ControllerBase
 
             var members = await StudentMembersAsync(group.Id);
             Notify(group.Name, homework.Id, title, req.DueDate, members);
-            return Ok(new { data = new { homework.Id, students = members.Count }, success = true });
+            return Ok(new { data = new { homework.Id, homework.PublicId, students = members.Count }, success = true });
         }
         catch (Exception ex)
         {
@@ -243,9 +246,11 @@ public class InstitutionHomeworkController : ControllerBase
         });
     }
 
-    [HttpDelete("{id:int}")]
-    public async Task<IActionResult> Delete([FromRoute] int id)
+    [HttpDelete("{id:entityref}")]
+    public async Task<IActionResult> Delete([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.InstitutionHomework) is not { } id) return NotFound();
         try
         {
             var me = User.GetUserId();
@@ -282,7 +287,7 @@ public class InstitutionHomeworkController : ControllerBase
                 .Take(50)
                 .Select(h => new
                 {
-                    h.Id, h.Title, h.Instructions, h.DueDate, h.CreatedAt, h.QuizId,
+                    h.Id, h.PublicId, h.Title, h.Instructions, h.DueDate, h.CreatedAt, h.QuizId,
                     groupName = h.StudyGroup != null ? h.StudyGroup.Name : null,
                     quizSubject = h.Quiz != null ? h.Quiz.Subject : null,
                 })

@@ -1969,6 +1969,19 @@ modelBuilder.Entity<Exam>(entity =>
         modelBuilder.Entity<ForumPost>().HasPublicId(); // plan UUID, lot 3a
         modelBuilder.Entity<Review>().HasPublicId(); // plan UUID, lot 3a
         modelBuilder.Entity<TutorReview>().HasPublicId(); // plan UUID, lot 3a
+        modelBuilder.Entity<TeacherClass>().HasPublicId(); // plan UUID, lot 5
+        modelBuilder.Entity<TeacherClassContent>().HasPublicId(); // plan UUID, lot 5
+        modelBuilder.Entity<InstitutionTeacherLink>().HasPublicId(); // plan UUID, lot 5
+        modelBuilder.Entity<TeacherStudentAccessRequest>().HasPublicId(); // plan UUID, lot 5
+        modelBuilder.Entity<ClassTimetableSlot>().HasPublicId(); // plan UUID, lot 5
+        modelBuilder.Entity<ClassLogbookEntry>().HasPublicId(); // plan UUID, lot 5
+        modelBuilder.Entity<InstitutionMockExam>().HasPublicId(); // plan UUID, lot 5
+        modelBuilder.Entity<Institution>().HasPublicId(); // plan UUID, lot 5
+        modelBuilder.Entity<InstitutionLicense>().HasPublicId(); // plan UUID, lot 5
+        modelBuilder.Entity<InstitutionSeat>().HasPublicId(); // plan UUID, lot 5
+        modelBuilder.Entity<InstitutionHomework>().HasPublicId(); // plan UUID, lot 5
+        modelBuilder.Entity<InstitutionBulletin>().HasPublicId(); // plan UUID, lot 5
+        modelBuilder.Entity<InstitutionAnnouncement>().HasPublicId(); // plan UUID, lot 5
         modelBuilder.Entity<Institution>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<PricingPlan>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<Announcement>().HasQueryFilter(e => !e.IsDeleted);

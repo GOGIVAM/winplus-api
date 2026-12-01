@@ -11,9 +11,12 @@ namespace Backend.Models.Entities;
 /// ou négocié par l'administration ; un siège enseignant pour 15 élèves
 /// (3 au minimum). Le prix est figé à la souscription.
 /// </summary>
-public class InstitutionLicense
+public class InstitutionLicense : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 5) : exposé à la place de l'entier, clé entière inchangée.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
     public int InstitutionId { get; set; }
 
     /// <summary><see cref="LicenseTiers"/> : school, establishment, network, negotiated, trial.</summary>
@@ -65,9 +68,12 @@ public class InstitutionLicense
 }
 
 /// <summary>Siège attribué nominativement à un élève (rattachement accepté) ou à un enseignant affilié.</summary>
-public class InstitutionSeat
+public class InstitutionSeat : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 5) : exposé à la place de l'entier, clé entière inchangée.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
     public int LicenseId { get; set; }
 
     /// <summary>student ou teacher.</summary>

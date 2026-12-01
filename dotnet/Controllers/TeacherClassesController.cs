@@ -73,7 +73,7 @@ public class TeacherClassesController : ControllerBase
             var classes = await _db.TeacherClasses.AsNoTracking()
                 .Where(c => c.TeacherId == teacherId && (c.IsActive || includeInactive))
                 .OrderByDescending(c => c.IsActive).ThenByDescending(c => c.CreatedAt)
-                .Select(c => new { c.Id, c.Name, c.Level, c.AcademicYear, c.Description, c.StudentCount, c.CreatedAt, c.IsActive })
+                .Select(c => new { c.Id, c.PublicId, c.Name, c.Level, c.AcademicYear, c.Description, c.StudentCount, c.CreatedAt, c.IsActive })
                 .ToListAsync();
 
             // Indicateurs affichés sur la carte : moyenne de classe (même règle que
@@ -164,7 +164,7 @@ public class TeacherClassesController : ControllerBase
 
             return Ok(new
             {
-                data = new { klass.Id, klass.Name, klass.Level, klass.AcademicYear, klass.Description, klass.StudentCount, klass.CreatedAt },
+                data = new { klass.Id, klass.PublicId, klass.Name, klass.Level, klass.AcademicYear, klass.Description, klass.StudentCount, klass.CreatedAt },
                 success = true
             });
         }
@@ -175,9 +175,11 @@ public class TeacherClassesController : ControllerBase
         }
     }
 
-    [HttpPatch("{id:int}")]
-    public async Task<IActionResult> Update([FromRoute] int id, [FromBody] UpsertTeacherClassRequest request)
+    [HttpPatch("{id:entityref}")]
+    public async Task<IActionResult> Update([FromRoute(Name = "id")] string idRef, [FromBody] UpsertTeacherClassRequest request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TeacherClasses) is not { } id) return NotFound();
         try
         {
             var teacherId = User.GetUserId();
@@ -203,7 +205,7 @@ public class TeacherClassesController : ControllerBase
             klass.UpdatedAt = DateTime.UtcNow;
             await _db.SaveChangesAsync();
 
-            return Ok(new { data = new { klass.Id, klass.Name, klass.Level, klass.AcademicYear, klass.Description, klass.StudentCount }, success = true });
+            return Ok(new { data = new { klass.Id, klass.PublicId, klass.Name, klass.Level, klass.AcademicYear, klass.Description, klass.StudentCount }, success = true });
         }
         catch (Exception ex)
         {
@@ -213,9 +215,11 @@ public class TeacherClassesController : ControllerBase
     }
 
     /// <summary>Désactive (archive) une classe sans la supprimer  réversible, garde ses élèves et son historique.</summary>
-    [HttpPatch("{id:int}/deactivate")]
-    public async Task<IActionResult> Deactivate([FromRoute] int id, [FromQuery] bool reactivate = false)
+    [HttpPatch("{id:entityref}/deactivate")]
+    public async Task<IActionResult> Deactivate([FromRoute(Name = "id")] string idRef, [FromQuery] bool reactivate = false)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TeacherClasses) is not { } id) return NotFound();
         try
         {
             var teacherId = User.GetUserId();
@@ -225,7 +229,7 @@ public class TeacherClassesController : ControllerBase
             klass.IsActive = reactivate;
             klass.UpdatedAt = DateTime.UtcNow;
             await _db.SaveChangesAsync();
-            return Ok(new { data = new { klass.Id, klass.IsActive }, success = true });
+            return Ok(new { data = new { klass.Id, klass.PublicId, klass.IsActive }, success = true });
         }
         catch (Exception ex)
         {
@@ -235,9 +239,11 @@ public class TeacherClassesController : ControllerBase
     }
 
     /// <summary>Supprime définitivement une classe  uniquement si elle ne contient aucun élève (US-CLA-01).</summary>
-    [HttpDelete("{id:int}")]
-    public async Task<IActionResult> Delete([FromRoute] int id)
+    [HttpDelete("{id:entityref}")]
+    public async Task<IActionResult> Delete([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TeacherClasses) is not { } id) return NotFound();
         try
         {
             var teacherId = User.GetUserId();
@@ -260,9 +266,11 @@ public class TeacherClassesController : ControllerBase
     }
 
     /// <summary>Élèves de la classe, avec leur score moyen réel.</summary>
-    [HttpGet("{id:int}/students")]
-    public async Task<IActionResult> GetStudents([FromRoute] int id)
+    [HttpGet("{id:entityref}/students")]
+    public async Task<IActionResult> GetStudents([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TeacherClasses) is not { } id) return NotFound();
         try
         {
             var teacherId = User.GetUserId();
@@ -337,9 +345,11 @@ public class TeacherClassesController : ControllerBase
     }
 
     /// <summary>Fiche détaillée d'un élève de la classe : historique de ses tentatives de quiz (US-CLA-03).</summary>
-    [HttpGet("{id:int}/students/{studentId:entityref}/attempts")]
-    public async Task<IActionResult> GetStudentAttempts([FromRoute] int id, [FromRoute(Name = "studentId")] string studentIdRef)
+    [HttpGet("{id:entityref}/students/{studentId:entityref}/attempts")]
+    public async Task<IActionResult> GetStudentAttempts([FromRoute(Name = "id")] string idRef, [FromRoute(Name = "studentId")] string studentIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TeacherClasses) is not { } id) return NotFound();
         // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
         if (await HttpContext.ResolveUserRefAsync(studentIdRef) is not { } studentId) return NotFound();
         var teacherId = User.GetUserId();
@@ -369,9 +379,11 @@ public class TeacherClassesController : ControllerBase
         return Ok(new { data = result, success = true });
     }
 
-    [HttpPost("{id:int}/students")]
-    public async Task<IActionResult> AddStudent([FromRoute] int id, [FromBody] AddClassStudentRequest request)
+    [HttpPost("{id:entityref}/students")]
+    public async Task<IActionResult> AddStudent([FromRoute(Name = "id")] string idRef, [FromBody] AddClassStudentRequest request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TeacherClasses) is not { } id) return NotFound();
         try
         {
             var teacherId = User.GetUserId();
@@ -451,9 +463,11 @@ public class TeacherClassesController : ControllerBase
         }
     }
 
-    [HttpDelete("{id:int}/students/{studentId:entityref}")]
-    public async Task<IActionResult> RemoveStudent([FromRoute] int id, [FromRoute(Name = "studentId")] string studentIdRef)
+    [HttpDelete("{id:entityref}/students/{studentId:entityref}")]
+    public async Task<IActionResult> RemoveStudent([FromRoute(Name = "id")] string idRef, [FromRoute(Name = "studentId")] string studentIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TeacherClasses) is not { } id) return NotFound();
         // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle de lien qui suit est inchangé.
         if (await HttpContext.ResolveUserRefAsync(studentIdRef) is not { } studentId) return NotFound();
         try
@@ -485,9 +499,11 @@ public class TeacherClassesController : ControllerBase
 
     // ── Contenu assigné à la classe (Module 2, US-CAT-04) ─────────────────
 
-    [HttpGet("{id:int}/content")]
-    public async Task<IActionResult> GetAssignedContent([FromRoute] int id)
+    [HttpGet("{id:entityref}/content")]
+    public async Task<IActionResult> GetAssignedContent([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TeacherClasses) is not { } id) return NotFound();
         var teacherId = User.GetUserId();
         var klass = await _db.TeacherClasses.FirstOrDefaultAsync(c => c.Id == id && c.TeacherId == teacherId);
         if (klass == null) return StatusCode(403, new { success = false, error = "Classe non autorisée." });
@@ -520,9 +536,11 @@ public class TeacherClassesController : ControllerBase
     /// Lot 2 : le montant est débité dans le journal de portefeuille, sous
     /// verrou ; une assignation est refusée (402) si le solde ne la couvre pas.
     /// </summary>
-    [HttpPost("{id:int}/content")]
-    public async Task<IActionResult> AssignContent([FromRoute] int id, [FromBody] AssignClassContentRequest request)
+    [HttpPost("{id:entityref}/content")]
+    public async Task<IActionResult> AssignContent([FromRoute(Name = "id")] string idRef, [FromBody] AssignClassContentRequest request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TeacherClasses) is not { } id) return NotFound();
         try
         {
             var teacherId = User.GetUserId();
@@ -593,7 +611,7 @@ public class TeacherClassesController : ControllerBase
             _logger.LogInformation("Professeur {TeacherId} a assigné le contenu {SubjectId} à la classe {ClassId} ({Price} XAF)",
                 teacherId, subject.Id, id, priceCharged);
 
-            return Ok(new { data = new { assignment.Id, priceCharged }, success = true });
+            return Ok(new { data = new { assignment.Id, assignment.PublicId, priceCharged }, success = true });
         }
         catch (Exception ex)
         {
@@ -602,9 +620,12 @@ public class TeacherClassesController : ControllerBase
         }
     }
 
-    [HttpDelete("{id:int}/content/{contentId:int}")]
-    public async Task<IActionResult> UnassignContent([FromRoute] int id, [FromRoute] int contentId)
+    [HttpDelete("{id:entityref}/content/{contentId:entityref}")]
+    public async Task<IActionResult> UnassignContent([FromRoute(Name = "id")] string idRef, [FromRoute(Name = "contentId")] string contentIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TeacherClasses) is not { } id) return NotFound();
+        if (await HttpContext.ResolveRefAsync(contentIdRef, db => db.TeacherClassContents) is not { } contentId) return NotFound();
         var teacherId = User.GetUserId();
         var klass = await _db.TeacherClasses.FirstOrDefaultAsync(c => c.Id == id && c.TeacherId == teacherId);
         if (klass == null) return StatusCode(403, new { success = false, error = "Classe non autorisée." });

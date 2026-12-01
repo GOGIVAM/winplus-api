@@ -6,9 +6,12 @@ namespace Backend.Models.Entities;
 /// Entrée du cahier de textes d'une classe d'établissement : ce qui a été fait
 /// en cours et le travail à faire. Schéma posé par Migrations/SQL_ClassLogbook.sql.
 /// </summary>
-public class ClassLogbookEntry
+public class ClassLogbookEntry : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 5) : exposé à la place de l'entier, clé entière inchangée.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
     public int StudyGroupId { get; set; }
     public int AuthorUserId { get; set; }
 

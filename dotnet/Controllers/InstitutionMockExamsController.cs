@@ -1,3 +1,4 @@
+using Backend.Utils;
 using Backend.Data;
 using Backend.Extensions;
 using Backend.Models.Entities;
@@ -101,7 +102,7 @@ public class InstitutionMockExamsController : ControllerBase
                 var copies = await CopiesAsync(e, people.Select(p => p.UserId).ToList());
                 result.Add(new
                 {
-                    e.Id, e.Title, e.OpensAt, e.ClosesAt, e.DurationMinutes, e.ResultsPublishedAt, e.QuizId,
+                    e.Id, e.PublicId, e.Title, e.OpensAt, e.ClosesAt, e.DurationMinutes, e.ResultsPublishedAt, e.QuizId,
                     subject = e.Quiz?.Subject,
                     groups = groups.Select(id => new { id, name = groupNames.GetValueOrDefault(id) ?? "Classe" }),
                     expected = people.Count,
@@ -167,7 +168,7 @@ public class InstitutionMockExamsController : ControllerBase
                 new($"Ouvert du {exam.OpensAt.ToLocalTime():dd/MM à HH\\hmm} au {exam.ClosesAt.ToLocalTime():dd/MM à HH\\hmm}, durée {exam.DurationMinutes} min. Retrouve-le dans Mes devoirs.",
                     $"Open from {exam.OpensAt.ToLocalTime():dd/MM 'at' HH:mm} to {exam.ClosesAt.ToLocalTime():dd/MM 'at' HH:mm}, {exam.DurationMinutes} min long. Find it in My homework."),
                 exam.Id);
-            return Ok(new { data = new { exam.Id, students = people.Count }, success = true });
+            return Ok(new { data = new { exam.Id, exam.PublicId, students = people.Count }, success = true });
         }
         catch (Exception ex)
         {
@@ -176,9 +177,11 @@ public class InstitutionMockExamsController : ControllerBase
         }
     }
 
-    [HttpGet("{id:int}/ranking")]
-    public async Task<IActionResult> Ranking([FromRoute] int id)
+    [HttpGet("{id:entityref}/ranking")]
+    public async Task<IActionResult> Ranking([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.InstitutionMockExams) is not { } id) return NotFound();
         try
         {
             var me = User.GetUserId();
@@ -219,7 +222,7 @@ public class InstitutionMockExamsController : ControllerBase
             {
                 data = new
                 {
-                    e.Id, e.Title, e.OpensAt, e.ClosesAt, e.DurationMinutes, e.ResultsPublishedAt,
+                    e.Id, e.PublicId, e.Title, e.OpensAt, e.ClosesAt, e.DurationMinutes, e.ResultsPublishedAt,
                     expected = people.Count, submitted = copies.Count,
                     average = copies.Count == 0 ? (double?)null : Math.Round(copies.Values.Average(c => c.Score), 1),
                     ranking, absent, byClass, buckets,
@@ -234,9 +237,11 @@ public class InstitutionMockExamsController : ControllerBase
         }
     }
 
-    [HttpPost("{id:int}/publish")]
-    public async Task<IActionResult> Publish([FromRoute] int id)
+    [HttpPost("{id:entityref}/publish")]
+    public async Task<IActionResult> Publish([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.InstitutionMockExams) is not { } id) return NotFound();
         var me = User.GetUserId();
         if (User.GetUserRole() != "institution") return Forbid();
         var institutionId = await MyInstitutionIdAsync(me);
@@ -253,9 +258,11 @@ public class InstitutionMockExamsController : ControllerBase
         return Ok(new { success = true });
     }
 
-    [HttpDelete("{id:int}")]
-    public async Task<IActionResult> Delete([FromRoute] int id)
+    [HttpDelete("{id:entityref}")]
+    public async Task<IActionResult> Delete([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.InstitutionMockExams) is not { } id) return NotFound();
         var me = User.GetUserId();
         if (User.GetUserRole() != "institution") return Forbid();
         var institutionId = await MyInstitutionIdAsync(me);
@@ -307,7 +314,7 @@ public class InstitutionMockExamsController : ControllerBase
                 }
                 result.Add(new
                 {
-                    e.Id, e.Title, e.OpensAt, e.ClosesAt, e.DurationMinutes, e.QuizId, subject = e.Quiz?.Subject,
+                    e.Id, e.PublicId, e.Title, e.OpensAt, e.ClosesAt, e.DurationMinutes, e.QuizId, subject = e.Quiz?.Subject,
                     status, published = e.ResultsPublishedAt != null, score, rank, total, average = classAverage,
                 });
             }

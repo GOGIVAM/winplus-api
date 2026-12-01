@@ -24,9 +24,12 @@ namespace Backend.Models.Entities;
 /// Status: pending | accepted | rejected (le Stage précise à quelle étape le
 /// statut "pending" se trouve).
 /// </summary>
-public class TeacherStudentAccessRequest
+public class TeacherStudentAccessRequest : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 5) : exposé à la place de l'entier, clé entière inchangée.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
 
     [Required]
     public int TeacherId { get; set; }

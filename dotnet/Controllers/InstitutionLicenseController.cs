@@ -1,3 +1,4 @@
+using Backend.Utils;
 using Backend.Data;
 using Backend.Extensions;
 using Backend.Models.Entities;
@@ -80,7 +81,7 @@ public class InstitutionLicenseController : ControllerBase
             },
             seats = license.Seats.Where(s => s.ReleasedAt == null).OrderBy(s => s.Kind).ThenBy(s => s.AssignedAt).Select(s => new
             {
-                s.Id, s.Kind, s.UserId, s.AssignedAt,
+                s.Id, s.PublicId, s.Kind, s.UserId, s.AssignedAt,
                 name = names.TryGetValue(s.UserId, out var n) ? (string.IsNullOrWhiteSpace(n.Name) ? n.Email : n.Name) : null,
             }),
             trialAvailable = false,
@@ -120,7 +121,7 @@ public class InstitutionLicenseController : ControllerBase
         try
         {
             var l = await _licenses.PurchaseAsync(User.GetUserId(), institutionId, req.StudentSeats, req.Term, req.PromoCode, req.AutoRenew);
-            return Ok(new { id = l.Id, endDate = l.EndDate, amount = l.TotalPriceTtc, message = $"Licence active jusqu'au {l.EndDate:dd/MM/yyyy}." });
+            return Ok(new { id = l.Id, publicId = l.PublicId, endDate = l.EndDate, amount = l.TotalPriceTtc, message = $"Licence active jusqu'au {l.EndDate:dd/MM/yyyy}." });
         }
         catch (LicenseException ex) { return Fail(ex); }
     }
@@ -133,7 +134,7 @@ public class InstitutionLicenseController : ControllerBase
         try
         {
             var l = await _licenses.StartTrialAsync(User.GetUserId(), institutionId, req?.PromoCode);
-            return Ok(new { id = l.Id, endDate = l.EndDate, seats = l.StudentSeats, message = $"Licence d'essai ouverte jusqu'au {l.EndDate:dd/MM/yyyy} ({l.StudentSeats} sièges)." });
+            return Ok(new { id = l.Id, publicId = l.PublicId, endDate = l.EndDate, seats = l.StudentSeats, message = $"Licence d'essai ouverte jusqu'au {l.EndDate:dd/MM/yyyy} ({l.StudentSeats} sièges)." });
         }
         catch (LicenseException ex) { return Fail(ex); }
     }
@@ -147,9 +148,11 @@ public class InstitutionLicenseController : ControllerBase
         catch (LicenseException ex) { return Fail(ex); }
     }
 
-    [HttpDelete("seats/{seatId:int}")]
-    public async Task<IActionResult> Release(int seatId)
+    [HttpDelete("seats/{seatId:entityref}")]
+    public async Task<IActionResult> Release([FromRoute(Name = "seatId")] string seatIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(seatIdRef, db => db.Set<InstitutionSeat>()) is not { } seatId) return NotFound();
         var iid = await InstitutionIdAsync();
         if (iid is not int institutionId) return NotFound(new { error = "Compte non rattaché à un établissement." });
         try { await _licenses.ReleaseSeatAsync(institutionId, seatId); return Ok(new { success = true }); }
@@ -207,13 +210,13 @@ public class AdminLicensesController : ControllerBase
         var rows = await _db.InstitutionLicenses.AsNoTracking().OrderByDescending(l => l.CreatedAt).Take(500)
             .Select(l => new
             {
-                l.Id, l.InstitutionId, institution = l.Institution != null ? l.Institution.Name : null, l.Tier, l.Status, l.Term,
+                l.Id, l.PublicId, l.InstitutionId, institution = l.Institution != null ? l.Institution.Name : null, l.Tier, l.Status, l.Term,
                 l.StartDate, l.EndDate, l.StudentSeats, l.TeacherSeats, l.PricePerSeatTtc, l.TotalPriceTtc, l.IsNegotiated, l.AutoRenew,
                 studentSeatsUsed = l.Seats.Count(s => s.Kind == SeatKinds.Student && s.ReleasedAt == null),
                 teacherSeatsUsed = l.Seats.Count(s => s.Kind == SeatKinds.Teacher && s.ReleasedAt == null),
             }).ToListAsync();
         var institutions = await _db.Institutions.AsNoTracking().Where(i => !i.IsDeleted).OrderBy(i => i.Name)
-            .Select(i => new { i.Id, i.Name }).ToListAsync();
+            .Select(i => new { i.Id, i.PublicId, i.Name }).ToListAsync();
         return Ok(new { licenses = rows, institutions });
     }
 
@@ -227,15 +230,17 @@ public class AdminLicensesController : ControllerBase
                 req.StartDate, req.EndDate, req.ChargeWallet, req.Notes);
             await this.AuditAsync(_audit, AdminAuditActions.LicenseCreated, "InstitutionLicense", l.Id, $"établissement {l.InstitutionId}",
                 after: new { l.StudentSeats, l.TeacherSeats, l.PricePerSeatTtc, l.StartDate, l.EndDate, req.ChargeWallet }, reason: req.Reason);
-            return Ok(new { id = l.Id });
+            return Ok(new { id = l.Id, publicId = l.PublicId });
         }
         catch (LicenseException ex) { return StatusCode(ex.StatusCode, new { error = ex.Message }); }
     }
 
     /// <summary>Met fin à une licence (sièges libérés de fait), avec motif.</summary>
-    [HttpPost("{id:int}/end")]
-    public async Task<IActionResult> End(int id, [FromBody] AdminReasonBody body)
+    [HttpPost("{id:entityref}/end")]
+    public async Task<IActionResult> End([FromRoute(Name = "id")] string idRef, [FromBody] AdminReasonBody body)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.InstitutionLicenses) is not { } id) return NotFound();
         if (string.IsNullOrWhiteSpace(body?.Reason) || body.Reason.Trim().Length < 3) return BadRequest(new { error = "Motif obligatoire." });
         var l = await _db.InstitutionLicenses.FirstOrDefaultAsync(x => x.Id == id);
         if (l == null) return NotFound(new { error = "Licence introuvable." });

@@ -1,3 +1,4 @@
+using Backend.Utils;
 using System.Net.Http;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -112,11 +113,13 @@ public class InstitutionController : ControllerBase
         }
     }
 
-    [HttpGet("{id}")]
+    [HttpGet("{id:entityref}")]
     [ProducesResponseType(typeof(Institution), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> GetById(int id)
+    public async Task<IActionResult> GetById([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.Institutions) is not { } id) return NotFound();
         try
         {
             var institution = await _institutionService.GetInstitutionByIdAsync(id);
@@ -158,10 +161,12 @@ public class InstitutionController : ControllerBase
     }
 
     /// <summary>Benchmarking anonyme vs national  proxy vers Python FastAPI</summary>
-    [HttpGet("{institutionId}/benchmark")]
+    [HttpGet("{institutionId:entityref}/benchmark")]
     [Authorize]
-    public async Task<IActionResult> Benchmark(int institutionId, [FromQuery] string? studentIds = null)
+    public async Task<IActionResult> Benchmark([FromRoute(Name = "institutionId")] string institutionIdRef, [FromQuery] string? studentIds = null)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(institutionIdRef, db => db.Institutions) is not { } institutionId) return NotFound();
         try
         {
             var (refusal, instUser) = await InstitutionAiGateAsync();
@@ -208,10 +213,12 @@ public class InstitutionController : ControllerBase
     }
 
     /// <summary>Détection des étudiants à risque  proxy vers Python FastAPI</summary>
-    [HttpGet("{institutionId}/at-risk-students")]
+    [HttpGet("{institutionId:entityref}/at-risk-students")]
     [Authorize]
-    public async Task<IActionResult> AtRiskStudents(int institutionId, [FromQuery] string? studentIds = null)
+    public async Task<IActionResult> AtRiskStudents([FromRoute(Name = "institutionId")] string institutionIdRef, [FromQuery] string? studentIds = null)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(institutionIdRef, db => db.Institutions) is not { } institutionId) return NotFound();
         try
         {
             var (refusal, instUser) = await InstitutionAiGateAsync();
