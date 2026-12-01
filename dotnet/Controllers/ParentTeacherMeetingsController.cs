@@ -1,3 +1,4 @@
+using Backend.Utils;
 using Backend.Data;
 using Backend.Extensions;
 using Backend.Models.Entities;
@@ -83,8 +84,8 @@ public class ParentTeacherMeetingsController : ControllerBase
                 var b = booked.FirstOrDefault(m => m.SlotId == s.Id);
                 return new
                 {
-                    s.Id, s.StartsAt, s.DurationMinutes, s.Mode, s.Location,
-                    meeting = b == null ? null : new { b.Id, parent = Name(b.Parent), child = Name(b.Child), b.Topic },
+                    s.Id, s.PublicId, s.StartsAt, s.DurationMinutes, s.Mode, s.Location,
+                    meeting = b == null ? null : new { b.Id, b.PublicId, parent = Name(b.Parent), child = Name(b.Child), b.Topic },
                 };
             }),
             success = true,
@@ -118,9 +119,11 @@ public class ParentTeacherMeetingsController : ControllerBase
         return Ok(new { data = new { created = req.Count }, success = true });
     }
 
-    [HttpDelete("slots/{id:int}")]
-    public async Task<IActionResult> DeleteSlot([FromRoute] int id)
+    [HttpDelete("slots/{id:entityref}")]
+    public async Task<IActionResult> DeleteSlot([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.TeacherMeetingSlots) is not { } id) return NotFound();
         var me = User.GetUserId();
         var slot = await _db.TeacherMeetingSlots.FirstOrDefaultAsync(s => s.Id == id && s.TeacherUserId == me && !s.IsDeleted);
         if (slot == null) return NotFound(new { error = "Créneau introuvable." });
@@ -168,9 +171,11 @@ public class ParentTeacherMeetingsController : ControllerBase
         return Ok(new { data = list, success = true });
     }
 
-    [HttpGet("teachers/{teacherId:int}/slots")]
-    public async Task<IActionResult> FreeSlots([FromRoute] int teacherId)
+    [HttpGet("teachers/{teacherId:entityref}/slots")]
+    public async Task<IActionResult> FreeSlots([FromRoute(Name = "teacherId")] string teacherIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveUserRefAsync(teacherIdRef) is not { } teacherId) return NotFound();
         var me = User.GetUserId();
         if ((await SharedChildrenAsync(me, teacherId)).Count == 0) return NotFound(new { error = "Enseignant introuvable." });
         var now = DateTime.UtcNow;
@@ -178,7 +183,7 @@ public class ParentTeacherMeetingsController : ControllerBase
             .Where(s => s.TeacherUserId == teacherId && !s.IsDeleted && s.StartsAt > now
                         && !_db.ParentTeacherMeetings.Any(m => m.SlotId == s.Id && m.Status == "booked"))
             .OrderBy(s => s.StartsAt).Take(60)
-            .Select(s => new { s.Id, s.StartsAt, s.DurationMinutes, s.Mode, s.Location }).ToListAsync();
+            .Select(s => new { s.Id, s.PublicId, s.StartsAt, s.DurationMinutes, s.Mode, s.Location }).ToListAsync();
         return Ok(new { data = slots, success = true });
     }
 
@@ -237,9 +242,11 @@ public class ParentTeacherMeetingsController : ControllerBase
         });
     }
 
-    [HttpPost("{id:int}/cancel")]
-    public async Task<IActionResult> Cancel([FromRoute] int id)
+    [HttpPost("{id:entityref}/cancel")]
+    public async Task<IActionResult> Cancel([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.ParentTeacherMeetings) is not { } id) return NotFound();
         var me = User.GetUserId();
         var m = await _db.ParentTeacherMeetings.Include(x => x.Slot).Include(x => x.Parent).Include(x => x.Teacher)
             .FirstOrDefaultAsync(x => x.Id == id && x.Status == "booked" && (x.ParentUserId == me || x.TeacherUserId == me));

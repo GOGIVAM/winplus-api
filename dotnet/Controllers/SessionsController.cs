@@ -1,3 +1,4 @@
+using Backend.Utils;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Backend.Extensions;
@@ -42,17 +43,21 @@ public class SessionsController : ControllerBase
         return Ok(new { data = sessions, success = true });
     }
 
-    [HttpGet("{id:int}")]
-    public async Task<IActionResult> Get(int id)
+    [HttpGet("{id:entityref}")]
+    public async Task<IActionResult> Get([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.Sessions) is not { } id) return NotFound();
         var session = await _service.GetByIdAsync(id, User.GetUserId());
         return session == null ? NotFound(new { success = false, error = "Session introuvable." }) : Ok(new { data = session, success = true });
     }
 
     /// <summary>Annulation avec notification et remboursement automatiques (US-SES-03).</summary>
-    [HttpPost("{id:int}/cancel")]
-    public async Task<IActionResult> Cancel(int id, [FromBody] CancelSessionRequestDto request)
+    [HttpPost("{id:entityref}/cancel")]
+    public async Task<IActionResult> Cancel([FromRoute(Name = "id")] string idRef, [FromBody] CancelSessionRequestDto request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.Sessions) is not { } id) return NotFound();
         try
         {
             var teacherId = User.GetUserId();
@@ -63,9 +68,11 @@ public class SessionsController : ControllerBase
         catch (InvalidOperationException ex) { return BadRequest(new { success = false, error = ex.Message }); }
     }
 
-    [HttpPost("{id:int}/enroll")]
-    public async Task<IActionResult> Enroll(int id, [FromBody] EnrollSessionRequestDto request)
+    [HttpPost("{id:entityref}/enroll")]
+    public async Task<IActionResult> Enroll([FromRoute(Name = "id")] string idRef, [FromBody] EnrollSessionRequestDto request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.Sessions) is not { } id) return NotFound();
         try
         {
             var studentId = User.GetUserId();
@@ -82,9 +89,11 @@ public class SessionsController : ControllerBase
     /// texte (copié depuis l'outil de visio externe, ou saisie de mémoire),
     /// WinAI la structure plutôt que de "transcrire" un flux qu'elle n'a pas.
     /// </summary>
-    [HttpPost("{id:int}/summarize")]
-    public async Task<IActionResult> Summarize(int id, [FromBody] GenerateSessionSummaryRequestDto request, CancellationToken ct)
+    [HttpPost("{id:entityref}/summarize")]
+    public async Task<IActionResult> Summarize([FromRoute(Name = "id")] string idRef, [FromBody] GenerateSessionSummaryRequestDto request, CancellationToken ct)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.Sessions) is not { } id) return NotFound();
         // Audit des accès du 30/11 : {id} n'était jamais lu, tout compte consommait l'aide WinAI avec un identifiant
         // quelconque. La séance doit exister et appartenir au professeur, avant tout débit.
         if (!await _service.IsCreatedByAsync(User.GetUserId(), id))
@@ -103,9 +112,11 @@ public class SessionsController : ControllerBase
     }
 
     /// <summary>Enregistre le résumé édité par le professeur avant envoi.</summary>
-    [HttpPut("{id:int}/summary")]
-    public async Task<IActionResult> UpdateSummary(int id, [FromBody] UpdateSessionSummaryRequestDto request)
+    [HttpPut("{id:entityref}/summary")]
+    public async Task<IActionResult> UpdateSummary([FromRoute(Name = "id")] string idRef, [FromBody] UpdateSessionSummaryRequestDto request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.Sessions) is not { } id) return NotFound();
         try
         {
             var teacherId = User.GetUserId();

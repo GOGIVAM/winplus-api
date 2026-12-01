@@ -35,7 +35,7 @@ namespace Backend.Tests
                 },
             };
 
-            var res = await ctl.Summarize(42, new GenerateSessionSummaryRequestDto { TranscriptText = "texte" }, CancellationToken.None);
+            var res = await ctl.Summarize("42", new GenerateSessionSummaryRequestDto { TranscriptText = "texte" }, CancellationToken.None);
 
             Assert.IsType<NotFoundObjectResult>(res);
             http.VerifyNoOtherCalls();

@@ -3,9 +3,12 @@ using System.ComponentModel.DataAnnotations;
 namespace Backend.Models.Entities;
 
 /// <summary>Créneau de rendez-vous publié par un enseignant (Migrations/SQL_ParentTeacherMeetings.sql).</summary>
-public class TeacherMeetingSlot
+public class TeacherMeetingSlot : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 4b) : exposé à la place de l'entier, clé entière inchangée.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
     public int TeacherUserId { get; set; }
     public DateTime StartsAt { get; set; }
     public int DurationMinutes { get; set; } = 15;
@@ -18,9 +21,12 @@ public class TeacherMeetingSlot
 }
 
 /// <summary>Rendez-vous réservé par un parent sur un créneau d'enseignant.</summary>
-public class ParentTeacherMeeting
+public class ParentTeacherMeeting : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 4b) : exposé à la place de l'entier, clé entière inchangée.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
     public int SlotId { get; set; }
     public int TeacherUserId { get; set; }
     public int ParentUserId { get; set; }

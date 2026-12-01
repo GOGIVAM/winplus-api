@@ -436,6 +436,7 @@ public class AssignmentService : IAssignmentService
         return new AssignmentDto
         {
             Id = a.Id,
+            PublicId = a.PublicId,
             Title = a.Title,
             StatementText = a.StatementText,
             RubricJson = forStudent ? null : a.RubricJson,

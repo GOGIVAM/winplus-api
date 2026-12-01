@@ -5,9 +5,12 @@ namespace Backend.Models.Entities;
 /// (Module 5). Distincte de TutorBooking (Module 1/6, cours particulier
 /// 1-à-1) : une Session est ouverte à plusieurs élèves inscrits.
 /// </summary>
-public class Session
+public class Session : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 4b) : exposé à la place de l'entier, clé entière inchangée.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
 
     public string Title { get; set; } = string.Empty;
 

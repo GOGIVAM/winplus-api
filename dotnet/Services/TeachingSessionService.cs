@@ -313,6 +313,7 @@ public class TeachingSessionService : ITeachingSessionService
         return new TeachingSessionDto
         {
             Id = s.Id,
+            PublicId = s.PublicId,
             Title = s.Title,
             Description = s.Description,
             Type = s.Type,

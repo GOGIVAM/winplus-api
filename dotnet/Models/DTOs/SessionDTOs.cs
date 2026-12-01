@@ -20,6 +20,8 @@ public class CreateSessionRequestDto
 public class TeachingSessionDto
 {
     public int Id { get; set; }
+    /// <summary>Identifiant public (plan UUID, lot 4b).</summary>
+    public Guid PublicId { get; set; }
     public string Title { get; set; } = null!;
     public string? Description { get; set; }
     public string Type { get; set; } = null!;

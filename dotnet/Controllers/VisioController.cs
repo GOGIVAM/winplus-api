@@ -1,3 +1,4 @@
+using Backend.Utils;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -442,9 +443,11 @@ public class VisioController : ControllerBase
     }
 
     /// <summary>Supprime un enregistrement (animateur), fichier compris.</summary>
-    [HttpDelete("enregistrements/{enregistrementId:int}")]
-    public async Task<IActionResult> SupprimerEnregistrement(int enregistrementId)
+    [HttpDelete("enregistrements/{enregistrementId:entityref}")]
+    public async Task<IActionResult> SupprimerEnregistrement([FromRoute(Name = "enregistrementId")] string enregistrementIdRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(enregistrementIdRef, db => db.VisioEnregistrements) is not { } enregistrementId) return NotFound();
         var me = User.GetUserId();
         var e = await _db.VisioEnregistrements.FirstOrDefaultAsync(x => x.Id == enregistrementId && !x.IsDeleted);
         if (e == null) return Introuvable();
@@ -490,7 +493,7 @@ public class VisioController : ControllerBase
         var seances = await _db.Sessions.AsNoTracking()
             .Where(s => !s.IsDeleted && s.Type == "live" && s.Status != "cancelled" && s.EndDate >= depuis && s.StartDate <= jusqua
                 && (s.CreatedBy == me || _db.SessionEnrollments.Any(e => e.SessionId == s.Id && eleves.Contains(e.StudentId) && e.PaymentStatus != "refunded")))
-            .Select(s => new { s.Id, s.Title, s.Subject, s.StartDate, s.EndDate, s.CreatedBy })
+            .Select(s => new { s.Id, s.PublicId, s.Title, s.Subject, s.StartDate, s.EndDate, s.CreatedBy })
             .ToListAsync();
         var idsSeances = seances.Select(s => s.Id).ToList();
         var inscriptions = await _db.SessionEnrollments.AsNoTracking()
@@ -529,7 +532,7 @@ public class VisioController : ControllerBase
             var paiement = role == "participant" ? mienne!.PaymentStatus : role == "enfant" ? enfant?.PaymentStatus : null;
             liste.Add(new
             {
-                type = "seance", id = s.Id, titre = s.Title, matiere = s.Subject, debut, fin, role,
+                type = "seance", id = s.Id, publicId = s.PublicId, titre = s.Title, matiere = s.Subject, debut, fin, role,
                 animateur = Nom(s.CreatedBy), enfant = role == "enfant" ? Nom(enfant?.StudentId) : null,
                 enAttentePaiement = paiement == "pending",
                 etat = Etat(debut, fin, now), enregistrements = Enreg("seance", s.Id),
@@ -619,9 +622,11 @@ public class VisioController : ControllerBase
     /// Fiche d'une séance d'enseignement en direct pour tout utilisateur connecté (lien partagé /sessions/:id) :
     /// de quoi s'inscrire puis entrer dans la salle. Ne renvoie ni recettes ni transcription.
     /// </summary>
-    [HttpGet("seance/{id:int}")]
-    public async Task<IActionResult> FicheSeance(int id)
+    [HttpGet("seance/{id:entityref}")]
+    public async Task<IActionResult> FicheSeance([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.Sessions) is not { } id) return NotFound();
         var me = User.GetUserId();
         var s = await _db.Sessions.AsNoTracking()
             .Where(x => x.Id == id && !x.IsDeleted && x.Type == "live")

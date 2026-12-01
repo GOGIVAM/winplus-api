@@ -1,3 +1,4 @@
+using Backend.Utils;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -94,18 +95,22 @@ public class AssignmentsController : ControllerBase
         return Ok(new { data = assignments, success = true });
     }
 
-    [HttpGet("{id:int}")]
-    public async Task<IActionResult> Get(int id)
+    [HttpGet("{id:entityref}")]
+    public async Task<IActionResult> Get([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.Assignments) is not { } id) return NotFound();
         var teacherId = User.GetUserId();
         var assignment = await _service.GetAssignmentAsync(teacherId, id);
         return assignment == null ? NotFound(new { success = false, error = "Devoir introuvable." }) : Ok(new { data = assignment, success = true });
     }
 
     /// <summary>Module 9 : dépose ou remplace le corrigé de référence (texte et/ou fichier), facultatif et modifiable après la création du devoir.</summary>
-    [HttpPatch("{id:int}/reference-answer")]
-    public async Task<IActionResult> SetReferenceAnswer(int id, [FromBody] SetReferenceAnswerRequest request)
+    [HttpPatch("{id:entityref}/reference-answer")]
+    public async Task<IActionResult> SetReferenceAnswer([FromRoute(Name = "id")] string idRef, [FromBody] SetReferenceAnswerRequest request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.Assignments) is not { } id) return NotFound();
         try
         {
             var teacherId = User.GetUserId();
@@ -116,9 +121,11 @@ public class AssignmentsController : ControllerBase
     }
 
     /// <summary>Copie papier scannée par le professeur (US-COR-01, flux "upload professeur").</summary>
-    [HttpPost("{id:int}/submissions")]
-    public async Task<IActionResult> UploadSubmission(int id, [FromBody] TeacherUploadSubmissionRequestDto request)
+    [HttpPost("{id:entityref}/submissions")]
+    public async Task<IActionResult> UploadSubmission([FromRoute(Name = "id")] string idRef, [FromBody] TeacherUploadSubmissionRequestDto request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.Assignments) is not { } id) return NotFound();
         try
         {
             var teacherId = User.GetUserId();
@@ -130,9 +137,11 @@ public class AssignmentsController : ControllerBase
     }
 
     /// <summary>Alertes de similarité entre copies pour ce devoir (US-COR-03).</summary>
-    [HttpGet("{id:int}/similarity")]
-    public async Task<IActionResult> GetSimilarity(int id)
+    [HttpGet("{id:entityref}/similarity")]
+    public async Task<IActionResult> GetSimilarity([FromRoute(Name = "id")] string idRef)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.Assignments) is not { } id) return NotFound();
         try
         {
             var teacherId = User.GetUserId();

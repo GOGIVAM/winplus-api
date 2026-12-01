@@ -1,3 +1,4 @@
+using Backend.Utils;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -42,9 +43,11 @@ public class StudentController : ControllerBase
     }
 
     /// <summary>Soumet une copie pour un devoir (texte et/ou fichier déjà uploadé).</summary>
-    [HttpPost("assignments/{id:int}/submit")]
-    public async Task<IActionResult> SubmitAssignment(int id, [FromBody] StudentSubmitRequestDto request)
+    [HttpPost("assignments/{id:entityref}/submit")]
+    public async Task<IActionResult> SubmitAssignment([FromRoute(Name = "id")] string idRef, [FromBody] StudentSubmitRequestDto request)
     {
+        // Plan UUID : l'entier ou l'identifiant public est accepté ; le contrôle d'accès qui suit est inchangé.
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.Assignments) is not { } id) return NotFound();
         try
         {
             var studentId = User.GetUserId();

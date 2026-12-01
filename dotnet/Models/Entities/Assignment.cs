@@ -8,9 +8,12 @@ namespace Backend.Models.Entities;
 /// Porte l'énoncé (texte) utilisé pour générer le barème WinAI (US-COR-05),
 /// réutilisé ensuite pendant chaque session de correction des copies.
 /// </summary>
-public class Assignment
+public class Assignment : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 4b) : exposé à la place de l'entier, clé entière inchangée.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
 
     public int TeacherId { get; set; }
 

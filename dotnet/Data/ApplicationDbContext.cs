@@ -1960,6 +1960,11 @@ modelBuilder.Entity<Exam>(entity =>
         modelBuilder.Entity<ChatGroup>().HasPublicId(); // plan UUID, lot 4a
         modelBuilder.Entity<ChatGroupMessage>().HasPublicId(); // plan UUID, lot 4a
         modelBuilder.Entity<StudyGroup>().HasPublicId(); // plan UUID, lot 4a
+        modelBuilder.Entity<Assignment>().HasPublicId(); // plan UUID, lot 4b
+        modelBuilder.Entity<Session>().HasPublicId(); // plan UUID, lot 4b
+        modelBuilder.Entity<TeacherMeetingSlot>().HasPublicId(); // plan UUID, lot 4b
+        modelBuilder.Entity<ParentTeacherMeeting>().HasPublicId(); // plan UUID, lot 4b
+        modelBuilder.Entity<VisioEnregistrement>().HasPublicId(); // plan UUID, lot 4b
         modelBuilder.Entity<Institution>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<PricingPlan>().HasQueryFilter(e => !e.IsDeleted);
         modelBuilder.Entity<Announcement>().HasQueryFilter(e => !e.IsDeleted);

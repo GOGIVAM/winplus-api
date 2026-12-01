@@ -27,9 +27,12 @@ public class VisioPresence
 /// dans le stockage privé S3 (préfixe private/visio/). Lisible par l'animateur et les participants de la
 /// séance, par lien temporaire. Schéma posé par Migrations/SQL_Visio.sql.
 /// </summary>
-public class VisioEnregistrement
+public class VisioEnregistrement : IHasPublicId
 {
     public int Id { get; set; }
+
+    /// <summary>Identifiant public (plan UUID, lot 4b) : exposé à la place de l'entier, clé entière inchangée.</summary>
+    public Guid PublicId { get; set; } = Guid.NewGuid();
     public string Type { get; set; } = "seance";
     public int RefId { get; set; }
     public int UploadedByUserId { get; set; }

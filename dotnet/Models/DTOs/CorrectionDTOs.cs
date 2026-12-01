@@ -24,6 +24,8 @@ public class CreateAssignmentRequestDto
 public class AssignmentDto
 {
     public int Id { get; set; }
+    /// <summary>Identifiant public (plan UUID, lot 4b).</summary>
+    public Guid PublicId { get; set; }
     public string Title { get; set; } = null!;
     public string? StatementText { get; set; }
     public string? RubricJson { get; set; }
