@@ -18,7 +18,7 @@ from services.prompt_builder import build_system_prompt, UserContext, detect_lan
 from services.rag_chat_bridge import build_rag_context_block, build_sources_context_block
 from services.attachment_processor import process_chat_attachment_async
 from services.ai_quota import check_quota
-from sqlalchemy import text as sql_text
+from sqlalchemy import or_, text as sql_text
 from auth import verify_token, require_user_or_service, UserTokenData
 from schemas import ChatRequest, ChatResponse, ChatbotHealthResponse, ChatMessage, ChatbotContextRequest
 from database import (
@@ -509,6 +509,177 @@ def _tutor_attachments(tutor_request: Optional[Dict[str, Any]]) -> Optional[list
     return [{"type": "tutors", "data": json.dumps(tutors[:5], ensure_ascii=False, default=str)}]
 
 
+# ── Conseils de préparation d'examen (01/12/2026) ──────────────────────────
+# Un élève qui demande « comment préparer mon BAC ? » recevait des conseils
+# génériques : WinAI ne connaissait ni son examen, ni sa date, ni son plan du
+# Coach d'examen, ni les annales WinPlus de cet examen. On les ajoute à la
+# consigne quand la demande porte sur la préparation d'un examen.
+
+_EXAM_WORDS = (r"examens?|exams?|bac\b|baccalaur[ée]at|bepc|probatoire|concours|cep\b|cepe|gce|o[ -]?levels?"
+               r"|a[ -]?levels?|brevet|compositions?|[ée]preuves?")
+_EXAM_PREP_HINT = re.compile(
+    rf"\b(pr[ée]par\w*|r[ée]vis\w*|organis\w*|planning|m[ée]thode|conseils?|r[ée]ussir|stress\w*|"
+    rf"passe[rz]?|prepar\w*|study|revis\w*|pass)\W+(?:\w+\W+){{0,6}}?\b({_EXAM_WORDS})"
+    rf"|\b({_EXAM_WORDS})\W+(?:\w+\W+){{0,6}}?(pr[ée]par\w*|r[ée]vis\w*|r[ée]ussir|approche|arrive|stress\w*|conseils?)"
+    rf"|plan de r[ée]vision|exam prep|study plan",
+    re.I,
+)
+_EXAM_STOPWORDS = {"concours", "examen", "exam", "entrée", "entree", "session", "officiel", "national",
+                   "du", "de", "des", "la", "le", "les", "d'entrée", "pour", "en"}
+_ACTIVITY_LABELS = {"revision": "révision du cours", "quiz": "quiz", "adaptive_quiz": "quiz adaptatif",
+                    "rest": "repos"}
+
+
+def _is_exam_prep_request(message: str) -> bool:
+    return bool(_EXAM_PREP_HINT.search(message or ""))
+
+
+def _exam_keyword(exam: Optional[str]) -> Optional[str]:
+    """Mot qui identifie l'examen dans le catalogue (« BAC C 2027 » → « BAC », « Concours ENSP » → « ENSP »)."""
+    for w in re.findall(r"[\w'’-]+", exam or ""):
+        if len(w) >= 3 and w.lower() not in _EXAM_STOPWORDS and not w.isdigit():
+            return w
+    return None
+
+
+def _plan_days(plan_json: Any) -> list:
+    data = plan_json
+    if isinstance(data, str):
+        try:
+            data = json.loads(data)
+        except ValueError:
+            return []
+    if not isinstance(data, dict):
+        return []
+    days = []
+    for week in data.get("weeks") or []:
+        if isinstance(week, dict):
+            days.extend(d for d in (week.get("days") or []) if isinstance(d, dict))
+    return days
+
+
+def _load_exam_prep_data(user_id: int, today=None) -> Dict[str, Any]:
+    """Examen visé, plan actif du Coach d'examen et annales WinPlus de cet examen, pour un élève."""
+    from datetime import date as _date
+    today = today or _date.today()
+    out: Dict[str, Any] = {"target_exam": None, "level": None, "series": None, "plan": None, "annales": []}
+    try:
+        db = Database()
+        session = db.SessionLocal()
+        try:
+            from database import ExamCoachDayCompletionNet
+            user = session.query(User).filter(User.Id == user_id).first()
+            if user is not None:
+                out["target_exam"] = (getattr(user, "TargetExam", None) or "").strip() or None
+                out["level"] = (getattr(user, "Level", None) or "").strip() or None
+                out["series"] = (getattr(user, "Specialization", None) or "").strip() or None
+
+            plan = (
+                session.query(ExamCoachPlanNet)
+                .filter(ExamCoachPlanNet.UserId == user_id, ExamCoachPlanNet.IsActive == True)  # noqa: E712
+                .order_by(ExamCoachPlanNet.Id.desc())
+                .first()
+            )
+            if plan is not None and plan.ExamDate is not None:
+                exam_day = plan.ExamDate.date() if hasattr(plan.ExamDate, "date") else plan.ExamDate
+                days = _plan_days(getattr(plan, "PlanJson", None))
+                done = {
+                    r.DayNumber for r in
+                    session.query(ExamCoachDayCompletionNet.DayNumber)
+                    .filter(ExamCoachDayCompletionNet.PlanId == plan.Id).all()
+                }
+                iso = today.isoformat()
+                due = [d for d in days if str(d.get("date", "")) < iso and d.get("activity_type") != "rest"]
+                upcoming = [d for d in days if str(d.get("date", "")) >= iso][:7]
+                out["plan"] = {
+                    "exam_type": plan.ExamType,
+                    "exam_date": exam_day,
+                    "days_left": (exam_day - today).days,
+                    "hours_per_day": float(plan.HoursPerDay) if getattr(plan, "HoursPerDay", None) else None,
+                    "due": len(due),
+                    "done_of_due": sum(1 for d in due if d.get("day") in done),
+                    "upcoming": upcoming,
+                }
+
+            keyword = _exam_keyword(out["plan"]["exam_type"] if out["plan"] else out["target_exam"])
+            if keyword:
+                rows = (
+                    session.query(Subject.Id, Subject.Title, Exam.ExamType, Exam.Level, Exam.Year)
+                    .join(Exam, (Exam.SubjectId == Subject.Id) & (Exam.IsDeleted == False))  # noqa: E712
+                    .filter(Subject.IsPublished == True, Subject.IsDeleted == False,  # noqa: E712
+                            or_(Exam.ExamType.ilike(f"%{keyword}%"), Subject.Title.ilike(f"%{keyword}%")))
+                    .order_by(Exam.Year.desc(), Subject.EnrollmentCount.desc())
+                    .limit(16)
+                    .all()
+                )
+                seen = set()
+                for r in rows:
+                    if r.Id in seen:
+                        continue
+                    seen.add(r.Id)
+                    meta = [x for x in (r.ExamType, r.Level, str(r.Year) if r.Year else None) if x]
+                    out["annales"].append(f"{r.Title} ({', '.join(meta)})" if meta else r.Title)
+                    if len(out["annales"]) >= 8:
+                        break
+        finally:
+            session.close()
+    except Exception as e:
+        logger.warning(f"Could not load exam prep data for user {user_id}: {e}")
+    return out
+
+
+def _exam_prep_block(data: Dict[str, Any]) -> str:
+    """Consigne de WinAI pour conseiller l'élève sur la préparation de SON examen."""
+    lines = ["", "", "[Préparation d'examen : données de l'élève]"]
+    plan = data.get("plan")
+    target = data.get("target_exam")
+    profile = ", ".join(x for x in (data.get("level"), data.get("series")) if x)
+    if profile:
+        lines.append(f"Classe et série : {profile}")
+    if plan:
+        d = plan["exam_date"]
+        left = plan["days_left"]
+        when = (f"dans {left} jour{'s' if left > 1 else ''}" if left > 0
+                else "aujourd'hui" if left == 0 else f"date passée depuis {-left} jour(s)")
+        rythme = f", {plan['hours_per_day']:g} h par jour" if plan.get("hours_per_day") else ""
+        lines.append(f"Plan du Coach d'examen : {plan['exam_type']} le {d.strftime('%d/%m/%Y')} ({when}){rythme}")
+        if plan["due"]:
+            lines.append(f"Séances déjà prévues : {plan['done_of_due']} faite(s) sur {plan['due']}")
+        nxt = [f"{x.get('date')} : {x.get('focus_area')} ({_ACTIVITY_LABELS.get(x.get('activity_type'), x.get('activity_type'))})"
+               for x in plan["upcoming"]]
+        if nxt:
+            lines.append("Prochaines séances du plan : " + " ; ".join(nxt))
+    elif target:
+        lines.append(f"Examen visé (profil) : {target}, date inconnue, pas de plan dans le Coach d'examen")
+    else:
+        lines.append("Examen visé : inconnu, pas de plan dans le Coach d'examen")
+
+    annales = data.get("annales") or []
+    if annales:
+        lines.append("Annales WinPlus de cet examen :")
+        lines.extend(f"  - {a}" for a in annales)
+    else:
+        lines.append("Annales WinPlus de cet examen : aucune trouvée")
+
+    lines += [
+        "",
+        "L'élève te demande comment préparer son examen. Conseille-le directement, à partir de SES données"
+        " (ci-dessus, et ses moyennes, lacunes et erreurs récentes plus haut), sans conseil générique :",
+        "1. Situe le temps qui reste et découpe-le en étapes : combler les lacunes, s'entraîner sur des sujets"
+        " type examen en temps limité, révision finale légère et repos la veille.",
+        "2. Donne la priorité à ses matières les plus faibles en citant ses moyennes réelles ; n'invente aucune note.",
+        "3. Méthode concrète : fiches de synthèse, exercices chronométrés, reprise de ses erreurs, sommeil et pauses.",
+        "4. Recommande des annales UNIQUEMENT dans la liste ci-dessus, par leur titre exact ; si elle est vide,"
+        " n'en cite aucune.",
+        "5. S'il a un plan dans le Coach d'examen, appuie-toi sur lui (séance du jour, retard à rattraper) au lieu"
+        " d'en inventer un autre ; sinon, propose-lui de créer son plan dans le Coach d'examen de WinPlus"
+        " (menu Coach d'examen sur le site et l'application).",
+        "6. Si l'examen ou sa date manquent, donne quand même tes conseils puis demande-les en une seule question à la fin.",
+        "Reste bref : un plan d'action en quelques points, pas un cours. Termine par un encouragement sincère.",
+    ]
+    return "\n".join(lines)
+
+
 def _build_prompt_from_request(
     user_context: Optional[ChatbotContextRequest],
     token_data: UserTokenData,
@@ -583,9 +754,14 @@ def _build_prompt_from_request(
     )
     prompt = build_system_prompt(ctx)
     tutor_request = getattr(user_context, "tutor_request", None) if user_context else None
+    exam_prep = role == "student" and bool(token_data.user_id) and _is_exam_prep_request(current_message)
+    if exam_prep:
+        # Conseils de préparation d'examen : le bloc porte ses propres annales (celles de l'examen de
+        # l'élève), le catalogue général n'est donc pas ajouté en plus.
+        prompt += _exam_prep_block(_load_exam_prep_data(token_data.user_id))
     if role in ("student", "parent") and tutor_request is not None:
         prompt += _tutor_block(tutor_request)
-    elif role == "student" and _CATALOG_HINT.search(current_message or ""):
+    elif role == "student" and not exam_prep and _CATALOG_HINT.search(current_message or ""):
         prompt += _load_catalog_block()
     return prompt, ctx.role
 

@@ -118,6 +118,10 @@ class User(Base):
     Level = Column(String(100))
     TeachingSubjects = Column(ARRAY(String))
     TeachingLevels = Column(ARRAY(String))
+    # Conseils de préparation d'examen dans le chat (01/12/2026) : examen visé
+    # et série déclarés à la complétion du profil (SQL_AddProfileOnboardingFields.sql).
+    TargetExam = Column(String(150))
+    Specialization = Column(String(150))
 
 
 class TeacherClassStudent(Base):
@@ -349,6 +353,22 @@ class ExamCoachPlanNet(Base):
     ExamDate = Column(DateTime(timezone=True), nullable=False)
     IsActive = Column(Boolean, nullable=False, default=True)
     ParentWatchModeActivatedAt = Column(DateTime(timezone=True), nullable=True)
+    # Conseils de préparation d'examen dans le chat (01/12/2026) : rythme,
+    # séances prévues (PlanJson.weeks[].days[]) et date de création, en lecture.
+    HoursPerDay = Column(Numeric)
+    PlanJson = Column(JSON().with_variant(JSONB(), "postgresql"))
+    CreatedAt = Column(DateTime(timezone=True))
+
+
+class ExamCoachDayCompletionNet(Base):
+    """Jours du plan du Coach d'examen marqués faits (.NET, ExamCoachController.CompleteDay),
+    en lecture seule : WinAI situe l'élève par rapport à son plan (avance ou retard)."""
+    __tablename__ = 'ExamCoachDayCompletions'
+
+    Id = Column(Integer, primary_key=True)
+    PlanId = Column(Integer, nullable=False, index=True)
+    DayNumber = Column(Integer, nullable=False)
+    CompletedAt = Column(DateTime(timezone=True))
 
 
 class ParentAlertDB(Base):
