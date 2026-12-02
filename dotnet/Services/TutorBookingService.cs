@@ -186,7 +186,7 @@ public class TutorBookingService : ITutorBookingService
             var conflict = await _context.TutorBookings.AsNoTracking().AnyAsync(b =>
                 b.TutorProfileId == tutorProfile.Id && b.SessionDate == request.SessionDate &&
                 ActiveStatuses.Contains(b.Status) && b.StartTime < end && b.EndTime > start);
-            if (conflict) unavailable = "Ce créneau chevauche une séance déjà réservée.";
+            if (conflict) unavailable = "Ce créneau est déjà réservé (en ligne ou en présentiel) : choisis-en un autre.";
         }
         catch (InvalidOperationException ex) when (ex.Message != "Ce tuteur n'enseigne pas cette matière.")
         {

@@ -93,39 +93,71 @@ public static class TutorPricing
     /// Tarif de base pour (matière, catégorie de mode), avec la règle d'origine.
     /// Null si le répétiteur n'a fixé aucun tarif.
     /// </summary>
+    /// <summary>
+    /// Règle commerciale : le cours en ligne coûte 30 % de moins que le cours en
+    /// présentiel. Les tarifs saisis sont des prix EN LIGNE (sens historique de
+    /// HourlyRateXaf, les tuteurs étant d'abord en ligne) ; le présentiel en est
+    /// déduit : présentiel = en ligne / 0,7. Une règle de grille saisie « en
+    /// présentiel » est ramenée à son équivalent en ligne (× 0,7).
+    /// </summary>
+    public const decimal OnlineDiscount = 0.30m;
+
+    /// <summary>Prix présentiel correspondant à un prix en ligne (arrondi XAF).</summary>
+    public static decimal InPersonFromOnline(decimal online) =>
+        Math.Round(online / (1m - OnlineDiscount), 0, MidpointRounding.AwayFromZero);
+
+    /// <summary>Prix en ligne correspondant à un prix présentiel (arrondi XAF).</summary>
+    public static decimal OnlineFromInPerson(decimal inPerson) =>
+        Math.Round(inPerson * (1m - OnlineDiscount), 0, MidpointRounding.AwayFromZero);
+
+    /// <summary>Tarif d'une règle exprimé en prix en ligne.</summary>
+    private static decimal OnlineValue(TutorRate r) => r.Mode == ModeInPerson ? OnlineFromInPerson(r.HourlyRateXaf) : r.HourlyRateXaf;
+
     public static (decimal Rate, string Source)? ResolveBaseHourlyRate(Grid grid, string? subject, string modeCategory)
     {
         bool SameSubject(TutorRate r) => r.Subject != null && subject != null
             && string.Equals(r.Subject.Trim(), subject.Trim(), StringComparison.OrdinalIgnoreCase);
 
+        // Prix en ligne de référence : la règle la plus précise pour la matière
+        // (sans mode, puis en ligne, puis présentiel ramené en ligne), sinon la
+        // règle générale, sinon le tarif du profil.
         var candidates = new (Func<TutorRate, bool> Match, string Source)[]
         {
-            (r => SameSubject(r) && r.Mode == modeCategory, "subject_mode"),
             (r => SameSubject(r) && r.Mode == null, "subject"),
-            (r => r.Subject == null && r.Mode == modeCategory, "mode"),
+            (r => SameSubject(r) && r.Mode == ModeOnline, "subject_mode"),
+            (r => SameSubject(r) && r.Mode == ModeInPerson, "subject_mode"),
             (r => r.Subject == null && r.Mode == null, "all"),
+            (r => r.Subject == null && r.Mode == ModeOnline, "mode"),
+            (r => r.Subject == null && r.Mode == ModeInPerson, "mode"),
         };
-        foreach (var (match, source) in candidates)
+        decimal? online = null;
+        string source = "profile_default";
+        foreach (var (match, src) in candidates)
         {
             var rule = grid.Rates.FirstOrDefault(r => r.HourlyRateXaf > 0 && match(r));
-            if (rule != null) return (rule.HourlyRateXaf, source);
+            if (rule != null) { online = OnlineValue(rule); source = src; break; }
         }
+        if (online == null && grid.ProfileHourlyRateXaf is decimal fallback && fallback > 0)
+            online = fallback;
+        if (online is not decimal o || o <= 0) return null;
 
-        if (grid.ProfileHourlyRateXaf is decimal fallback && fallback > 0)
-            return (fallback, "profile_default");
-        return null;
+        return (modeCategory == ModeOnline ? o : InPersonFromOnline(o), source);
     }
 
-    /// <summary>Plus bas tarif de base proposé (affichage « à partir de », tri et filtre de la recherche).</summary>
+    /// <summary>Plus bas tarif EN LIGNE proposé (affichage « à partir de », tri et filtre de la recherche).</summary>
     public static decimal? FromHourlyRate(Grid grid)
     {
-        var values = grid.Rates.Where(r => r.HourlyRateXaf > 0).Select(r => r.HourlyRateXaf).ToList();
+        var values = grid.Rates.Where(r => r.HourlyRateXaf > 0).Select(OnlineValue).ToList();
         // Le tarif du profil ne reste le « à partir de » que s'il sert encore
         // de repli, c.-à-d. s'il n'existe pas de règle couvrant tout.
-        var coversEverything = grid.Rates.Any(r => r.HourlyRateXaf > 0 && r.Subject == null && r.Mode == null);
+        var coversEverything = grid.Rates.Any(r => r.HourlyRateXaf > 0 && r.Subject == null);
         if (grid.ProfileHourlyRateXaf is decimal p && p > 0 && !coversEverything) values.Add(p);
         return values.Count == 0 ? null : values.Min();
     }
+
+    /// <summary>Plus bas tarif EN PRÉSENTIEL (« à partir de »), déduit du prix en ligne.</summary>
+    public static decimal? FromInPersonHourlyRate(Grid grid) =>
+        FromHourlyRate(grid) is decimal o ? InPersonFromOnline(o) : null;
 
     public static bool DayMatches(int daysOfWeekMask, DayOfWeek day) =>
         daysOfWeekMask == 0 || (daysOfWeekMask & (1 << (int)day)) != 0;

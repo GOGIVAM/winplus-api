@@ -37,8 +37,9 @@ namespace Backend.Tests
         }
 
         [Fact]
-        public void La_regle_la_plus_precise_matiere_et_mode_l_emporte()
+        public void La_regle_la_plus_precise_par_matiere_donne_le_prix_en_ligne_et_le_presentiel_en_decoule()
         {
+            // Règle commerciale : en ligne = présentiel − 30 %, donc présentiel = en ligne / 0,7.
             var g = Grid(3000, new[]
             {
                 new TutorRate { Subject = null, Mode = null, HourlyRateXaf = 3500 },
@@ -46,10 +47,24 @@ namespace Backend.Tests
                 new TutorRate { Subject = "Mathématiques", Mode = "in_person", HourlyRateXaf = 5000 },
                 new TutorRate { Subject = null, Mode = "online", HourlyRateXaf = 2500 },
             });
-            Assert.Equal(5000m, TutorPricing.Compute(g, Tuesday, TimeSpan.FromHours(10), 60, "student_home", "mathématiques").TotalXaf);
             Assert.Equal(4000m, TutorPricing.Compute(g, Tuesday, TimeSpan.FromHours(10), 60, "online", "Mathématiques").TotalXaf);
-            Assert.Equal(2500m, TutorPricing.Compute(g, Tuesday, TimeSpan.FromHours(10), 60, "online", "Physique").TotalXaf);
-            Assert.Equal(3500m, TutorPricing.Compute(g, Tuesday, TimeSpan.FromHours(10), 60, "tutor_home", "Physique").TotalXaf);
+            Assert.Equal(5714m, TutorPricing.Compute(g, Tuesday, TimeSpan.FromHours(10), 60, "student_home", "mathématiques").TotalXaf);
+            Assert.Equal(3500m, TutorPricing.Compute(g, Tuesday, TimeSpan.FromHours(10), 60, "online", "Physique").TotalXaf);
+            Assert.Equal(5000m, TutorPricing.Compute(g, Tuesday, TimeSpan.FromHours(10), 60, "tutor_home", "Physique").TotalXaf);
+        }
+
+        [Fact]
+        public void Le_cours_en_ligne_coute_30_pourcent_de_moins_que_le_presentiel()
+        {
+            var g = Grid(7000);
+            Assert.Equal(7000m, TutorPricing.Compute(g, Tuesday, TimeSpan.FromHours(10), 60, "online", "Maths").TotalXaf);
+            Assert.Equal(10000m, TutorPricing.Compute(g, Tuesday, TimeSpan.FromHours(10), 60, "neutral_place", "Maths").TotalXaf);
+            // Une règle saisie « en présentiel » est ramenée à son équivalent en ligne.
+            var g2 = Grid(null, new[] { new TutorRate { Subject = "Maths", Mode = "in_person", HourlyRateXaf = 10000 } });
+            Assert.Equal(7000m, TutorPricing.Compute(g2, Tuesday, TimeSpan.FromHours(10), 60, "online", "Maths").TotalXaf);
+            Assert.Equal(10000m, TutorPricing.Compute(g2, Tuesday, TimeSpan.FromHours(10), 60, "student_home", "Maths").TotalXaf);
+            Assert.Equal(7000m, TutorPricing.FromHourlyRate(g2));
+            Assert.Equal(10000m, TutorPricing.FromInPersonHourlyRate(g2));
         }
 
         [Fact]

@@ -45,11 +45,20 @@ public static class RevenueSplit
     /// Part figée d'une séance : celle enregistrée au paiement ; à défaut
     /// (première observation du paiement), la part actuelle, aussitôt figée.
     /// </summary>
+    /// <summary>
+    /// Séance EN LIGNE : commission WinPlus fixe de 15 %, soit 85 % pour le
+    /// professeur, quel que soit son abonnement. En présentiel, la part reste
+    /// celle du droit teacher.revenue_share (70 à 80 % selon la formule).
+    /// </summary>
+    public const decimal OnlineTutoringTeacherShare = 0.85m;
+
     public static async Task<decimal> FrozenBookingShareAsync(ApplicationDbContext db, int bookingId, int teacherId)
     {
         var booking = await db.TutorBookings.FirstOrDefaultAsync(b => b.Id == bookingId);
         if (booking?.TeacherShareAtPayment is decimal frozen) return frozen;
-        var share = await GetTeacherShareAsync(db, teacherId);
+        var share = booking != null && booking.Mode == "online"
+            ? OnlineTutoringTeacherShare
+            : await GetTeacherShareAsync(db, teacherId);
         if (booking != null)
         {
             booking.TeacherShareAtPayment = share;

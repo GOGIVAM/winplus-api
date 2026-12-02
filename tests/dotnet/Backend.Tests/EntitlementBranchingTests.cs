@@ -79,9 +79,21 @@ namespace Backend.Tests
                 TutorProfileId = 1, StudentUserId = Student, PayerUserId = Student,
                 SessionDate = DateOnly.FromDateTime(start), StartTime = new TimeSpan(10, 0, 0), EndTime = new TimeSpan(11, 0, 0),
                 PriceXaf = 10000,
+                // Présentiel : la part suit l'abonnement (en ligne, elle est fixe à 85 %).
+                Mode = "student_home",
+            };
+            var online = new TutorBooking
+            {
+                TutorProfileId = 1, StudentUserId = Student, PayerUserId = Student,
+                SessionDate = DateOnly.FromDateTime(start), StartTime = new TimeSpan(14, 0, 0), EndTime = new TimeSpan(15, 0, 0),
+                PriceXaf = 7000, Mode = "online",
             };
             db.TutorBookings.Add(booking);
+            db.TutorBookings.Add(online);
             db.SaveChanges();
+
+            // En ligne : commission WinPlus fixe de 15 %, quel que soit l'abonnement.
+            Assert.Equal(0.85m, await RevenueSplit.FrozenBookingShareAsync(db, online.Id, Teacher));
 
             // Paiement : la part est figée à 75 %.
             Assert.Equal(0.75m, await RevenueSplit.FrozenBookingShareAsync(db, booking.Id, Teacher));
