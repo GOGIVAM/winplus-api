@@ -20,13 +20,18 @@ public static class CurriculumContext
         ["f1"] = "Form 1", ["f2"] = "Form 2", ["f3"] = "Form 3", ["f4"] = "Form 4", ["f5"] = "Form 5",
         ["ls"] = "Lower Sixth", ["us"] = "Upper Sixth",
         ["tf1"] = "Technical Year 1", ["tf2"] = "Technical Year 2", ["tf3"] = "Technical Year 3", ["tf4"] = "Technical Year 4",
+        ["l1"] = "Licence 1", ["l2"] = "Licence 2", ["l3"] = "Licence 3",
+        ["m1"] = "Master 1", ["m2"] = "Master 2", ["doc"] = "Doctorat",
     };
+
+    private static bool IsUniversity(string level) => level is "l1" or "l2" or "l3" or "m1" or "m2" or "doc";
 
     /// <summary>Sous-système de la classe, pour que WinAI suive le bon programme et la bonne langue.</summary>
     private static string SystemOf(string level) =>
         level.StartsWith("tc") ? "enseignement technique francophone"
         : level is "tf1" or "tf2" or "tf3" or "tf4" ? "enseignement technique anglophone (premier cycle)"
         : level is "f1" or "f2" or "f3" or "f4" or "f5" or "ls" or "us" ? "sous-système anglophone (GCE)"
+        : IsUniversity(level) ? "enseignement supérieur, université (système LMD)"
         : "enseignement général francophone";
 
     /// <summary>« Terminale C », « 4ème »… ou null si l'élève n'a pas choisi de classe.</summary>
@@ -46,7 +51,9 @@ public static class CurriculumContext
         var label = await LevelLabelAsync(db, userId, ct);
         if (label == null) return profileLevel;
         var level = await db.CurriculumSelections.AsNoTracking().Where(s => s.UserId == userId).Select(s => s.Level).FirstOrDefaultAsync(ct) ?? "";
-        return $"{label} ({SystemOf(level)}, programme officiel camerounais, MINESEC)";
+        return IsUniversity(level)
+            ? $"{label} ({SystemOf(level)}, Cameroun)"
+            : $"{label} ({SystemOf(level)}, programme officiel camerounais, MINESEC)";
     }
 
     /// <summary>

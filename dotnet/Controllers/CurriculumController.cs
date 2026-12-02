@@ -70,6 +70,8 @@ public class CurriculumController : ControllerBase
         "tc1", "tc2", "tc3", "tc4", "tc2nde", "tc1ere", "tctle",
         "f1", "f2", "f3", "f4", "f5", "ls", "us",
         "tf1", "tf2", "tf3", "tf4",
+        // Université (LMD) : classe choisie, sans programme de cours pour l'instant.
+        "l1", "l2", "l3", "m1", "m2", "doc",
     };
     private static readonly HashSet<string> SeriesAllowed = new()
     {
