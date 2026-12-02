@@ -62,6 +62,8 @@ public class PaymentExpirationService : BackgroundService
             payment.Status = "expired";
             payment.ErrorMessage = "Paiement expiré après 1 heure sans confirmation";
             await repository.UpdateAsync(payment);
+            await scope.ServiceProvider.GetRequiredService<ISubscriptionPaymentFailureAlerts>()
+                .AlertIfSubscriptionAsync(payment.Id);
 
             // Module 19 : ce service laissait la commande en attente à vie.
             // Une commande dont le paiement a expiré passe à l'état final
