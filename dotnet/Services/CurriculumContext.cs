@@ -22,9 +22,20 @@ public static class CurriculumContext
         ["tf1"] = "Technical Year 1", ["tf2"] = "Technical Year 2", ["tf3"] = "Technical Year 3", ["tf4"] = "Technical Year 4",
         ["l1"] = "Licence 1", ["l2"] = "Licence 2", ["l3"] = "Licence 3",
         ["m1"] = "Master 1", ["m2"] = "Master 2", ["doc"] = "Doctorat",
+        ["prepa1"] = "Prépa 1", ["prepa2"] = "Prépa 2",
+        ["ing1"] = "Cycle ingénieur 1", ["ing2"] = "Cycle ingénieur 2", ["ing3"] = "Cycle ingénieur 3",
+        ["bts1"] = "BTS 1", ["bts2"] = "BTS 2", ["hnd1"] = "HND 1", ["hnd2"] = "HND 2", ["dut1"] = "DUT 1", ["dut2"] = "DUT 2",
+        ["med1"] = "Santé, année 1", ["med2"] = "Santé, année 2", ["med3"] = "Santé, année 3", ["med4"] = "Santé, année 4",
+        ["med5"] = "Santé, année 5", ["med6"] = "Santé, année 6", ["med7"] = "Santé, année 7",
     };
 
     private static bool IsUniversity(string level) => level is "l1" or "l2" or "l3" or "m1" or "m2" or "doc";
+    private static bool IsShortCycle(string level) => level.StartsWith("bts") || level.StartsWith("hnd") || level.StartsWith("dut");
+
+    /// <summary>Classe du supérieur : pas de programme officiel commun, la filière du profil fait foi.</summary>
+    public static bool IsHigherEd(string? level) =>
+        !string.IsNullOrEmpty(level)
+        && (IsUniversity(level) || level.StartsWith("prepa") || level.StartsWith("ing") || IsShortCycle(level) || level.StartsWith("med"));
 
     /// <summary>Sous-système de la classe, pour que WinAI suive le bon programme et la bonne langue.</summary>
     private static string SystemOf(string level) =>
@@ -32,6 +43,10 @@ public static class CurriculumContext
         : level is "tf1" or "tf2" or "tf3" or "tf4" ? "enseignement technique anglophone (premier cycle)"
         : level is "f1" or "f2" or "f3" or "f4" or "f5" or "ls" or "us" ? "sous-système anglophone (GCE)"
         : IsUniversity(level) ? "enseignement supérieur, université (système LMD)"
+        : level.StartsWith("prepa") ? "enseignement supérieur, école d'ingénieurs, cycle préparatoire de deux ans"
+        : level.StartsWith("ing") ? "enseignement supérieur, école d'ingénieurs, cycle ingénieur de trois ans après deux ans de prépa"
+        : IsShortCycle(level) ? "enseignement supérieur, cycle court professionnel"
+        : level.StartsWith("med") ? "enseignement supérieur, études de médecine et de santé"
         : "enseignement général francophone";
 
     /// <summary>« Terminale C », « 4ème »… ou null si l'élève n'a pas choisi de classe.</summary>
@@ -51,9 +66,14 @@ public static class CurriculumContext
         var label = await LevelLabelAsync(db, userId, ct);
         if (label == null) return profileLevel;
         var level = await db.CurriculumSelections.AsNoTracking().Where(s => s.UserId == userId).Select(s => s.Level).FirstOrDefaultAsync(ct) ?? "";
-        return IsUniversity(level)
+        if (!IsHigherEd(level))
+            return $"{label} ({SystemOf(level)}, programme officiel camerounais, MINESEC)";
+
+        // Supérieur : la filière du profil précise ce que l'étudiant étudie.
+        var filiere = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.Specialization).FirstOrDefaultAsync(ct);
+        return string.IsNullOrWhiteSpace(filiere)
             ? $"{label} ({SystemOf(level)}, Cameroun)"
-            : $"{label} ({SystemOf(level)}, programme officiel camerounais, MINESEC)";
+            : $"{label}, filière {filiere.Trim()} ({SystemOf(level)}, Cameroun)";
     }
 
     /// <summary>
