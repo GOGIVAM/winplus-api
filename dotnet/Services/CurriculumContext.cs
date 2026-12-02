@@ -32,6 +32,11 @@ public static class CurriculumContext
     private static bool IsUniversity(string level) => level is "l1" or "l2" or "l3" or "m1" or "m2" or "doc";
     private static bool IsShortCycle(string level) => level.StartsWith("bts") || level.StartsWith("hnd") || level.StartsWith("dut");
 
+    /// <summary>Niveau du profil qui désigne le supérieur (« Licence 2 », « Cycle ingénieur 1 », « BTS 1 »…).</summary>
+    private static readonly System.Text.RegularExpressions.Regex HigherEdLabel = new(
+        @"^\s*(licence|master|doctorat|prépa|prepa|cycle ingénieur|cycle ingenieur|bts|hnd|dut|santé|sante)\b",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     /// <summary>Classe du supérieur : pas de programme officiel commun, la filière du profil fait foi.</summary>
     public static bool IsHigherEd(string? level) =>
         !string.IsNullOrEmpty(level)
@@ -64,7 +69,14 @@ public static class CurriculumContext
     public static async Task<string?> GradeAsync(ApplicationDbContext db, int userId, string? profileLevel, CancellationToken ct = default)
     {
         var label = await LevelLabelAsync(db, userId, ct);
-        if (label == null) return profileLevel;
+        if (label == null)
+        {
+            // Pas de classe dans « Mon programme » (application mobile, primaire, concours) : le niveau du
+            // profil, avec la filière pour un étudiant du supérieur.
+            if (string.IsNullOrWhiteSpace(profileLevel) || !HigherEdLabel.IsMatch(profileLevel)) return profileLevel;
+            var spec = await db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.Specialization).FirstOrDefaultAsync(ct);
+            return string.IsNullOrWhiteSpace(spec) ? profileLevel : $"{profileLevel}, filière {spec.Trim()} (enseignement supérieur, Cameroun)";
+        }
         var level = await db.CurriculumSelections.AsNoTracking().Where(s => s.UserId == userId).Select(s => s.Level).FirstOrDefaultAsync(ct) ?? "";
         if (!IsHigherEd(level))
             return $"{label} ({SystemOf(level)}, programme officiel camerounais, MINESEC)";

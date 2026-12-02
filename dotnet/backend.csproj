@@ -84,6 +84,10 @@
   <ItemGroup>
     <!-- Exclude all auto-generated assembly attribute files in /obj directories -->
     <Compile Remove="obj/**/*.cs" />
+    <!-- Idem pour les dossiers obj/bin laissés par d'anciens projets de test (Tests/, AITests/) :
+         leurs attributs d'assembly générés faisaient échouer la compilation locale (CS0579). -->
+    <Compile Remove="**/obj/**/*.cs" />
+    <Compile Remove="**/bin/**/*.cs" />
   </ItemGroup>
 
 </Project>
