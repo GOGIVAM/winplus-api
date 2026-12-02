@@ -5,6 +5,7 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using Backend.Data;
 using Backend.Models.Entities;
+using Backend.Utils;
 using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services;
@@ -133,8 +134,13 @@ public class NotchPayService : INotchPayService
     {
         var reference = $"{referencePrefix}-{orderId}-{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}";
 
-        // NotchPay requires E.164 phone format (+237XXXXXXXXX)
-        var e164Phone = phone.StartsWith('+') ? phone : $"+{phone}";
+        // NotchPay exige le format E.164 (+237XXXXXXXXX). Avant : on ajoutait
+        // seulement « + » devant ce qui arrivait ; un numéro saisi sans 237
+        // (« 699 12 34 56 »), avec « 00237 » ou des espaces devenait invalide
+        // et NotchPay répondait « Invalid CM Mobile Money ».
+        var normalized = PhoneNumbers.CameroonMobileOrNull(phone)
+            ?? throw new InvalidOperationException("Numéro Mobile Money invalide : saisis un numéro camerounais de 9 chiffres commençant par 6 (ex. 6 99 12 34 56).");
+        var e164Phone = "+" + normalized;
 
         // Use UnsafeRelaxedJsonEscaping so '+' is not encoded as '+'
         var serializeOptions = new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
@@ -184,6 +190,24 @@ public class NotchPayService : INotchPayService
             var chargeResponse = await _httpClient.PostAsync($"/payments/{Uri.EscapeDataString(paymentRef)}", chargeContent);
             var chargeBody = await chargeResponse.Content.ReadAsStringAsync();
             _logger.LogInformation("NotchPay step2 ← ref={Ref} status={Status}", paymentRef, chargeResponse.StatusCode);
+
+            // Opérateur déduit du préfixe (PhoneNumbers.CameroonMobileMoneyChannel) :
+            // la liste officielle des préfixes évolue (640, 68x…). Si NotchPay juge
+            // le numéro invalide pour cet opérateur, on retente une fois avec l'autre.
+            if ((int)chargeResponse.StatusCode == 422
+                && chargeBody.Contains("Invalid CM Mobile Money", StringComparison.OrdinalIgnoreCase)
+                && channel is "cm.mtn" or "cm.orange")
+            {
+                var other = channel == "cm.mtn" ? "cm.orange" : "cm.mtn";
+                _logger.LogInformation("NotchPay step2 ↺ ref={Ref} retry channel={Channel}", paymentRef, other);
+                var retryJson = JsonSerializer.Serialize(new { channel = other, data = new { phone = e164Phone } }, serializeOptions);
+                chargeResponse = await _httpClient.PostAsync($"/payments/{Uri.EscapeDataString(paymentRef)}",
+                    new StringContent(retryJson, Encoding.UTF8, "application/json"));
+                chargeBody = await chargeResponse.Content.ReadAsStringAsync();
+                _logger.LogInformation("NotchPay step2 ← ref={Ref} status={Status} (retry)", paymentRef, chargeResponse.StatusCode);
+                if ((int)chargeResponse.StatusCode == 422 && chargeBody.Contains("Invalid CM Mobile Money", StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("Ce numéro n'est pas reconnu comme un compte Mobile Money MTN ou Orange. Vérifie le numéro ou utilise un autre compte Mobile Money.");
+            }
 
             if (!chargeResponse.IsSuccessStatusCode)
             {
