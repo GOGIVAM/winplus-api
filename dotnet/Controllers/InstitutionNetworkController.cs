@@ -423,8 +423,11 @@ public class InstitutionNetworkController : ControllerBase
             l.TeacherId == me && l.InstitutionId == req.InstitutionId && l.Status == "accepted");
         if (!affiliated) return BadRequest(new { error = "Vous n'êtes pas affilié à cette institution." });
 
+        // Audit des accès (03/12/2026) : aligné sur le contrôle de mise en relation (l.383-385),
+        // un élève seulement importé (en attente ou ayant refusé) ne compte pas comme rattaché.
         var studentBelongs = await _db.InstitutionStudents.AnyAsync(s =>
-            s.InstitutionId == req.InstitutionId && s.StudentId == req.StudentId);
+            s.InstitutionId == req.InstitutionId && s.StudentId == req.StudentId
+            && s.IsActive && s.ConfirmationStatus == InstitutionAttachmentStatuses.Accepted);
         if (!studentBelongs) return BadRequest(new { error = "Cet élève n'appartient pas à cette institution." });
 
         var alreadyLinked = await _db.TeacherStudentLinks.AnyAsync(l =>
