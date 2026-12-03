@@ -85,6 +85,11 @@ public static partial class ApiMessageCatalog
     private static void RegisterClasses()
     {
         Add("class.not_found", "Classe introuvable.", "Class not found.");
+        // Sessions de prépa : examen visé (lot 3, étape 9).
+        Add("session.exam_unknown", "Examen inconnu.", "Unknown exam.");
+        Add("session.concours_not_found", "Concours introuvable.", "Competitive exam not found.");
+        Add("session.exam_date_required", "Indiquez la date de l'examen.", "Enter the exam date.");
+        Add("session.exam_date_invalid", "Date d'examen invalide.", "Invalid exam date.");
         Add("class.not_allowed", "Classe non autorisée.", "You are not allowed to use this class.");
         Add("class.not_found_or_not_allowed", "Classe introuvable ou non autorisée.", "Class not found or not allowed.");
         Add("class.name_invalid", "Nom de classe invalide.", "Invalid class name.");

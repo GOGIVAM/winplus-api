@@ -9,7 +9,11 @@ using Backend.Models.Entities;
 
 namespace Backend.Controllers;
 
-public record CreateGroupRequest(string Name, string Level, string? Description);
+public record CreateGroupRequest(string Name, string Level, string? Description,
+    string? ExamType = null, DateTime? ExamDate = null, int? ConcoursEventId = null);
+
+/// <summary>Examen visé par une session de prépa (lot 3, étape 9). Tout à null : la session ne vise plus d'examen.</summary>
+public record SetGroupExamRequest(string? ExamType, DateTime? ExamDate, int? ConcoursEventId);
 public record AddGroupMemberRequest(string Email);
 
 /// <summary>
@@ -46,7 +50,7 @@ public class InstitutionMobileController : ControllerBase
         try
         {
             var userId = User.GetUserId();
-            var groups = await _db.StudyGroups
+            var lignes = await _db.StudyGroups
                 .AsNoTracking()
                 .Where(g => g.OwnerId == userId && g.IsActive)
                 .Select(g => new
@@ -55,6 +59,7 @@ public class InstitutionMobileController : ControllerBase
                     name = g.Name,
                     description = g.Description,
                     level = g.Subject ?? "",
+                    g.ExamType, g.ExamDate, g.ConcoursEventId,
                     // Les enseignants affectés (rôle « teacher ») ne sont pas des élèves.
                     memberCount = g.Members.Count(m => m.UserId != userId && m.Role != "teacher"),
                     teachers = g.Members.Where(m => m.Role == "teacher" && m.User != null)
@@ -62,6 +67,16 @@ public class InstitutionMobileController : ControllerBase
                         .ToList(),
                 })
                 .ToListAsync();
+
+            // Examen visé (prépa) : libellé du concours du calendrier s'il est précisé, compte à rebours.
+            var concoursIds = lignes.Where(l => l.ConcoursEventId != null).Select(l => l.ConcoursEventId!.Value).Distinct().ToList();
+            var concours = await _db.ConcoursEvents.AsNoTracking().Where(c => concoursIds.Contains(c.Id))
+                .ToDictionaryAsync(c => c.Id, c => $"{c.Name} {c.Year}");
+            var groups = lignes.Select(l => new
+            {
+                l.id, l.publicId, l.name, l.description, l.level, l.memberCount, l.teachers,
+                exam = ExamenDe(l.ExamType, l.ExamDate, l.ConcoursEventId, concours),
+            });
 
             return Ok(groups);
         }
@@ -79,6 +94,8 @@ public class InstitutionMobileController : ControllerBase
         try
         {
             var userId = User.GetUserId();
+            var examen = await ValiderExamenAsync(req.ExamType, req.ExamDate, req.ConcoursEventId);
+            if (examen.Erreur != null) return examen.Erreur;
             // Même générateur fort que les groupes d'étude (audit du 30/11 : 6 caractères hexadécimaux devinables).
             var joinCode = await Backend.Utils.JoinCodes.GenerateUniqueAsync(_db);
 
@@ -90,6 +107,9 @@ public class InstitutionMobileController : ControllerBase
                 Description = req.Description,
                 JoinCode = joinCode,
                 IsActive = true,
+                ExamType = examen.Type,
+                ExamDate = examen.Date,
+                ConcoursEventId = examen.ConcoursId,
             };
             _db.StudyGroups.Add(group);
             await _db.SaveChangesAsync();
@@ -101,6 +121,77 @@ public class InstitutionMobileController : ControllerBase
             _logger.LogError(ex, "Error creating group");
             return StatusCode(500, new { error = "Internal server error" });
         }
+    }
+
+    /// <summary>
+    /// PUT /api/institution/groups/{id}/exam  examen visé par une session de prépa (lot 3, étape 9) : code de
+    /// l'examen, date, concours précis du calendrier. La date du concours sert si aucune date n'est donnée.
+    /// Tout à null : la session ne vise plus d'examen.
+    /// </summary>
+    [HttpPut("groups/{id:entityref}/exam")]
+    public async Task<IActionResult> SetGroupExam([FromRoute(Name = "id")] string idRef, [FromBody] SetGroupExamRequest req)
+    {
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.StudyGroups) is not { } id) return NotFound();
+        var userId = User.GetUserId();
+        var group = await _db.StudyGroups.FirstOrDefaultAsync(g => g.Id == id && g.OwnerId == userId && g.IsActive);
+        if (group == null) return NotFound(new { error = "Groupe introuvable" });
+
+        var examen = await ValiderExamenAsync(req.ExamType, req.ExamDate, req.ConcoursEventId);
+        if (examen.Erreur != null) return examen.Erreur;
+        group.ExamType = examen.Type;
+        group.ExamDate = examen.Date;
+        group.ConcoursEventId = examen.ConcoursId;
+        await _db.SaveChangesAsync();
+
+        var concours = examen.ConcoursId is int cid
+            ? await _db.ConcoursEvents.AsNoTracking().Where(c => c.Id == cid).ToDictionaryAsync(c => c.Id, c => $"{c.Name} {c.Year}")
+            : new Dictionary<int, string>();
+        return Ok(new { success = true, exam = ExamenDe(group.ExamType, group.ExamDate, group.ConcoursEventId, concours) });
+    }
+
+    private sealed record ExamenValide(string? Type, DateTime? Date, int? ConcoursId, IActionResult? Erreur);
+
+    /// <summary>Contrôle l'examen visé : code connu, concours existant, date plausible (au plus un an passée, cinq à venir).</summary>
+    private async Task<ExamenValide> ValiderExamenAsync(string? examType, DateTime? examDate, int? concoursEventId)
+    {
+        if (string.IsNullOrWhiteSpace(examType) && examDate == null && concoursEventId == null)
+            return new ExamenValide(null, null, null, null);
+
+        var type = Backend.Utils.PrepaExams.Normaliser(examType);
+        if (type == null && !string.IsNullOrWhiteSpace(examType))
+            return new ExamenValide(null, null, null, BadRequest(new { error = "Examen inconnu." }));
+
+        DateTime? date = examDate?.Date;
+        if (concoursEventId is int cid)
+        {
+            var c = await _db.ConcoursEvents.AsNoTracking().Where(x => x.Id == cid).Select(x => new { x.ExamDate }).FirstOrDefaultAsync();
+            if (c == null) return new ExamenValide(null, null, null, NotFound(new { error = "Concours introuvable." }));
+            type ??= "CONCOURS";
+            date ??= c.ExamDate?.Date;
+        }
+        if (type == null) return new ExamenValide(null, null, null, BadRequest(new { error = "Examen inconnu." }));
+        if (date == null) return new ExamenValide(null, null, null, BadRequest(new { error = "Indiquez la date de l'examen." }));
+
+        var jour = DateTime.UtcNow.Date;
+        if (date < jour.AddYears(-1) || date > jour.AddYears(5))
+            return new ExamenValide(null, null, null, BadRequest(new { error = "Date d'examen invalide." }));
+        return new ExamenValide(type, DateTime.SpecifyKind(date.Value, DateTimeKind.Utc), concoursEventId, null);
+    }
+
+    /// <summary>Examen visé tel que renvoyé aux clients (null si la session n'en vise pas).</summary>
+    internal static object? ExamenDe(string? examType, DateTime? examDate, int? concoursEventId, IReadOnlyDictionary<int, string> concours)
+    {
+        if (examType == null && examDate == null) return null;
+        var concoursNom = concoursEventId is int c && concours.TryGetValue(c, out var n) ? n : null;
+        return new
+        {
+            type = examType,
+            label = concoursNom ?? (examType != null ? Backend.Utils.PrepaExams.Libelle(examType) : null),
+            date = examDate,
+            daysLeft = Backend.Utils.PrepaExams.JoursRestants(examDate),
+            concoursEventId,
+            concoursName = concoursNom,
+        };
     }
 
     /// <summary>DELETE /api/institution/groups/{id}  supprimer un groupe.</summary>

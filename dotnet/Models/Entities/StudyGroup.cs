@@ -35,6 +35,17 @@ public class StudyGroup : IHasPublicId
 
     public DateTime? LastActivityAt { get; set; }
 
+    // ── Examen visé (prépa, lot 3 étape 9 ; SQL_PrepaSessionExam.sql) ─────────────────────────────────────
+    /// <summary>Code de l'examen visé par la session (voir Utils/PrepaExams.cs) ; null = aucun.</summary>
+    [MaxLength(20)]
+    public string? ExamType { get; set; }
+
+    /// <summary>Date de l'examen visé (jour, UTC).</summary>
+    public DateTime? ExamDate { get; set; }
+
+    /// <summary>Concours précis du calendrier (ConcoursEvents) quand ExamType = CONCOURS ; sans clé étrangère.</summary>
+    public int? ConcoursEventId { get; set; }
+
     [ForeignKey(nameof(OwnerId))]
     public User? Owner { get; set; }
 

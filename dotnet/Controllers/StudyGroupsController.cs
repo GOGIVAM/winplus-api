@@ -51,12 +51,13 @@ public class StudyGroupsController : ControllerBase
         {
             var userId = User.GetUserId();
 
-            var groups = await _db.StudyGroupMembers
+            var lignes = await _db.StudyGroupMembers
                 .AsNoTracking()
                 .Where(m => m.UserId == userId && m.StudyGroup != null && m.StudyGroup.IsActive)
                 .OrderByDescending(m => m.StudyGroup!.LastActivityAt ?? m.StudyGroup.CreatedAt)
                 .Select(m => new
                 {
+                    m.StudyGroup!.ExamType, m.StudyGroup.ExamDate, m.StudyGroup.ConcoursEventId,
                     id             = m.StudyGroupId,
                     publicId       = m.StudyGroup.PublicId,
                     name           = m.StudyGroup!.Name,
@@ -70,6 +71,17 @@ public class StudyGroupsController : ControllerBase
                     lastActivityAt = m.StudyGroup.LastActivityAt
                 })
                 .ToListAsync();
+
+            // Examen visé par la session (prépa, lot 3 étape 9) : compte à rebours pour le candidat.
+            var concoursIds = lignes.Where(l => l.ConcoursEventId != null).Select(l => l.ConcoursEventId!.Value).Distinct().ToList();
+            var concours = await _db.ConcoursEvents.AsNoTracking().Where(c => concoursIds.Contains(c.Id))
+                .ToDictionaryAsync(c => c.Id, c => $"{c.Name} {c.Year}");
+            var groups = lignes.Select(l => new
+            {
+                l.id, l.publicId, l.name, l.subject, l.description, l.joinCode, l.role, l.isOwner, l.memberCount,
+                l.createdAt, l.lastActivityAt,
+                exam = InstitutionMobileController.ExamenDe(l.ExamType, l.ExamDate, l.ConcoursEventId, concours),
+            });
 
             return Ok(new { data = groups, success = true });
         }
