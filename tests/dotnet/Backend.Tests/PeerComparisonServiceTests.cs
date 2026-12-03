@@ -153,6 +153,48 @@ namespace Backend.Tests
             Assert.Equal(0, r.Percentile);
         }
 
+        // Public d'après le niveau (03/12) : « élèves » au primaire et au secondaire, « étudiants » dans le supérieur,
+        // « utilisateurs » quand le niveau n'est pas renseigné (le cas le plus fréquent).
+        [Theory]
+        [InlineData("Terminale C", "eleves")]
+        [InlineData("3ème", "eleves")]
+        [InlineData("CM2", "eleves")]
+        [InlineData("Upper Sixth SCI", "eleves")]
+        [InlineData("Form 5", "eleves")]
+        [InlineData("2nde technique F3", "eleves")]
+        [InlineData("Prépa 1", "etudiants")]
+        [InlineData("Licence 1", "etudiants")]
+        [InlineData("Master 2", "etudiants")]
+        [InlineData("L3 informatique", "etudiants")]
+        [InlineData("BTS comptabilité", "etudiants")]
+        [InlineData("HND year 1", "etudiants")]
+        [InlineData("", "utilisateurs")]
+        [InlineData("   ", "utilisateurs")]
+        [InlineData(null, "utilisateurs")]
+        public void Public_d_apres_le_niveau(string? niveau, string attendu)
+        {
+            Assert.Equal(attendu, PeerComparisonService.AudienceOf(niveau));
+        }
+
+        [Fact]
+        public async Task Le_public_et_les_libelles_suivent_le_niveau()
+        {
+            using var db = Db();
+            db.Users.Add(new User { Id = Me, Email = "1@t", Role = "student", Level = "Licence 1" });
+            db.Users.Add(new User { Id = 2, Email = "2@t", Role = "student" });
+            db.SaveChanges();
+
+            var etudiant = await new PeerComparisonService(db).ComputeAsync(Me, null, null);
+            Assert.Equal("etudiants", etudiant.Audience);
+            Assert.Equal("Tous les étudiants", etudiant.AvailableScopes.Single(s => s.Scope == "platform").Label);
+            Assert.Contains("autres étudiants", etudiant.ReasonMessage); // aucun quiz : la raison nomme le bon public
+
+            var sansNiveau = await new PeerComparisonService(db).ComputeAsync(2, "level", null);
+            Assert.Equal("utilisateurs", sansNiveau.Audience);
+            Assert.Equal("no_level", sansNiveau.Reason);
+            Assert.Contains("aux utilisateurs de ton niveau", sansNiveau.ReasonMessage);
+        }
+
         [Fact]
         public async Task Niveau_compare_aux_eleves_du_meme_niveau()
         {

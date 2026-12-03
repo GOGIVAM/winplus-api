@@ -35,6 +35,11 @@ public sealed record PeerComparisonResult
 {
     public bool HasData { get; init; }
     public string Scope { get; init; } = "platform";
+    /// <summary>
+    /// Public de l'utilisateur d'après son niveau, pour nommer ses pairs : « eleves » (primaire et secondaire),
+    /// « etudiants » (supérieur : prépa, licence, master, BTS…), « utilisateurs » si le niveau n'est pas renseigné.
+    /// </summary>
+    public string Audience { get; init; } = "utilisateurs";
     public int PeriodDays { get; init; } = PeerComparisonService.PeriodDays;
     public int MinSample { get; init; } = PeerComparisonService.MinSample;
     public int? SubjectId { get; init; }
@@ -64,6 +69,22 @@ public class PeerComparisonService : IPeerComparisonService
     private readonly ApplicationDbContext _db;
     public PeerComparisonService(ApplicationDbContext db) => _db = db;
 
+    /// <summary>
+    /// Public d'un niveau saisi librement : supérieur (prépa, licence, master, BTS, DUT, doctorat, université,
+    /// L1 à M2, HND, degree…) = « etudiants » ; tout autre niveau renseigné (CM2, 3ème, Terminale C, Upper Sixth,
+    /// Form 5…) = « eleves » ; vide = « utilisateurs ».
+    /// </summary>
+    public static string AudienceOf(string? level)
+    {
+        if (string.IsNullOrWhiteSpace(level)) return "utilisateurs";
+        var l = level.Trim().ToLowerInvariant();
+        return Superieur.IsMatch(l) ? "etudiants" : "eleves";
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex Superieur = new(
+        @"\b(pr[ée]pa|licence|master|bts|dut|but|doctorat|universit[ée]|fac|l[123]|m[12]|hnd|hnc|degree|bachelor|ing[ée]nieur|iut|undergraduate|postgraduate|grandes? [ée]coles?)\b",
+        System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     private sealed record ResolvedGroup(string Scope, string Label, IQueryable<int>? Members);
 
     public async Task<PeerComparisonResult> ComputeAsync(int userId, string? scope, int? subjectId, CancellationToken ct = default)
@@ -74,31 +95,33 @@ public class PeerComparisonService : IPeerComparisonService
 
         var classe = await ResolveClassAsync(userId, ct);
         var level = (await _db.Users.AsNoTracking().Where(u => u.Id == userId).Select(u => u.Level).FirstOrDefaultAsync(ct))?.Trim();
+        var audience = AudienceOf(level);
+        var pairs = audience switch { "eleves" => "élèves", "etudiants" => "étudiants", _ => "utilisateurs" };
         var scopes = new List<PeerScope>
         {
             new("class", classe?.Label ?? "Ma classe", classe != null),
             new("level", string.IsNullOrEmpty(level) ? "Mon niveau" : level, !string.IsNullOrEmpty(level)),
-            new("platform", "Tous les élèves", true),
+            new("platform", $"Tous les {pairs}", true),
         };
 
         string? subjectName = null;
         if (subjectId is int sid)
             subjectName = await _db.Subjects.AsNoTracking().Where(s => s.Id == sid).Select(s => s.Title).FirstOrDefaultAsync(ct);
 
-        var baseResult = new PeerComparisonResult { Scope = scope, SubjectId = subjectId, SubjectName = subjectName, AvailableScopes = scopes };
+        var baseResult = new PeerComparisonResult { Scope = scope, Audience = audience, SubjectId = subjectId, SubjectName = subjectName, AvailableScopes = scopes };
 
         ResolvedGroup? group = scope switch
         {
             "class" => classe,
             "level" => string.IsNullOrEmpty(level) ? null
                 : new ResolvedGroup("level", level, _db.Users.Where(u => u.Role == "student" && u.Level != null && u.Level.Trim().ToLower() == level.ToLower()).Select(u => u.Id)),
-            _ => new ResolvedGroup("platform", "Tous les élèves", null),
+            _ => new ResolvedGroup("platform", $"Tous les {pairs}", null),
         };
         if (group == null)
         {
             return scope == "class"
                 ? baseResult with { Reason = "no_class", ReasonMessage = "Aucune classe n'est rattachée à ton compte. Ton établissement ou ton professeur peut t'ajouter à ta classe." }
-                : baseResult with { Reason = "no_level", ReasonMessage = "Ton niveau n'est pas renseigné : ajoute-le dans ton profil pour te comparer aux élèves de ton niveau." };
+                : baseResult with { Reason = "no_level", ReasonMessage = $"Ton niveau n'est pas renseigné : ajoute-le dans ton profil pour te comparer aux {pairs} de ton niveau." };
         }
 
         var cutoffDate = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-PeriodDays));
@@ -131,8 +154,8 @@ public class PeerComparisonService : IPeerComparisonService
             {
                 Reason = "no_scores",
                 ReasonMessage = subjectId != null
-                    ? "Fais au moins un quiz dans cette matière pour te comparer aux autres élèves."
-                    : "Fais au moins un quiz pour te comparer aux autres élèves.",
+                    ? $"Fais au moins un quiz dans cette matière pour te comparer aux autres {pairs}."
+                    : $"Fais au moins un quiz pour te comparer aux autres {pairs}.",
             };
         }
         result = result with { UserAvg = Math.Round(userAvg.Value, 1) };
