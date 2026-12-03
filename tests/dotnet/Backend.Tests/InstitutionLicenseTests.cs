@@ -120,6 +120,16 @@ namespace Backend.Tests
             Assert.Equal(6000, LicensePolicy.YearlyPricePerSeat(5));
         }
 
+        // 03/12/2026 (décision de Georges) : tutorat moins cher que la prépa, elle-même moins chère que l'école.
+        [Fact]
+        public void Policy_PrixSelonLeMode()
+        {
+            Assert.Equal((6000m, 4800m, 3600m), (LicensePolicy.YearlyPricePerSeat(20, "ecole"), LicensePolicy.YearlyPricePerSeat(200, "ecole"), LicensePolicy.YearlyPricePerSeat(1000, "ecole")));
+            Assert.Equal((5100m, 4080m, 3060m), (LicensePolicy.YearlyPricePerSeat(20, "prepa"), LicensePolicy.YearlyPricePerSeat(200, "prepa"), LicensePolicy.YearlyPricePerSeat(1000, "prepa")));
+            Assert.Equal((4200m, 3360m, 2520m), (LicensePolicy.YearlyPricePerSeat(20, "tutorat"), LicensePolicy.YearlyPricePerSeat(200, "tutorat"), LicensePolicy.YearlyPricePerSeat(1000, "tutorat")));
+            Assert.Equal(6000m, LicensePolicy.YearlyPricePerSeat(20, null));
+        }
+
         [Fact]
         public async Task Groupe_de_tutorat_devis_des_5_places_et_essai_de_10()
         {
@@ -132,7 +142,7 @@ namespace Backend.Tests
             await Assert.ThrowsAsync<LicenseException>(() => svc.QuoteAsync(InstUser, InstitutionId, 4, null, null));
             var q = await svc.QuoteAsync(InstUser, InstitutionId, 5, null, null);
             Assert.Equal(5, q.StudentSeats);
-            Assert.Equal(6000, q.PricePerSeatTtc);
+            Assert.Equal(LicensePolicy.PricePerSeatFor(q.Term, 4200m), q.PricePerSeatTtc);
             db.PromoCodes.Add(new PromoCode
             {
                 Code = "ESSAITUTO", Kind = PromotionKinds.TrialDays, TrialDays = 30, RequiresCode = false, AppliesTo = "institution_license",

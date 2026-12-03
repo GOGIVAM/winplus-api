@@ -48,13 +48,28 @@ public static class LicensePolicy
         _ => TrialSeats,
     };
 
-    /// <summary>Prix TTC par élève et par an selon le volume.</summary>
+    /// <summary>
+    /// Prix TTC par élève et par an selon le volume, pour une école. Décision de Georges du 03/12/2026 : le groupe
+    /// de tutorat est moins cher que la prépa, elle-même moins chère que l'école (voir <see cref="ModePricePercent"/>).
+    /// </summary>
     public static decimal YearlyPricePerSeat(int seats) => seats switch
     {
         >= 1000 => 3600,
         >= 200 => 4800,
         _ => 6000,
     };
+
+    /// <summary>Part du prix de l'école selon le mode : prépa 85 % (−15 %), groupe de tutorat 70 % (−30 %).</summary>
+    public static int ModePricePercent(string? mode) => mode switch
+    {
+        Backend.Utils.InstitutionModes.Tutorat => 70,
+        Backend.Utils.InstitutionModes.Prepa => 85,
+        _ => 100,
+    };
+
+    /// <summary>Prix TTC par élève et par an selon le volume et le mode (arrondi au franc).</summary>
+    public static decimal YearlyPricePerSeat(int seats, string? mode) =>
+        Math.Round(YearlyPricePerSeat(seats) * ModePricePercent(mode) / 100m, 0, MidpointRounding.AwayFromZero);
 
     public static string TierFor(int seats) => seats switch
     {
@@ -140,12 +155,13 @@ public class InstitutionLicenseService
 
     public async Task<LicenseQuote> QuoteAsync(int actingUserId, int institutionId, int students, string? term, string? promoCode, CancellationToken ct = default)
     {
-        var min = LicensePolicy.MinStudentSeatsFor(await ModeAsync(institutionId, ct));
+        var mode = await ModeAsync(institutionId, ct);
+        var min = LicensePolicy.MinStudentSeatsFor(mode);
         if (students < min)
             throw new LicenseException($"Une licence compte au moins {min} sièges élèves.");
         var t = term == LicenseTerms.Quarter ? LicenseTerms.Quarter : LicenseTerms.SchoolYear;
         var now = DateTime.UtcNow;
-        var perSeat = LicensePolicy.PricePerSeatFor(t, LicensePolicy.YearlyPricePerSeat(students));
+        var perSeat = LicensePolicy.PricePerSeatFor(t, LicensePolicy.YearlyPricePerSeat(students, mode));
         var list = perSeat * students;
         var offer = await _promotions.QuoteAsync(actingUserId,
             new PromotionContext(PromoCodeScopes.InstitutionLicense, list, InstitutionId: institutionId), promoCode, ct);
@@ -443,7 +459,8 @@ public class InstitutionLicenseService
                 continue;
             }
             var holder = await _db.Institutions.Where(i => i.Id == l.InstitutionId).Select(i => i.WalletOwnerUserId).FirstOrDefaultAsync(ct);
-            var perSeat = l.IsNegotiated ? l.PricePerSeatTtc : LicensePolicy.PricePerSeatFor(l.Term, LicensePolicy.YearlyPricePerSeat(l.StudentSeats));
+            var perSeat = l.IsNegotiated ? l.PricePerSeatTtc
+                : LicensePolicy.PricePerSeatFor(l.Term, LicensePolicy.YearlyPricePerSeat(l.StudentSeats, await ModeAsync(l.InstitutionId, ct)));
             var amount = perSeat * l.StudentSeats;
             var newEnd = l.Term == LicenseTerms.Quarter ? l.EndDate.AddMonths(3) : LicensePolicy.EndFor(LicenseTerms.SchoolYear, l.EndDate.AddDays(1));
             try

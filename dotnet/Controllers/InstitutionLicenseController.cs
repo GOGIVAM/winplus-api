@@ -89,7 +89,7 @@ public class InstitutionLicenseController : ControllerBase
         });
     }
 
-    // Minimum et essai selon le mode de l'établissement (03/12/2026) ; même grille de prix pour tous.
+    // Minimum, essai et prix selon le mode de l'établissement (03/12/2026) : tutorat < prépa < école.
     private static object Grid(string mode) => new
     {
         mode,
@@ -98,9 +98,9 @@ public class InstitutionLicenseController : ControllerBase
         minTeacherSeats = LicensePolicy.MinTeacherSeats,
         tiers = new[]
         {
-            new { tier = LicenseTiers.School, fromSeats = 20, yearlyPerSeatTtc = LicensePolicy.YearlyPricePerSeat(20) },
-            new { tier = LicenseTiers.Establishment, fromSeats = 200, yearlyPerSeatTtc = LicensePolicy.YearlyPricePerSeat(200) },
-            new { tier = LicenseTiers.Network, fromSeats = 1000, yearlyPerSeatTtc = LicensePolicy.YearlyPricePerSeat(1000) },
+            new { tier = LicenseTiers.School, fromSeats = LicensePolicy.MinStudentSeatsFor(mode), yearlyPerSeatTtc = LicensePolicy.YearlyPricePerSeat(20, mode) },
+            new { tier = LicenseTiers.Establishment, fromSeats = 200, yearlyPerSeatTtc = LicensePolicy.YearlyPricePerSeat(200, mode) },
+            new { tier = LicenseTiers.Network, fromSeats = 1000, yearlyPerSeatTtc = LicensePolicy.YearlyPricePerSeat(1000, mode) },
         },
         trialDays = LicensePolicy.DefaultTrialDays,
         trialSeats = LicensePolicy.TrialSeatsFor(mode),
