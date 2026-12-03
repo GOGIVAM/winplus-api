@@ -139,6 +139,8 @@ public partial class ApplicationDbContext : DbContext
     public DbSet<TutorVerificationInterview> TutorVerificationInterviews => Set<TutorVerificationInterview>();
     public DbSet<TutorInstitutionEndorsement> TutorInstitutionEndorsements => Set<TutorInstitutionEndorsement>();
     public DbSet<InstitutionInvite> InstitutionInvites => Set<InstitutionInvite>();
+    public DbSet<ClassSession> ClassSessions => Set<ClassSession>();
+    public DbSet<ClassAttendance> ClassAttendance => Set<ClassAttendance>();
     public DbSet<TutorVerificationEvent> TutorVerificationEvents => Set<TutorVerificationEvent>();
     public DbSet<TutorReport> TutorReports => Set<TutorReport>();
     public DbSet<TutorRevisionSheet> TutorRevisionSheets => Set<TutorRevisionSheet>();
@@ -577,6 +579,23 @@ public partial class ApplicationDbContext : DbContext
             entity.HasOne(e => e.Institution).WithMany().HasForeignKey(e => e.InstitutionId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<InstitutionInvite>().HasPublicId();
+
+        // Séances et appel (03/12/2026, SQL_ClassSessions.sql).
+        modelBuilder.Entity<ClassSession>(entity =>
+        {
+            entity.ToTable("ClassSessions");
+            entity.HasIndex(e => new { e.StudyGroupId, e.StartsAt });
+            entity.HasIndex(e => e.InstitutionId);
+            entity.HasOne(e => e.StudyGroup).WithMany().HasForeignKey(e => e.StudyGroupId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<ClassSession>().HasPublicId();
+        modelBuilder.Entity<ClassAttendance>(entity =>
+        {
+            entity.ToTable("ClassAttendance");
+            entity.HasIndex(e => new { e.ClassSessionId, e.StudentId }).IsUnique();
+            entity.HasIndex(e => e.StudentId);
+            entity.HasOne(e => e.Session).WithMany(s => s.Attendance).HasForeignKey(e => e.ClassSessionId).OnDelete(DeleteBehavior.Cascade);
+        });
 
         modelBuilder.Entity<TutorInstitutionEndorsement>(entity =>
         {
