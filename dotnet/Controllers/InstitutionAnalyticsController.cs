@@ -1,5 +1,6 @@
 using Backend.Data;
 using Backend.Extensions;
+using Backend.Models.Entities;
 using Backend.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -60,7 +61,8 @@ public class InstitutionAnalyticsController : ControllerBase
 
         // Élèves : ceux de l'établissement, sinon ceux des classes ; restreints à une classe si groupId.
         List<int> students = institutionId != null
-            ? await _db.InstitutionStudents.AsNoTracking().Where(s => s.InstitutionId == institutionId && s.IsActive)
+            ? await _db.InstitutionStudents.AsNoTracking().Where(s => s.InstitutionId == institutionId && s.IsActive
+                    && s.ConfirmationStatus == InstitutionAttachmentStatuses.Accepted)
                 .Select(s => s.StudentId).Distinct().ToListAsync(ct)
             : memberships.Select(m => m.UserId).Distinct().ToList();
         if (groupId != null)

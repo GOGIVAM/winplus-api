@@ -79,14 +79,25 @@ public class InstitutionController : ControllerBase
 
     // ── Endpoints READ existants ─────────────────────────────────────────────
 
+    // Annuaire public des établissements : accès anonyme volontaire, mais la réponse
+    // est bornée à des champs publics. Sécurité (03/12/2026) : l'entité Institution
+    // complète était renvoyée sans authentification, exposant Email, Phone, Address,
+    // l'identifiant entier interne et WalletOwnerUserId. On projette un DTO public.
+    public sealed record InstitutionPublicDto(
+        Guid PublicId, string Name, string Country, string? City, string? Region,
+        string? Type, string? Subsystem, string? Cycles, string? Teaching);
+
+    private static InstitutionPublicDto ToPublic(Institution i) => new(
+        i.PublicId, i.Name, i.Country, i.City, i.Region, i.Type, i.Subsystem, i.Cycles, i.Teaching);
+
     [HttpGet]
-    [ProducesResponseType(typeof(IEnumerable<Institution>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(IEnumerable<InstitutionPublicDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAll()
     {
         try
         {
             var institutions = await _institutionService.GetAllInstitutionsAsync();
-            return Ok(new { data = institutions, success = true });
+            return Ok(new { data = institutions.Select(ToPublic), success = true });
         }
         catch (Exception ex)
         {
@@ -96,7 +107,7 @@ public class InstitutionController : ControllerBase
     }
 
     [HttpGet("by-country")]
-    [ProducesResponseType(typeof(IEnumerable<Institution>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(IEnumerable<InstitutionPublicDto>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetByCountry([FromQuery] string? country = null)
     {
         try
@@ -104,7 +115,7 @@ public class InstitutionController : ControllerBase
             var institutions = string.IsNullOrWhiteSpace(country)
                 ? await _institutionService.GetAllInstitutionsAsync()
                 : await _institutionService.GetInstitutionsByCountryAsync(country);
-            return Ok(new { data = institutions, success = true });
+            return Ok(new { data = institutions.Select(ToPublic), success = true });
         }
         catch (Exception ex)
         {
@@ -114,7 +125,7 @@ public class InstitutionController : ControllerBase
     }
 
     [HttpGet("{id:entityref}")]
-    [ProducesResponseType(typeof(Institution), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(InstitutionPublicDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetById([FromRoute(Name = "id")] string idRef)
     {
@@ -125,7 +136,7 @@ public class InstitutionController : ControllerBase
             var institution = await _institutionService.GetInstitutionByIdAsync(id);
             if (institution == null)
                 return NotFound(new { success = false, error = "Institution not found" });
-            return Ok(new { data = institution, success = true });
+            return Ok(new { data = ToPublic(institution), success = true });
         }
         catch (Exception ex)
         {

@@ -341,7 +341,8 @@ public class InstitutionMobileController : ControllerBase
         if (institutionId.HasValue)
         {
             studentIds = await _db.InstitutionStudents
-                .Where(s => s.InstitutionId == institutionId.Value && s.IsActive)
+                .Where(s => s.InstitutionId == institutionId.Value && s.IsActive
+                            && s.ConfirmationStatus == InstitutionAttachmentStatuses.Accepted)
                 .Select(s => s.StudentId)
                 .ToListAsync();
         }
