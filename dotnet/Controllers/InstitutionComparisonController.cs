@@ -37,7 +37,8 @@ public class InstitutionComparisonController : ControllerBase
         var mine = await _db.Institutions.AsNoTracking().Where(i => i.Id == myId).Select(i => new { i.Id, i.Region, i.City, i.Country }).FirstAsync();
 
         // Périmètre : région, sinon ville, sinon pays.
-        var all = await _db.Institutions.AsNoTracking().Where(i => !i.IsDeleted && i.IsActive)
+        // 03/12/2026 : les établissements non vérifiés ne comptent pas dans la comparaison des autres.
+        var all = await _db.Institutions.AsNoTracking().Where(i => !i.IsDeleted && i.IsActive && (i.VerifiedAt != null || i.Id == myId))
             .Select(i => new { i.Id, i.Region, i.City, i.Country }).ToListAsync();
         var since = DateTime.UtcNow.AddDays(-90);
         var scopes = new List<(string label, List<int> ids)>();

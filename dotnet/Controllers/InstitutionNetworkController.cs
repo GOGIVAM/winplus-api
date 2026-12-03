@@ -69,7 +69,8 @@ public class InstitutionNetworkController : ControllerBase
     [HttpGet("search-institutions")]
     public async Task<IActionResult> SearchInstitutions([FromQuery] string? q)
     {
-        var query = _db.Institutions.AsNoTracking().Where(i => !i.IsDeleted && i.IsActive);
+        // 03/12/2026 : un établissement créé par inscription autonome n'apparaît qu'après vérification par l'équipe.
+        var query = _db.Institutions.AsNoTracking().Where(i => !i.IsDeleted && i.IsActive && i.VerifiedAt != null);
 
         if (!string.IsNullOrWhiteSpace(q))
         {

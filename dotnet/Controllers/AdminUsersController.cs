@@ -1143,6 +1143,8 @@ public class AdminUsersController : ControllerBase
                     createdAt          = u.CreatedAt,
                     institutionName    = inst?.Name,
                     institutionType    = inst?.Type,
+                    institutionMode    = inst == null ? null : Backend.Utils.InstitutionModes.Effective(inst.Mode, inst.Type),
+                    institutionVerified = inst?.VerifiedAt != null,
                     institutionCode    = inst?.Code,
                     city               = inst?.City ?? u.City,
                     region             = inst?.Region,

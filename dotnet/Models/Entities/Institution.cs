@@ -94,6 +94,20 @@ public class Institution : IHasPublicId
 
     public DateTime? OnboardedAt { get; set; }
 
+    // ── Modes et inscription autonome (03/12/2026, Migrations/SQL_InstitutionModes.sql) ──
+    /// <summary>Mode : ecole, prepa ou tutorat (voir Utils/InstitutionModes.cs). Null pour un établissement
+    /// antérieur : le mode est alors déduit du type.</summary>
+    [System.ComponentModel.DataAnnotations.MaxLength(20)]
+    public string? Mode { get; set; }
+
+    /// <summary>Vérifié par l'équipe WinPlus. Un établissement créé par son propre compte reste à null
+    /// jusqu'à la vérification : il fonctionne, mais n'apparaît ni dans la recherche du réseau ni dans
+    /// les comparaisons, et porte la mention « non vérifié ».</summary>
+    public DateTime? VerifiedAt { get; set; }
+
+    /// <summary>Compte qui a créé l'établissement par l'inscription autonome (null : créé par l'équipe).</summary>
+    public int? CreatedByUserId { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? UpdatedAt { get; set; }
     public bool IsDeleted { get; set; } = false;

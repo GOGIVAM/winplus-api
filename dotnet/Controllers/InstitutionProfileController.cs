@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Backend.Data;
 using Backend.Extensions;
 using Backend.Services;
+using Backend.Utils;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -24,7 +25,7 @@ namespace Backend.Controllers;
 [Authorize]
 public class InstitutionProfileController : ControllerBase
 {
-    private static readonly string[] Types = { "ecole_primaire", "college", "lycee", "lycee_technique", "universite", "grande_ecole", "centre_formation", "centre_concours" };
+    private static readonly string[] Types = InstitutionModes.AllTypes;
     private static readonly string[] CycleValues = { "primaire", "secondaire", "superieur", "concours" };
     private static readonly string[] GoalValues = { "suivi", "examens", "devoirs", "parents", "enseignants", "orientation" };
     private static readonly Regex PhonePattern = new(@"^\+?[0-9][0-9 .\-]{5,19}$", RegexOptions.Compiled);
@@ -77,6 +78,7 @@ public class InstitutionProfileController : ControllerBase
     private static object View(Models.Entities.Institution i, Models.Entities.User u) => new
     {
         i.Id, i.Name, i.Code, i.Country, i.City, i.Region, i.Address, i.Phone, i.Email, i.Type,
+        mode = InstitutionModes.Effective(i.Mode, i.Type), verified = i.VerifiedAt != null,
         cycles = Split(i.Cycles), i.Subsystem, i.Teaching, i.StudentsEstimate, goals = Split(i.Goals),
         logoUrl = u.AvatarUrl ?? u.ProfileImageUrl, i.OnboardedAt, i.UpdatedAt,
     };
@@ -123,7 +125,8 @@ public class InstitutionProfileController : ControllerBase
         var city = Clean(req.City, 100);
         if (city == "") return Refus(400, "ville_requise", "La ville ne peut pas être vide.");
 
-        if (req.Type != null) inst!.Type = req.Type;
+        // Le mode suit le type : passer d’un type de prépa à un type d’école change le mode (menus, vocabulaire).
+        if (req.Type != null) { inst!.Type = req.Type; inst.Mode = InstitutionModes.ModeOfType(req.Type); }
         if (cycles != null) inst!.Cycles = string.Join(',', cycles);
         if (req.Subsystem != null) inst!.Subsystem = req.Subsystem;
         if (req.Teaching != null) inst!.Teaching = req.Teaching;

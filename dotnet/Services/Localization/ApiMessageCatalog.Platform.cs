@@ -315,6 +315,9 @@ public static partial class ApiMessageCatalog
         Add("institution.type_invalid", "Type d'établissement invalide.", "Invalid school type.");
         Add("institution.cycle_required", "Choisissez au moins un cycle.", "Choose at least one cycle.");
         Add("institution.name_required", "Indiquez le nom de votre établissement.", "Enter the name of your school.");
+        Add("institution.mode_invalid", "Mode d'établissement invalide.", "Invalid organisation mode.");
+        Add("institution.type_mode_mismatch", "Ce type d'établissement ne correspond pas au mode choisi.", "This type does not match the chosen mode.");
+        Add("institution.city_required", "Indiquez la ville de votre établissement.", "Enter the city of your organisation.");
 
         // Établissement : annonces, bulletins, devoirs, examens blancs, licence, rapports
         Add("institution.announcement_fields_required", "Titre et message sont obligatoires.", "Title and message are required.");
