@@ -114,7 +114,6 @@ public class CartController : ControllerBase
                     return Unauthorized(new 
                     { 
                         error = "Invalid token", 
-                        details = ex.Message 
                     });
                 }
             }
@@ -261,7 +260,6 @@ public class CartController : ControllerBase
             return StatusCode(500, new 
             { 
                 error = "Server error", 
-                details = ex.Message 
             });
         }
     }
@@ -421,7 +419,6 @@ public class CartController : ControllerBase
             return StatusCode(500, new
             {
                 error = "Server error",
-                details = ex.Message
             });
         }
     }
@@ -512,7 +509,6 @@ public class CartController : ControllerBase
             return StatusCode(500, new 
             { 
                 error = "Server error", 
-                details = ex.Message 
             });
         }
     }
@@ -565,7 +561,7 @@ public class CartController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "[RemoveCourseFromCart] Error removing course {CourseId} from cart", courseId);
-            return StatusCode(500, new { error = "Server error", details = ex.Message });
+            return StatusCode(500, new { error = "Server error" });
         }
     }
 
@@ -635,7 +631,6 @@ public class CartController : ControllerBase
             return StatusCode(500, new 
             { 
                 error = "Server error", 
-                details = ex.Message 
             });
         }
     }

@@ -417,7 +417,7 @@ public class AuthController : ControllerBase
                 ex.Message,
                 ex.StackTrace
             );
-            return StatusCode(500, new { error = "An error occurred during login", details = ex.Message });
+            return StatusCode(500, new { error = "An error occurred during login" });
         }
     }
 
@@ -536,7 +536,7 @@ public class AuthController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error verifying email for email: {Email}", request.Email);
-            return StatusCode(500, new { error = "An error occurred during verification", details = ex.Message });
+            return StatusCode(500, new { error = "An error occurred during verification" });
         }
     }
 
@@ -572,7 +572,7 @@ public class AuthController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error resending verification for email: {Email}", request.Email);
-            return StatusCode(500, new { error = "An error occurred", details = ex.Message });
+            return StatusCode(500, new { error = "An error occurred" });
         }
     }
 
@@ -603,7 +603,7 @@ public class AuthController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error processing forgot password for email: {Email}", request.Email);
-            return StatusCode(500, new { error = "An error occurred", details = ex.Message });
+            return StatusCode(500, new { error = "An error occurred" });
         }
     }
 
@@ -691,7 +691,7 @@ public class AuthController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error resetting password");
-            return StatusCode(500, new { error = "An error occurred", details = ex.Message });
+            return StatusCode(500, new { error = "An error occurred" });
         }
     }
 
@@ -741,7 +741,7 @@ public class AuthController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error refreshing token");
-            return StatusCode(500, new { error = "An error occurred", details = ex.Message });
+            return StatusCode(500, new { error = "An error occurred" });
         }
     }
 
@@ -770,7 +770,7 @@ public class AuthController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error during logout");
-            return StatusCode(500, new { error = "An error occurred", details = ex.Message });
+            return StatusCode(500, new { error = "An error occurred" });
         }
     }
 
@@ -814,7 +814,7 @@ public class AuthController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error changing password");
-            return StatusCode(500, new { error = "An error occurred", details = ex.Message });
+            return StatusCode(500, new { error = "An error occurred" });
         }
     }
 
@@ -844,7 +844,7 @@ public class AuthController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "[PeriodicConfirm] Erreur  userId={UserId}", userId);
-            return StatusCode(500, new { error = "Une erreur est survenue", details = ex.Message });
+            return StatusCode(500, new { error = "Une erreur est survenue" });
         }
     }
 
@@ -892,7 +892,7 @@ public class AuthController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "[PeriodicConfirm] Erreur  userId={UserId}", userId);
-            return StatusCode(500, new { error = "Une erreur est survenue", details = ex.Message });
+            return StatusCode(500, new { error = "Une erreur est survenue" });
         }
     }
 
@@ -972,7 +972,7 @@ public class AuthController : ControllerBase
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error getting claims diagnostic");
-            return StatusCode(500, new { error = "An error occurred", details = ex.Message });
+            return StatusCode(500, new { error = "An error occurred" });
         }
     }
 }

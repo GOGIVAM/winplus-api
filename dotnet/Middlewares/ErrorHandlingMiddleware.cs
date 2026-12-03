@@ -96,10 +96,16 @@ public class ErrorHandlingMiddleware
         context.Response.StatusCode = statusCode;
         context.Response.ContentType = "application/json";
 
+        // Sécurité (03/12/2026) : sur un 500 (exception non mappée), ne PAS divulguer au client le
+        // message ni le type d'exception interne (chemin, SQL, noms de classes). Le détail reste dans
+        // les logs et ApplicationLogs. Les erreurs 4xx mappées (Argument/Unauthorized/KeyNotFound/
+        // InvalidOperation) portent un message métier volontaire -> inchangées.
+        var isServerError = statusCode == StatusCodes.Status500InternalServerError;
+
         var response = new ErrorResponse
         {
-            Message = exception.Message,
-            Code = exception.GetType().Name,
+            Message = isServerError ? "Une erreur serveur interne s'est produite." : exception.Message,
+            Code = isServerError ? "internal_error" : exception.GetType().Name,
             Error = GetErrorMessage(exception),
             Timestamp = DateTime.UtcNow
         };

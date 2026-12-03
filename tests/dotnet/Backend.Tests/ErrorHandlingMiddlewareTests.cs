@@ -71,7 +71,19 @@ namespace Backend.Tests
             Assert.StartsWith("application/json", ctx.Response.ContentType);
             var body = Body(ctx);
             Assert.Equal(label, body.GetProperty("error").GetString());
-            Assert.Equal(exceptionType.Name, body.GetProperty("code").GetString());
+            // Sécurité (03/12/2026) : sur un 500 (exception non mappée), ni le type ni le message
+            // d'exception interne ne sont divulgués au client. Les 4xx mappés gardent leur message métier.
+            if (status == StatusCodes.Status500InternalServerError)
+            {
+                Assert.Equal("internal_error", body.GetProperty("code").GetString());
+                Assert.Equal("Une erreur serveur interne s'est produite.", body.GetProperty("message").GetString());
+                Assert.DoesNotContain("detail technique", body.GetProperty("message").GetString() ?? string.Empty);
+            }
+            else
+            {
+                // 4xx mappés : le type d'exception reste exposé comme code (comportement métier inchangé).
+                Assert.Equal(exceptionType.Name, body.GetProperty("code").GetString());
+            }
         }
 
         [Fact]

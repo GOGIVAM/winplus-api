@@ -78,6 +78,15 @@ public class AdminController : ControllerBase
     /// </summary>
     private static async Task<IActionResult> RelayAsync(HttpResponseMessage res)
     {
+        // Sécurité (03/12/2026) : ne pas relayer au client un 5xx du service WinAI (FastAPI) ni son
+        // corps d'erreur brut (trace/interne du service IA). Tout 5xx amont -> 502 générique.
+        if ((int)res.StatusCode >= 500)
+            return new ContentResult
+            {
+                Content = "{\"error\":\"Le service WinAI est momentanément indisponible.\"}",
+                ContentType = "application/json",
+                StatusCode = StatusCodes.Status502BadGateway
+            };
         var json = await res.Content.ReadAsStringAsync();
         if (string.IsNullOrWhiteSpace(json))
             json = res.IsSuccessStatusCode ? "{}" : "{\"error\":\"Réponse vide du service WinAI\"}";
