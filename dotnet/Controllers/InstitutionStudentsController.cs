@@ -17,6 +17,9 @@ public class ImportStudentRow
     public string? Level { get; set; }
     public string? Group { get; set; }
     public string? Matricule { get; set; }
+    /// <summary>Parent à relier (03/12/2026) : repris sur l'invitation d'un élève sans compte.</summary>
+    public string? ParentName { get; set; }
+    public string? ParentPhone { get; set; }
 }
 
 public class ImportStudentsRequest
@@ -268,6 +271,44 @@ public class InstitutionStudentsController : ControllerBase
             var updated = 0;
             var errors = new List<object>();
             var newlyAttached = new List<int>();
+            // 03/12/2026 (étape 1.2) : un élève sans compte WinPlus (souvent sans e-mail) reçoit une invitation
+            // nominative avec un code personnel, que l'établissement imprime et distribue.
+            var invites = new List<InstitutionInvite>();
+            var reservedCodes = new HashSet<string>();
+            var me = User.GetUserId();
+            var openInvites = (await _db.InstitutionInvites
+                    .Where(i => i.InstitutionId == institutionId && i.IsActive && i.StudentUserId == null)
+                    .ToListAsync())
+                .GroupBy(i => (i.StudentName.ToLower(), (i.GroupName ?? "").ToLower()))
+                .ToDictionary(g => g.Key, g => g.First());
+            static string? Clean(string? v, int max) =>
+                string.IsNullOrWhiteSpace(v) ? null : (v.Trim().Length > max ? v.Trim()[..max] : v.Trim());
+
+            async Task<bool> InviteAsync(int line, ImportStudentRow row)
+            {
+                var name = Clean(row.Name, 150);
+                if (name == null || name.Length < 2) return false;
+                var group = Clean(row.Group, 150);
+                var key = (name.ToLower(), (group ?? "").ToLower());
+                if (!openInvites.TryGetValue(key, out var invite))
+                {
+                    var code = await InstitutionEnrollment.NewInviteCodeAsync(_db, reservedCodes);
+                    reservedCodes.Add(code);
+                    invite = new InstitutionInvite
+                    {
+                        InstitutionId = institutionId, Code = code, StudentName = name, GroupName = group,
+                        CreatedByUserId = me,
+                    };
+                    _db.InstitutionInvites.Add(invite);
+                    openInvites[key] = invite;
+                }
+                invite.Level = Clean(row.Level, 100) ?? invite.Level;
+                invite.Matricule = Clean(row.Matricule, 50) ?? invite.Matricule;
+                invite.ParentName = Clean(row.ParentName, 150) ?? invite.ParentName;
+                invite.ParentPhone = Clean(row.ParentPhone, 30) ?? invite.ParentPhone;
+                if (!invites.Contains(invite)) invites.Add(invite);
+                return true;
+            }
 
             // Comptes et rattachements existants lus en deux requêtes pour tout le fichier (avant : deux par ligne,
             // soit jusqu'à 10 000 requêtes pour un import de 5 000 lignes).
@@ -291,17 +332,14 @@ public class InstitutionStudentsController : ControllerBase
                 var row = request.Rows[i];
                 var email = (row.Email ?? "").Trim().ToLowerInvariant();
 
-                if (email.Length == 0 || !email.Contains('@'))
-                {
-                    errors.Add(new { line = i + 1, email = row.Email, error = "Email absent ou invalide" });
-                    continue;
-                }
-
-                int? studentId = accountByEmail.TryGetValue(email, out var foundId) ? foundId : null;
+                int? studentId = email.Length > 0 && accountByEmail.TryGetValue(email, out var foundId) ? foundId : null;
 
                 if (studentId == null)
                 {
-                    errors.Add(new { line = i + 1, email, error = "Aucun compte WinPlus avec cet email" });
+                    // Pas de compte (ou pas d'e-mail) : invitation nominative si le nom est connu.
+                    if (await InviteAsync(i + 1, row)) continue;
+                    errors.Add(new { line = i + 1, email = row.Email,
+                        error = email.Length == 0 ? "Nom ou e-mail requis" : "Aucun compte WinPlus avec cet email ; indiquez le nom de l'élève pour lui créer un code" });
                     continue;
                 }
 
@@ -344,7 +382,16 @@ public class InstitutionStudentsController : ControllerBase
                 .Select(i => i.Name).FirstOrDefaultAsync() ?? "ton établissement";
             NotifyNewAttachments(institutionName, newlyAttached);
 
-            return Ok(new { data = new { imported, updated, rejected = errors.Count, errors, pendingConfirmation = newlyAttached.Count }, success = true });
+            return Ok(new
+            {
+                data = new
+                {
+                    imported, updated, rejected = errors.Count, errors, pendingConfirmation = newlyAttached.Count,
+                    invited = invites.Count,
+                    invites = invites.Select(v => new { v.Id, v.PublicId, v.Code, v.StudentName, v.GroupName, v.Level, v.Matricule }),
+                },
+                success = true,
+            });
         }
         catch (Exception ex)
         {

@@ -788,7 +788,12 @@ public class StudentController : ControllerBase
             // rattachement accepté, s'il en reste ; il est libéré au refus.
             var licenses = Backend.Services.Entitlements.InstitutionLicenseService.For(_db, HttpContext?.RequestServices);
             if (status == InstitutionAttachmentStatuses.Accepted)
+            {
                 await licenses.TryAutoAssignAsync(link.InstitutionId, SeatKinds.Student, me);
+                // 03/12/2026 (étape 1.2) : le groupe saisi à l'import (classe, session ou groupe) est le groupe réel
+                // de l'établissement ; l'élève y est placé à son acceptation, jamais avant.
+                await Backend.Services.InstitutionEnrollment.PlaceInGroupAsync(_db, link.InstitutionId, me, link.GroupName, link.Level);
+            }
             else
             {
                 var seats = await _db.InstitutionSeats.Where(s => s.UserId == me && s.Kind == SeatKinds.Student && s.ReleasedAt == null

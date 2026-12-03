@@ -138,6 +138,7 @@ public partial class ApplicationDbContext : DbContext
     public DbSet<TutorIdentityFilePurge> TutorIdentityFilePurges => Set<TutorIdentityFilePurge>();
     public DbSet<TutorVerificationInterview> TutorVerificationInterviews => Set<TutorVerificationInterview>();
     public DbSet<TutorInstitutionEndorsement> TutorInstitutionEndorsements => Set<TutorInstitutionEndorsement>();
+    public DbSet<InstitutionInvite> InstitutionInvites => Set<InstitutionInvite>();
     public DbSet<TutorVerificationEvent> TutorVerificationEvents => Set<TutorVerificationEvent>();
     public DbSet<TutorReport> TutorReports => Set<TutorReport>();
     public DbSet<TutorRevisionSheet> TutorRevisionSheets => Set<TutorRevisionSheet>();
@@ -566,6 +567,16 @@ public partial class ApplicationDbContext : DbContext
                   .HasForeignKey(e => e.TutorProfileId)
                   .OnDelete(DeleteBehavior.Cascade);
         });
+
+        // Invitations nominatives d'élèves (03/12/2026, SQL_InstitutionInvites.sql).
+        modelBuilder.Entity<InstitutionInvite>(entity =>
+        {
+            entity.ToTable("InstitutionInvites");
+            entity.HasIndex(e => e.Code).IsUnique();
+            entity.HasIndex(e => e.InstitutionId);
+            entity.HasOne(e => e.Institution).WithMany().HasForeignKey(e => e.InstitutionId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<InstitutionInvite>().HasPublicId();
 
         modelBuilder.Entity<TutorInstitutionEndorsement>(entity =>
         {
