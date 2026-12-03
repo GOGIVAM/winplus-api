@@ -406,13 +406,22 @@ public class CartController : ControllerBase
         {
             return Conflict(new { code = ex.Code, error = ex.Message, courseId = ex.CourseId });
         }
+        // Robustesse (03/12/2026) : entrée invalide (épreuve/formation/utilisateur introuvable ou
+        // non publié, levé par CartService) -> 400 au lieu de 500. Placé APRÈS les catches spécifiques
+        // (SubjectAlreadyOwned/CoursePurchaseRefused héritent d'InvalidOperationException) et AVANT le
+        // catch générique. Messages du service anodins (pas de plomberie).
+        catch (InvalidOperationException ex)
+        {
+            _logger.LogWarning(ex, "Ajout au panier refusé (entrée invalide)");
+            return BadRequest(new { error = ex.Message });
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error adding item to cart");
-            return StatusCode(500, new 
-            { 
-                error = "Server error", 
-                details = ex.Message 
+            return StatusCode(500, new
+            {
+                error = "Server error",
+                details = ex.Message
             });
         }
     }
@@ -647,6 +656,12 @@ public class CartController : ControllerBase
             if (string.IsNullOrWhiteSpace(request?.Code))
             {
                 return BadRequest(new { error = "Promo code is required" });
+            }
+            // Robustesse (03/12/2026) : rejeter les caractères de contrôle (dont l'octet nul \u0000,
+            // invalide en UTF-8 Postgres -> 22021 -> 500) et un code démesuré, AVANT toute requête.
+            if (request.Code.Length > 64 || request.Code.Any(char.IsControl))
+            {
+                return BadRequest(new { error = "Code promo introuvable." });
             }
 
             int userId = User.GetUserId();

@@ -189,6 +189,9 @@ public class PromotionService : IPromotionService
 
         if (!string.IsNullOrWhiteSpace(code))
         {
+            // Robustesse (03/12/2026) : un caractère de contrôle (dont l'octet nul, invalide en texte
+            // Postgres -> 500) rend le code inconnu plutôt que de planter la requête.
+            if (code.Any(char.IsControl)) return OfferQuote.Refused(ctx.Amount, "Code promo inconnu.");
             var normalized = code.Trim().ToUpperInvariant();
             var promo = await _db.PromoCodes.FirstOrDefaultAsync(p => p.Code == normalized, ct);
             if (promo == null) return OfferQuote.Refused(ctx.Amount, "Code promo inconnu.");

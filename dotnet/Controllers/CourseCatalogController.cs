@@ -50,6 +50,10 @@ public class CourseCatalogController : ControllerBase
         {
             if (page < 1) page = 1;
             if (pageSize < 1 || pageSize > 100) pageSize = 20;
+            // Robustesse (03/12/2026) : un filtre contenant un caractère de contrôle (dont l'octet nul,
+            // invalide en texte Postgres -> 500) est ignoré plutôt que de planter la requête.
+            if (category != null && category.Any(char.IsControl)) category = null;
+            if (level != null && level.Any(char.IsControl)) level = null;
 
             // Sans .AsQueryable(), `var` type la variable en
             // IIncludableQueryable<Course, User> : les reaffectations
@@ -114,6 +118,9 @@ public class CourseCatalogController : ControllerBase
         try
         {
             if (string.IsNullOrWhiteSpace(q))
+                return BadRequest(new { error = "q is required" });
+            // Robustesse (03/12/2026) : caractère de contrôle (dont l'octet nul) rejeté avant la requête.
+            if (q.Any(char.IsControl))
                 return BadRequest(new { error = "q is required" });
 
             var lower = q.ToLower();

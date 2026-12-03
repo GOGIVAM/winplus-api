@@ -40,7 +40,10 @@ public class InstitutionAnnouncementsController : ControllerBase
         _scopes = scopes;
     }
 
-    public record CreateAnnouncementRequest(string Title, string Content, string Audience, string? Type, int? StudyGroupId, DateTime? ExpiresAt);
+    // T18 (03/12/2026) : champs nullables pour que [ApiController] ne renvoie pas un 400 de validation
+    // automatique AVANT le contrôle de rôle (ligne Forbid) ; la validation manuelle plus bas (titre/message
+    // obligatoires, destinataires valides) garde le même 400 pour un compte établissement légitime.
+    public record CreateAnnouncementRequest(string? Title, string? Content, string? Audience, string? Type, int? StudyGroupId, DateTime? ExpiresAt);
 
     private async Task<int?> MyInstitutionIdAsync(int userId) =>
         await _db.Users.Where(u => u.Id == userId).Select(u => u.InstitutionId).FirstOrDefaultAsync();

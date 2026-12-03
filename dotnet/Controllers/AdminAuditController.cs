@@ -41,6 +41,12 @@ public class AdminAuditController : ControllerBase
         page = Math.Max(1, page);
         pageSize = Math.Clamp(pageSize, 1, 100);
 
+        // Robustesse (03/12/2026) : un filtre contenant un caractère de contrôle (dont l'octet nul,
+        // invalide en texte Postgres -> 500) est ignoré. Pas de try/catch ici, d'où le 500 brut sinon.
+        if (actor != null && actor.Any(char.IsControl)) actor = null;
+        if (action != null && action.Any(char.IsControl)) action = null;
+        if (targetType != null && targetType.Any(char.IsControl)) targetType = null;
+
         var query = _db.AdminAuditLogs.AsNoTracking().AsQueryable();
         if (!string.IsNullOrWhiteSpace(actor))
         {
