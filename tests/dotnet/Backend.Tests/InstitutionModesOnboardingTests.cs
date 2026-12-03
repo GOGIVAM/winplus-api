@@ -155,6 +155,47 @@ public class InstitutionModesOnboardingTests
         Assert.IsType<NotFoundResult>(await admin.Verify("123456"));
     }
 
+    private static string[] Keys(JsonElement data) => data.GetProperty("steps").EnumerateArray().Select(x => x.GetProperty("key").GetString()!).ToArray();
+
+    [Fact]
+    public async Task Guide_de_demarrage_selon_le_mode_et_sur_les_donnees_reelles()
+    {
+        var (ctrl, db, _, user) = Setup();
+        var inst = new Institution { Name = "Groupe X", Country = "CM", City = "Douala", Type = "groupe_tutorat", Mode = "tutorat", VerifiedAt = System.DateTime.UtcNow };
+        db.Institutions.Add(inst);
+        db.SaveChanges();
+        db.Users.Single(u => u.Id == user.Id).InstitutionId = inst.Id;
+        db.SaveChanges();
+
+        var d = Body(await ctrl.Checklist()).GetProperty("data");
+        Assert.Equal("tutorat", d.GetProperty("mode").GetString());
+        Assert.Equal(new[] { "profile", "groups", "students", "timetable", "homework", "license" }, Keys(d));
+        Assert.Equal(0, d.GetProperty("done").GetInt32());
+
+        // Un groupe et un code d'accès : deux étapes faites.
+        db.StudyGroups.Add(new StudyGroup { OwnerId = user.Id, Name = "Mercredi", JoinCode = "AAAA2222" });
+        db.InstitutionInvites.Add(new InstitutionInvite { InstitutionId = inst.Id, Code = "BBBB3333", StudentName = "Awa", CreatedByUserId = user.Id });
+        db.SaveChanges();
+        d = Body(await ctrl.Checklist()).GetProperty("data");
+        Assert.Equal(2, d.GetProperty("done").GetInt32());
+
+        inst.Mode = "prepa";
+        db.SaveChanges();
+        Assert.Equal(new[] { "profile", "groups", "students", "teachers", "mockExams", "license" }, Keys(Body(await ctrl.Checklist()).GetProperty("data")));
+        inst.Mode = "ecole";
+        db.SaveChanges();
+        Assert.Equal(new[] { "profile", "groups", "students", "teachers", "timetable", "homework", "license" }, Keys(Body(await ctrl.Checklist()).GetProperty("data")));
+    }
+
+    [Fact]
+    public async Task Guide_compte_non_rattache_ou_autre_role()
+    {
+        var (ctrl, _, _, _) = Setup();
+        Assert.IsType<NotFoundObjectResult>(await ctrl.Checklist());
+        var (eleve, _, _, _) = Setup("student");
+        Assert.IsType<ForbidResult>(await eleve.Checklist());
+    }
+
     private sealed class ServiceProviderStub : System.IServiceProvider
     {
         private readonly object _db;

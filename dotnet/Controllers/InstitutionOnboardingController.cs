@@ -2,6 +2,7 @@ using Backend.Data;
 using Backend.Extensions;
 using Backend.Services;
 using Backend.Utils;
+using Backend.Models.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -69,6 +70,66 @@ public class InstitutionOnboardingController : ControllerBase
             },
             success = true,
         });
+    }
+
+    public record ChecklistStep(string Key, bool Done, int Count);
+
+    /// <summary>
+    /// Guide de démarrage selon le mode (03/12/2026, étape 1.3 du chantier des trois modes) :
+    /// GET /api/institution/onboarding/checklist. Chaque étape est calculée sur les données réelles de
+    /// l'établissement (aucune case à cocher à la main) ; les étapes dépendent du mode.
+    /// </summary>
+    [HttpGet("checklist")]
+    public async Task<IActionResult> Checklist()
+    {
+        if (User.GetUserRole() != "institution") return Forbid();
+        var me = User.GetUserId();
+        var institutionId = await _db.Users.Where(u => u.Id == me).Select(u => u.InstitutionId).FirstOrDefaultAsync();
+        if (institutionId is not int iid) return NotFound(new { success = false, error = "Compte non rattaché à un établissement." });
+        var inst = await _db.Institutions.AsNoTracking().Where(i => i.Id == iid)
+            .Select(i => new { i.Mode, i.Type, i.Region, i.Phone, i.Address }).FirstAsync();
+        var mode = InstitutionModes.Effective(inst.Mode, inst.Type);
+
+        var accounts = await _db.Users.AsNoTracking()
+            .Where(u => u.InstitutionId == iid && u.Role == "institution" && !u.IsDeleted).Select(u => u.Id).ToListAsync();
+        var groupIds = await _db.StudyGroups.AsNoTracking()
+            .Where(g => accounts.Contains(g.OwnerId) && g.IsActive).Select(g => g.Id).ToListAsync();
+        var students = await _db.InstitutionStudents.AsNoTracking()
+            .CountAsync(s => s.InstitutionId == iid && s.IsActive && s.ConfirmationStatus == InstitutionAttachmentStatuses.Accepted);
+        var invites = await _db.InstitutionInvites.AsNoTracking().CountAsync(i => i.InstitutionId == iid && i.IsActive);
+        var teachers = await _db.InstitutionTeacherLinks.AsNoTracking().CountAsync(l => l.InstitutionId == iid && l.Status == "accepted");
+        var slots = groupIds.Count == 0 ? 0 : await _db.ClassTimetableSlots.AsNoTracking().CountAsync(s => groupIds.Contains(s.StudyGroupId));
+        var homework = await _db.InstitutionHomework.AsNoTracking().CountAsync(h => h.InstitutionId == iid);
+        var mockExams = await _db.InstitutionMockExams.AsNoTracking().CountAsync(m => m.InstitutionId == iid);
+        var license = await _db.InstitutionLicenses.AsNoTracking().AnyAsync(l => l.InstitutionId == iid);
+        var profile = !string.IsNullOrWhiteSpace(inst.Region) && !string.IsNullOrWhiteSpace(inst.Phone);
+
+        var steps = new List<ChecklistStep>
+        {
+            new ChecklistStep("profile", profile, profile ? 1 : 0),
+            new ChecklistStep("groups", groupIds.Count > 0, groupIds.Count),
+            new ChecklistStep("students", students + invites > 0, students + invites),
+        };
+        if (mode == InstitutionModes.Ecole)
+        {
+            steps.Add(new ChecklistStep("teachers", teachers > 0, teachers));
+            steps.Add(new ChecklistStep("timetable", slots > 0, slots));
+            steps.Add(new ChecklistStep("homework", homework + mockExams > 0, homework + mockExams));
+        }
+        else if (mode == InstitutionModes.Prepa)
+        {
+            steps.Add(new ChecklistStep("teachers", teachers > 0, teachers));
+            steps.Add(new ChecklistStep("mockExams", mockExams > 0, mockExams));
+        }
+        else
+        {
+            steps.Add(new ChecklistStep("timetable", slots > 0, slots));
+            steps.Add(new ChecklistStep("homework", homework > 0, homework));
+        }
+        steps.Add(new ChecklistStep("license", license, license ? 1 : 0));
+
+        var doneCount = steps.Count(s => s.Done);
+        return Ok(new { data = new { mode, steps, done = doneCount, total = steps.Count }, success = true });
     }
 
     [HttpPut]
