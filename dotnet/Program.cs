@@ -75,6 +75,19 @@ builder.Services.Configure<Microsoft.AspNetCore.Http.Features.FormOptions>(o =>
 builder.Services.Configure<Microsoft.AspNetCore.Routing.RouteOptions>(o =>
     o.ConstraintMap[Backend.Utils.EntityRefRouteConstraint.Name] = typeof(Backend.Utils.EntityRefRouteConstraint));
 
+// Compression des réponses JSON (Brotli, sinon gzip) : nginx ne compresse pas les réponses de l'application (gzip
+// sans gzip_types ni gzip_proxied sur les sites de l'API), le catalogue et les tableaux partaient donc en clair.
+// Seuls les types JSON et texte sont visés : les flux de WinAI (text/event-stream) restent envoyés au fil de l'eau.
+builder.Services.AddResponseCompression(o =>
+{
+    o.EnableForHttps = true; // TLS terminé par nginx ; la requête arrive en https après UseForwardedHeaders
+    o.Providers.Add<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProvider>();
+    o.Providers.Add<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProvider>();
+    o.MimeTypes = new[] { "application/json", "application/problem+json", "text/plain" };
+});
+builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
+builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
+
 // Contenus de la base servis dans la langue demandée (?lang=, User.Locale, Accept-Language).
 // Refus de l'API rédigés dans la langue demandée et dotés d'un code stable (Services/Localization).
 builder.Services.AddControllers(o =>
@@ -744,6 +757,10 @@ foreach (var proxy in builder.Configuration.GetSection("Security:TrustedProxies"
         fwdOpts.KnownProxies.Add(parsed);
 }
 app.UseForwardedHeaders(fwdOpts);
+
+// Compression (voir AddResponseCompression) : jamais sur l'authentification, dont les réponses portent des jetons
+// (prudence face aux attaques par mesure de taille compressée, type BREACH).
+app.UseWhen(ctx => !ctx.Request.Path.StartsWithSegments("/api/auth"), branche => branche.UseResponseCompression());
 
 // En-têtes de sécurité (audit du 30/11) : avant les fichiers statiques, pour que les envois servis
 // depuis wwwroot/uploads reçoivent aussi nosniff.
