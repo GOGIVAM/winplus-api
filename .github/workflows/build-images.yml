@@ -16,6 +16,12 @@ name: Images Docker backend
 # Accès au serveur : secret DOCKER_DEPLOY_SSH_KEY, clé limitée par
 # deploy/docker/ssh-gate.sh à « deploy | rollback | status ».
 
+# VERROU DE PRODUCTION (03/12/2026, demande de Georges) : un push sur main ne
+# deploie plus la production. Deploiement = Actions > Run workflow sur main avec
+# le mot de passe (empreinte sha256 dans le secret PROD_DEPLOY_HASH) :
+#   gh workflow run <fichier> --ref main -f mot_de_passe=...
+# Les autres developpeurs travaillent sur develop (integration).
+
 on:
   push:
     branches: [develop, main]
@@ -25,6 +31,11 @@ on:
       - 'deploy/docker/**'
       - '.github/workflows/build-images.yml'
   workflow_dispatch:
+    inputs:
+      mot_de_passe:
+        description: 'Mot de passe de la production (obligatoire)'
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -128,7 +139,34 @@ jobs:
       group: docker-deploy-prod
       cancel-in-progress: false
     steps:
+      - name: Verrou de production
+        id: lock
+        env:
+          EVENT: ${{ github.event_name }}
+          HASH: ${{ secrets.PROD_DEPLOY_HASH }}
+        run: |
+          ok=false
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            msg="La production se deploie seulement depuis main (ici : $GITHUB_REF)."
+          elif [ -z "$HASH" ]; then
+            msg="Secret PROD_DEPLOY_HASH absent : production verrouillee."
+          elif [ "$EVENT" = workflow_dispatch ]; then
+            pw=$(jq -r '.inputs.mot_de_passe // ""' "$GITHUB_EVENT_PATH")
+            if [ -n "$pw" ]; then echo "::add-mask::$pw"; fi
+            if [ -n "$pw" ] && [ "$(printf '%s' "$pw" | sha256sum | cut -d' ' -f1)" = "$HASH" ]; then
+              ok=true; msg="Mot de passe accepte : deploiement en production."
+            else
+              msg="Mot de passe absent ou faux : rien n'est deploye."
+            fi
+          else
+            msg="Push sur main recu : la production n'est pas deployee automatiquement. Deployer : Actions > Run workflow sur main, avec le mot de passe."
+          fi
+          echo "ok=$ok" >> "$GITHUB_OUTPUT"
+          echo "::notice::$msg"
+          echo "> $msg" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Déploiement (production)
+        if: steps.lock.outputs.ok == 'true'
         env:
           KEY: ${{ secrets.DOCKER_DEPLOY_SSH_KEY }}
         run: |
