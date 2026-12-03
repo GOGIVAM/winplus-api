@@ -416,8 +416,23 @@ public class InstitutionStudentsController : ControllerBase
                 .Select(s => s.StudentId)
                 .ToListAsync();
 
-            var licensesUsed = await _db.InstitutionStudents
-                .CountAsync(s => s.InstitutionId == institutionId && s.IsActive);
+            // 03/12/2026 (étape 1.4) : places réellement occupées dans la licence en vigueur (avant : tous les
+            // rattachements actifs, y compris en attente ou refusés, d'où un chiffre différent de l'écran Licence).
+            var now = DateTime.UtcNow;
+            var current = await Backend.Services.Entitlements.InstitutionLicenseService.For(_db, HttpContext?.RequestServices)
+                .CurrentAsync(institutionId, now);
+            var licensesUsed = current == null ? 0
+                : current.Seats.Count(s => s.ReleasedAt == null && s.Kind == SeatKinds.Student);
+
+            // Élèves actifs : connectés ou ayant terminé un quiz dans les 30 derniers jours (avant, le site
+            // affichait le nombre d'inscrits sous ce nom).
+            var since30 = now.AddDays(-30);
+            var activeByLogin = await _db.Users.AsNoTracking()
+                .Where(u => studentIds.Contains(u.Id) && u.LastLoginAt >= since30).Select(u => u.Id).ToListAsync();
+            var activeByQuiz = await _db.QuizAttempts.AsNoTracking()
+                .Where(a => studentIds.Contains(a.UserId) && a.IsCompleted && a.CompletedAt >= since30)
+                .Select(a => a.UserId).Distinct().ToListAsync();
+            var activeStudents = activeByLogin.Union(activeByQuiz).Count();
 
             var since24h = DateTime.UtcNow.AddDays(-1);
             var activeToday = await _db.Users
@@ -437,6 +452,8 @@ public class InstitutionStudentsController : ControllerBase
                 data = new
                 {
                     studentsTotal   = studentIds.Count,
+                    activeStudents,
+                    engagementRate  = studentIds.Count == 0 ? (int?)null : (int)Math.Round(activeStudents * 100d / studentIds.Count),
                     licensesUsed,
                     activeToday,
                     quizThisWeek,

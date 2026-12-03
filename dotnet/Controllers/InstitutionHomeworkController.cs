@@ -246,6 +246,39 @@ public class InstitutionHomeworkController : ControllerBase
         });
     }
 
+    public record UpdateHomeworkRequest(string? Title, string? Instructions, DateTime? DueDate, bool ClearDueDate = false);
+
+    /// <summary>
+    /// PUT /api/institution/homework/{id} (03/12/2026, étape 1.4) : modifier le titre, les consignes ou la date
+    /// limite d'un devoir déjà donné (avant : supprimer et recréer, l'avancement des élèves était perdu). Le
+    /// quiz et la classe ne changent pas.
+    /// </summary>
+    [HttpPut("{id:entityref}")]
+    public async Task<IActionResult> Update([FromRoute(Name = "id")] string idRef, [FromBody] UpdateHomeworkRequest req)
+    {
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.InstitutionHomework) is not { } id) return NotFound();
+        var me = User.GetUserId();
+        if (User.GetUserRole() != "institution") return Forbid();
+        var institutionId = await MyInstitutionIdAsync(me);
+        var h = await _db.InstitutionHomework.FirstOrDefaultAsync(x => x.Id == id && x.InstitutionId == institutionId && !x.IsDeleted);
+        if (h == null) return NotFound(new { error = "Devoir introuvable." });
+        if (req.Title != null)
+        {
+            var title = req.Title.Trim();
+            if (title.Length == 0) return BadRequest(new { error = "Le titre ne peut pas être vide." });
+            h.Title = title.Length > 200 ? title[..200] : title;
+        }
+        if (req.Instructions != null) h.Instructions = string.IsNullOrWhiteSpace(req.Instructions) ? null : req.Instructions.Trim();
+        if (req.ClearDueDate) h.DueDate = null;
+        else if (req.DueDate != null)
+        {
+            if (req.DueDate <= DateTime.UtcNow) return BadRequest(new { error = "La date limite doit être dans le futur." });
+            h.DueDate = req.DueDate;
+        }
+        await _db.SaveChangesAsync();
+        return Ok(new { data = new { h.Id, h.PublicId, h.Title, h.Instructions, h.DueDate }, success = true });
+    }
+
     [HttpDelete("{id:entityref}")]
     public async Task<IActionResult> Delete([FromRoute(Name = "id")] string idRef)
     {

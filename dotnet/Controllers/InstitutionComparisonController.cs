@@ -42,7 +42,11 @@ public class InstitutionComparisonController : ControllerBase
             .Select(i => new { i.Id, i.Region, i.City, i.Country }).ToListAsync();
         var since = DateTime.UtcNow.AddDays(-90);
         var scopes = new List<(string label, List<int> ids)>();
-        if (!string.IsNullOrWhiteSpace(mine.Region)) scopes.Add(($"région {mine.Region}", all.Where(i => i.Region == mine.Region).Select(i => i.Id).ToList()));
+        // 03/12/2026 (étape 1.4) : régions comparées sous leur forme canonique (les anciennes fiches en texte libre
+        // « littoral », « Extreme nord »… rejoignent leur région).
+        var myRegion = Backend.Utils.InstitutionModes.CanonicalRegion(mine.Region) ?? mine.Region?.Trim();
+        if (!string.IsNullOrWhiteSpace(myRegion)) scopes.Add(($"région {myRegion}", all.Where(i =>
+            (Backend.Utils.InstitutionModes.CanonicalRegion(i.Region) ?? i.Region?.Trim()) == myRegion).Select(i => i.Id).ToList()));
         if (!string.IsNullOrWhiteSpace(mine.City)) scopes.Add(($"ville de {mine.City}", all.Where(i => i.City == mine.City).Select(i => i.Id).ToList()));
         scopes.Add(("pays", all.Where(i => i.Country == mine.Country).Select(i => i.Id).ToList()));
 

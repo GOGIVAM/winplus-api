@@ -124,6 +124,8 @@ public class InstitutionProfileController : ControllerBase
             return Refus(400, "email_invalide", "Adresse e-mail invalide.");
         var city = Clean(req.City, 100);
         if (city == "") return Refus(400, "ville_requise", "La ville ne peut pas être vide.");
+        if (!string.IsNullOrWhiteSpace(req.Region) && InstitutionModes.CanonicalRegion(req.Region) == null)
+            return Refus(400, "region_invalide", "Choisissez une des dix régions du Cameroun.");
 
         // Le mode suit le type : passer d’un type de prépa à un type d’école change le mode (menus, vocabulaire).
         if (req.Type != null) { inst!.Type = req.Type; inst.Mode = InstitutionModes.ModeOfType(req.Type); }
@@ -133,7 +135,8 @@ public class InstitutionProfileController : ControllerBase
         if (req.StudentsEstimate.HasValue) inst!.StudentsEstimate = req.StudentsEstimate.Value == 0 ? null : req.StudentsEstimate;
         if (req.Goals != null) inst!.Goals = string.Join(',', req.Goals.Where(g => GoalValues.Contains(g)).Distinct());
         if (city != null) inst!.City = city;
-        if (req.Region != null) inst!.Region = NullIfEmpty(Clean(req.Region, 100));
+        // 03/12/2026 (étape 1.4) : région choisie parmi les dix régions du Cameroun (vide = effacer).
+        if (req.Region != null) inst!.Region = string.IsNullOrWhiteSpace(req.Region) ? null : InstitutionModes.CanonicalRegion(req.Region);
         if (req.Address != null) inst!.Address = NullIfEmpty(Clean(req.Address, 300));
         if (phone != null) inst!.Phone = NullIfEmpty(phone);
         if (email != null) inst!.Email = NullIfEmpty(email);

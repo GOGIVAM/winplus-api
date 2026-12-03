@@ -39,4 +39,24 @@ public static class InstitutionModes
 
     /// <summary>Mode effectif d'un établissement : le mode enregistré, sinon celui déduit du type.</summary>
     public static string Effective(string? mode, string? type) => IsMode(mode) ? mode! : ModeOfType(type);
+
+    /// <summary>
+    /// Les dix régions du Cameroun (03/12/2026, étape 1.4) : la région de la fiche est choisie dans cette liste
+    /// (avant : texte libre, ce qui faussait la comparaison régionale, groupée par région).
+    /// </summary>
+    public static readonly string[] Regions =
+    {
+        "Adamaoua", "Centre", "Est", "Extrême-Nord", "Littoral", "Nord", "Nord-Ouest", "Ouest", "Sud", "Sud-Ouest",
+    };
+
+    /// <summary>Région canonique pour une saisie (casse, accents, espaces et tirets ignorés) ; null si inconnue.</summary>
+    public static string? CanonicalRegion(string? raw)
+    {
+        static string Key(string v) => new string(v.Normalize(System.Text.NormalizationForm.FormD)
+            .Where(c => char.IsLetter(c) && System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark)
+            .Select(char.ToLowerInvariant).ToArray());
+        if (string.IsNullOrWhiteSpace(raw)) return null;
+        var k = Key(raw);
+        return Regions.FirstOrDefault(r => Key(r) == k);
+    }
 }

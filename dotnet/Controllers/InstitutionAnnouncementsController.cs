@@ -195,6 +195,48 @@ public class InstitutionAnnouncementsController : ControllerBase
         });
     }
 
+    public record UpdateAnnouncementRequest(string? Title, string? Content, string? Type, DateTime? ExpiresAt, bool ClearExpiresAt = false);
+
+    /// <summary>
+    /// PUT /api/institution/announcements/{id} (03/12/2026, étape 1.4) : corriger le titre, le message, le type ou
+    /// la date de fin d'une annonce publiée. Les destinataires ne changent pas (déjà prévenus) et ne sont pas
+    /// notifiés une seconde fois.
+    /// </summary>
+    [Authorize(Roles = "institution")]
+    [HttpPut("{id:entityref}")]
+    public async Task<IActionResult> Update([FromRoute(Name = "id")] string idRef, [FromBody] UpdateAnnouncementRequest req)
+    {
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.InstitutionAnnouncements) is not { } id) return NotFound();
+        var me = User.GetUserId();
+        var institutionId = await MyInstitutionIdAsync(me);
+        var a = await _db.InstitutionAnnouncements.FirstOrDefaultAsync(x => x.Id == id && x.InstitutionId == institutionId && !x.IsDeleted);
+        if (a == null) return NotFound(new { error = "Annonce introuvable." });
+        if (req.Title != null)
+        {
+            var title = req.Title.Trim();
+            if (title.Length == 0) return BadRequest(new { error = "Titre et message sont obligatoires." });
+            if (title.Length > MaxTitle) return BadRequest(new { error = $"Titre limité à {MaxTitle} caractères." });
+            a.Title = title;
+        }
+        if (req.Content != null)
+        {
+            var content = req.Content.Trim();
+            if (content.Length == 0) return BadRequest(new { error = "Titre et message sont obligatoires." });
+            if (content.Length > MaxContent) return BadRequest(new { error = $"Message limité à {MaxContent} caractères." });
+            a.Content = content;
+        }
+        if (req.Type != null && Types.Contains(req.Type)) a.Type = req.Type;
+        if (req.ClearExpiresAt) a.ExpiresAt = null;
+        else if (req.ExpiresAt != null)
+        {
+            if (req.ExpiresAt <= DateTime.UtcNow) return BadRequest(new { error = "La date de fin doit être dans le futur." });
+            a.ExpiresAt = req.ExpiresAt;
+        }
+        a.UpdatedAt = DateTime.UtcNow;
+        await _db.SaveChangesAsync();
+        return Ok(new { data = new { a.Id, a.PublicId, a.Title, a.Content, a.Type, a.ExpiresAt, a.UpdatedAt }, success = true });
+    }
+
     // Audit du 30/11 : rôle vérifié avant la validation du corps (un élève recevait 400 au lieu de 403).
     [Authorize(Roles = "institution")]
     [HttpDelete("{id:entityref}")]

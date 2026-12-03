@@ -75,13 +75,22 @@ public class InstitutionBulletinsController : ControllerBase
                     && s.ConfirmationStatus == InstitutionAttachmentStatuses.Accepted)
                 .Select(s => s.StudentId).ToListAsync();
 
+            // 03/12/2026 (étape 1.4) : la liste était coupée sans prévenir à 80 élèves, alors que des classes
+            // camerounaises en comptent davantage. Plafond porté à 200 (calcul élève par élève) et signalé.
+            const int MaxStudents = 200;
             var list = new List<BulletinData>();
-            foreach (var id in own.Take(80))
+            foreach (var id in own.Take(MaxStudents))
             {
                 var d = await ComputeAsync(institutionId.Value, me, id, p.Value.from, p.Value.to);
                 if (d != null) list.Add(d);
             }
-            return Ok(new { data = list.OrderByDescending(x => x.Average ?? -1).ThenBy(x => x.StudentName), success = true });
+            return Ok(new
+            {
+                data = list.OrderByDescending(x => x.Average ?? -1).ThenBy(x => x.StudentName),
+                total = own.Count,
+                truncated = own.Count > MaxStudents,
+                success = true,
+            });
         }
         catch (Exception ex)
         {
