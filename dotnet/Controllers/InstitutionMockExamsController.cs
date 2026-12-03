@@ -164,6 +164,17 @@ public class InstitutionMockExamsController : ControllerBase
             await _db.SaveChangesAsync();
 
             var people = await ParticipantsAsync(groupIds);
+            // 03/12/2026 (étape 1.5) : les parents reliés sont prévenus de l'examen blanc de leur enfant.
+            var opensFr = $"{exam.OpensAt.ToLocalTime():dd/MM à HH\\hmm}";
+            var opensEn = $"{exam.OpensAt.ToLocalTime():dd/MM 'at' HH:mm}";
+            var examTitle = title;
+            InstitutionParentNotices.NotifyParents(_scopes, _logger, people.Select(p => p.UserId).ToList(), child =>
+            {
+                var c = InstitutionParentNotices.Child(child);
+                return (new($"Examen blanc pour {c.Fr}", $"Mock exam for {c.En}"),
+                    new($"« {examTitle} » ouvre le {opensFr}, durée {exam.DurationMinutes} min.",
+                        $"\"{examTitle}\" opens on {opensEn}, {exam.DurationMinutes} min long."));
+            }, "InstitutionMockExam", "InstitutionMockExam", exam.Id);
             Notify(people.Select(p => p.UserId).ToList(), new($"Examen blanc · {title}", $"Mock exam · {title}"),
                 new($"Ouvert du {exam.OpensAt.ToLocalTime():dd/MM à HH\\hmm} au {exam.ClosesAt.ToLocalTime():dd/MM à HH\\hmm}, durée {exam.DurationMinutes} min. Retrouve-le dans Mes devoirs.",
                     $"Open from {exam.OpensAt.ToLocalTime():dd/MM 'at' HH:mm} to {exam.ClosesAt.ToLocalTime():dd/MM 'at' HH:mm}, {exam.DurationMinutes} min long. Find it in My homework."),
@@ -252,6 +263,14 @@ public class InstitutionMockExamsController : ControllerBase
         await _db.SaveChangesAsync();
 
         var people = await ParticipantsAsync(e.GroupIdList());
+        var resultTitle = e.Title;
+        InstitutionParentNotices.NotifyParents(_scopes, _logger, people.Select(p => p.UserId).ToList(), child =>
+        {
+            var c = InstitutionParentNotices.Child(child);
+            return (new($"Résultats de {c.Fr} · {resultTitle}", $"{c.En}'s results · {resultTitle}"),
+                new("La note et le classement de l'examen blanc sont disponibles dans l'espace parent.",
+                    "The mock exam mark and ranking are available in the parent space."));
+        }, "InstitutionMockExam", "InstitutionMockExam", e.Id);
         Notify(people.Select(p => p.UserId).ToList(), new($"Résultats · {e.Title}", $"Results · {e.Title}"),
             new("Les résultats de l'examen blanc sont disponibles : ta note et ton classement t'attendent dans Mes devoirs.",
                 "The mock exam results are available: your mark and your ranking are waiting for you in My homework."), e.Id);
@@ -274,12 +293,14 @@ public class InstitutionMockExamsController : ControllerBase
     }
 
     /// <summary>Examens blancs de l'élève : à venir, ouvert, rendu ; note et rang une fois publiés.</summary>
+    /// <remarks>03/12/2026 (étape 1.5) : un parent lit aussi les examens blancs de son enfant (?childId=, lien accepté).</remarks>
     [HttpGet("mine")]
-    public async Task<IActionResult> Mine()
+    public async Task<IActionResult> Mine([FromQuery] string? childId = null)
     {
         try
         {
-            var me = User.GetUserId();
+            if (await InstitutionParentNotices.SubjectAsync(_db, HttpContext, User.GetUserId(), User.GetUserRole(), childId) is not { } me)
+                return NotFound(new { error = "Enfant introuvable." });
             var myGroups = await _db.StudyGroupMembers.AsNoTracking()
                 .Where(m => m.UserId == me && m.Role != InstitutionTeachersController.TeacherRole)
                 .Select(m => m.StudyGroupId).ToListAsync();

@@ -211,6 +211,18 @@ public class InstitutionHomeworkController : ControllerBase
 
             var members = await StudentMembersAsync(group.Id);
             Notify(group.Name, homework.Id, title, req.DueDate, members);
+            // 03/12/2026 (étape 1.5) : les parents reliés sont prévenus dès la création (avant : seulement en retard).
+            var dueFr = req.DueDate != null ? $", à rendre avant le {req.DueDate.Value.ToLocalTime():dd/MM à HH\\hmm}" : "";
+            var dueEn = req.DueDate != null ? $", due before {req.DueDate.Value.ToLocalTime():dd/MM 'at' HH:mm}" : "";
+            var parentTitle = title;
+            var parentGroup = group.Name;
+            InstitutionParentNotices.NotifyParents(_scopes, _logger, members, child =>
+            {
+                var c = InstitutionParentNotices.Child(child);
+                return (new($"Nouveau devoir pour {c.Fr}", $"New homework for {c.En}"),
+                    new($"« {parentTitle} » ({parentGroup}){dueFr}. Suivez-le dans l'espace parent.",
+                        $"\"{parentTitle}\" ({parentGroup}){dueEn}. Follow it in the parent space."));
+            }, "InstitutionHomework", "InstitutionHomework", homework.Id);
             return Ok(new { data = new { homework.Id, homework.PublicId, students = members.Count }, success = true });
         }
         catch (Exception ex)
@@ -303,12 +315,14 @@ public class InstitutionHomeworkController : ControllerBase
     }
 
     /// <summary>Devoirs des classes d'établissement dont l'élève est membre, avec son statut.</summary>
+    /// <remarks>03/12/2026 (étape 1.5) : un parent lit aussi les devoirs de son enfant (?childId=, lien accepté).</remarks>
     [HttpGet("mine")]
-    public async Task<IActionResult> Mine()
+    public async Task<IActionResult> Mine([FromQuery] string? childId = null)
     {
         try
         {
-            var me = User.GetUserId();
+            if (await InstitutionParentNotices.SubjectAsync(_db, HttpContext, User.GetUserId(), User.GetUserRole(), childId) is not { } me)
+                return NotFound(new { error = "Enfant introuvable." });
             var groupIds = await _db.StudyGroupMembers.AsNoTracking()
                 .Where(m => m.UserId == me && m.Role != InstitutionTeachersController.TeacherRole)
                 .Select(m => m.StudyGroupId).ToListAsync();

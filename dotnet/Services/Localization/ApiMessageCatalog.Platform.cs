@@ -318,6 +318,7 @@ public static partial class ApiMessageCatalog
         Add("institution.mode_invalid", "Mode d'établissement invalide.", "Invalid organisation mode.");
         Add("institution.type_mode_mismatch", "Ce type d'établissement ne correspond pas au mode choisi.", "This type does not match the chosen mode.");
         Add("institution.city_required", "Indiquez la ville de votre établissement.", "Enter the city of your organisation.");
+        Add("institution.child_not_found", "Enfant introuvable.", "Child not found.");
         Add("institution.region_invalid", "Choisissez une des dix régions du Cameroun.", "Choose one of the ten regions of Cameroon.");
 
         // Établissement : annonces, bulletins, devoirs, examens blancs, licence, rapports
