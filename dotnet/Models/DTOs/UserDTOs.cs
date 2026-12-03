@@ -18,6 +18,11 @@ public class UpdateProfileRequest
     [MaxLength(20)] public string? Phone { get; set; }
     [MaxLength(1000)] public string? Bio { get; set; }
     [MaxLength(100)] public string? Level { get; set; }
+    /// <summary>
+    /// Ancien nom du champ Level, envoyé par « Compléter le profil » du site jusqu'en décembre 2026
+    /// (le niveau n'était alors jamais enregistré). Gardé pour les pages encore en cache.
+    /// </summary>
+    [MaxLength(100)] public string? CurrentLevel { get; set; }
     [MaxLength(100)] public string? City { get; set; }
     [MaxLength(50)]  public string? LearningStyle { get; set; }
     /// <summary>"fr" ou "en"  langue préférée (UI + emails transactionnels).</summary>

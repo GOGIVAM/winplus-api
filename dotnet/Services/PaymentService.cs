@@ -46,6 +46,7 @@ public class PaymentService : IPaymentService
     private readonly IWalletService _wallet;
     private readonly IPromoCodeService _promoCodes;
     private readonly Backend.Services.Marketing.IConversionTracker? _conversions;
+    private readonly ISubscriptionPaymentFailureAlerts? _failureAlerts;
 
     public PaymentService(
         IPaymentRepository repository,
@@ -60,9 +61,11 @@ public class PaymentService : IPaymentService
         ILogger<PaymentService> logger,
         IWalletService wallet,
         IPromoCodeService promoCodes,
-        Backend.Services.Marketing.IConversionTracker? conversions = null)
+        Backend.Services.Marketing.IConversionTracker? conversions = null,
+        ISubscriptionPaymentFailureAlerts? failureAlerts = null)
     {
         _conversions = conversions;
+        _failureAlerts = failureAlerts;
         _wallet = wallet;
         _subscriptionActivation = subscriptionActivation;
         _repository = repository;
@@ -180,6 +183,8 @@ public class PaymentService : IPaymentService
             payment.Status = "failed";
             payment.ErrorMessage = ex.Message;
             await _repository.UpdateAsync(payment);
+            // Paiement d'abonnement : l'administrateur est prévenu (sans effet sinon).
+            await AlertSubscriptionFailureAsync(payment);
             _logger.LogError(ex, "Échec initiation NotchPay pour commande {OrderId}", orderId);
             throw;
         }
@@ -311,6 +316,10 @@ public class PaymentService : IPaymentService
                 userId: payment.UserId,
                 type: "payment");
         }
+
+        // Abonnement non réglé (refus, échec Mobile Money, expiration) : alerte administrateur.
+        if (payment.Status is "failed" or "expired")
+            await AlertSubscriptionFailureAsync(payment);
 
         _logger.LogInformation("Webhook NotchPay {EventId} traité → statut {Status}", eventId, payment.Status);
         return true;
@@ -672,6 +681,7 @@ public class PaymentService : IPaymentService
                     // ne touchait pas non plus la commande, laissant la même
                     // commande bloquée en attente.
                     await PropagatePaymentStatusToOrderAsync(payment);
+                    if (newStatus is "failed" or "expired") await AlertSubscriptionFailureAsync(payment);
                 }
             }
             catch (Exception ex)
@@ -821,6 +831,8 @@ public class PaymentService : IPaymentService
             payment.Status = "failed";
             payment.ErrorMessage = ex.Message;
             await _repository.UpdateAsync(payment);
+            // Paiement d'abonnement : l'administrateur est prévenu (sans effet sinon).
+            await AlertSubscriptionFailureAsync(payment);
             throw;
         }
     }
@@ -956,6 +968,17 @@ public class PaymentService : IPaymentService
         "orange" => "cm.orange",
         _        => "cm.mtn",
     };
+
+    /// <summary>
+    /// Alerte administrateur si le paiement échoué ou expiré réglait un
+    /// abonnement (voir <see cref="SubscriptionPaymentFailureAlerts"/>).
+    /// N'échoue jamais.
+    /// </summary>
+    private async Task AlertSubscriptionFailureAsync(Payment payment)
+    {
+        if (_failureAlerts == null || payment.Id <= 0) return;
+        await _failureAlerts.AlertIfSubscriptionAsync(payment.Id);
+    }
 
     private static string? MapNotchPayStatus(string? notchpayStatus) => notchpayStatus?.ToLowerInvariant() switch
     {

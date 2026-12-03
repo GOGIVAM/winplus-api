@@ -75,6 +75,9 @@ public class PaymentReconciliationService : BackgroundService
                         payment.ErrorMessage = tx.FailureMessage;
                     }
                     await repository.UpdateAsync(payment);
+                    if (newStatus is "failed" or "expired")
+                        await scope.ServiceProvider.GetRequiredService<ISubscriptionPaymentFailureAlerts>()
+                            .AlertIfSubscriptionAsync(payment.Id);
                     reconciled++;
                     _logger.LogInformation("Paiement {Id} réconcilié: {OldStatus} → {NewStatus}", payment.Id, "pending", newStatus);
                 }

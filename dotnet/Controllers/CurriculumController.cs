@@ -70,6 +70,13 @@ public class CurriculumController : ControllerBase
         "tc1", "tc2", "tc3", "tc4", "tc2nde", "tc1ere", "tctle",
         "f1", "f2", "f3", "f4", "f5", "ls", "us",
         "tf1", "tf2", "tf3", "tf4",
+        // Supérieur : classe choisie, sans programme de cours (la filière du profil fait foi).
+        // Université (LMD), école d'ingénieurs (2 ans de prépa + 3 ans de cycle ingénieur),
+        // cycles courts (BTS, HND, DUT), études de santé (jusqu'à 7 ans).
+        "l1", "l2", "l3", "m1", "m2", "doc",
+        "prepa1", "prepa2", "ing1", "ing2", "ing3",
+        "bts1", "bts2", "hnd1", "hnd2", "dut1", "dut2",
+        "med1", "med2", "med3", "med4", "med5", "med6", "med7",
     };
     private static readonly HashSet<string> SeriesAllowed = new()
     {

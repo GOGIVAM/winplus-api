@@ -451,6 +451,7 @@ builder.Services.AddScoped<Backend.Services.Entitlements.InstitutionLicenseServi
 // correction §7.3) : sans elle, un client qui payait un abonnement n'obtenait
 // aucune ligne Subscriptions, et le mur payant du Module 17 le bloquait.
 builder.Services.AddScoped<ISubscriptionActivationService, SubscriptionActivationService>();
+builder.Services.AddScoped<ISubscriptionPaymentFailureAlerts, SubscriptionPaymentFailureAlerts>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.AddScoped<IHistoryService, HistoryService>();
 builder.Services.AddScoped<IAnalyticsService, AnalyticsService>();

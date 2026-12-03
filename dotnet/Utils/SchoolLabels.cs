@@ -26,6 +26,18 @@ public static class SchoolLabels
         (Word("superieure?"), "Supérieure"),
     };
 
+    // Classes sans série ni filière : primaire, collège, première année technique, Form 1 à 5.
+    private static readonly Regex NoSpecialization = new(
+        @"^\s*(sil|cp|ce[12]|cm[12]|class\s*[1-6]|[3-6]\s*(ème|eme|e)(?!\s*ann)|form\s*[1-5]|1\s*(ère|ere|re)\s*année|technical\s*year\s*1)(?![\p{L}\d])",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// Vrai si la classe attend une série ou une filière (lycée, technique, supérieur). Sans classe
+    /// connue, la série reste demandée : c'est le comportement d'origine du score de complétion.
+    /// </summary>
+    public static bool NeedsSpecialization(string? level) =>
+        string.IsNullOrWhiteSpace(level) || !NoSpecialization.IsMatch(level);
+
     private static Regex Word(string alternatives) =>
         new($@"(?<![\p{{L}}\d])(?:{alternatives})(?![\p{{L}}])", RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
 

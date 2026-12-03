@@ -182,7 +182,9 @@ public class UsersController : ControllerBase
             }
             if (request.Phone != null) user.Phone = request.Phone;
             if (request.Bio != null) user.Bio = request.Bio;
-            if (request.Level != null) user.Level = SchoolLabels.Normalize(request.Level);
+            // Une valeur vide n'efface pas la classe : seul un nouveau choix la remplace.
+            var newLevel = !string.IsNullOrWhiteSpace(request.Level) ? request.Level : request.CurrentLevel;
+            if (!string.IsNullOrWhiteSpace(newLevel)) user.Level = SchoolLabels.Normalize(newLevel);
             if (request.City != null) user.City = request.City;
             // Lot 10.6 : "EN", "en-GB"... sont acceptés et ramenés à "en" ou "fr".
             if (!string.IsNullOrWhiteSpace(request.Locale) && request.Locale.Trim().ToLowerInvariant().Split('-', '_')[0] is "fr" or "en")
@@ -287,7 +289,8 @@ public class UsersController : ControllerBase
                     var hasEnrollment = await _db.Enrollments.AsNoTracking()
                         .AnyAsync(e => e.UserId == userId && !e.IsDeleted);
                     Check(!string.IsNullOrWhiteSpace(user.Level), 20, "level", "Niveau");
-                    Check(!string.IsNullOrWhiteSpace(user.Specialization), 15, "specialization", "Filière / série");
+                    // Primaire, collège, Form 1 à 5 : pas de série ni de filière à déclarer.
+                    Check(!SchoolLabels.NeedsSpecialization(user.Level) || !string.IsNullOrWhiteSpace(user.Specialization), 15, "specialization", "Filière / série");
                     Check(!string.IsNullOrWhiteSpace(user.TargetExam), 15, "targetExam", "Examen ou concours visé");
                     Check(!string.IsNullOrWhiteSpace(learningStyle), 15, "learningStyle", "Style d'apprentissage");
                     Check(hasEnrollment, 20, "enrollment", "Au moins une matière suivie");

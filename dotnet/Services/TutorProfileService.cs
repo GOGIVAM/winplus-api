@@ -647,6 +647,7 @@ public class TutorProfileService : ITutorProfileService
             Title = p.Title,
             HourlyRateXaf = p.HourlyRateXaf,
             FromHourlyRateXaf = fromRates[p.Id],
+            FromInPersonHourlyRateXaf = fromRates[p.Id] is decimal fr ? TutorPricing.InPersonFromOnline(fr) : null,
             MatchedTopics = matchedTopics.GetValueOrDefault(p.Id) ?? new List<string>(),
             IsDiplomaVerified = p.IsDiplomaVerified,
             AverageRating = ratingStats.TryGetValue(p.Id, out var pr) ? pr.Avg : null,
@@ -887,6 +888,7 @@ public class TutorProfileService : ITutorProfileService
             DurationDiscounts = profile.DurationDiscounts.OrderBy(d => d.MinDurationMinutes)
                 .Select(d => new TutorDurationDiscountDto { Id = d.Id, MinDurationMinutes = d.MinDurationMinutes, PercentDiscount = d.PercentDiscount }).ToList(),
             FromHourlyRateXaf = TutorPricing.FromHourlyRate(TutorPricing.Grid.FromProfile(profile)),
+            FromInPersonHourlyRateXaf = TutorPricing.FromInPersonHourlyRate(TutorPricing.Grid.FromProfile(profile)),
             GroupPricingMethod = TutorPricing.GroupPricing.FromProfile(profile).Method,
             MaxGroupSize = TutorPricing.GroupPricing.FromProfile(profile).MaxGroupSize,
             GroupFlatPricePercent = profile.GroupPricingMethod == TutorPricing.GroupFlat ? profile.GroupFlatPricePercent : null,

@@ -91,6 +91,8 @@ public class TutorProfileDto
     public List<TutorDurationDiscountDto> DurationDiscounts { get; set; } = new();
     /// <summary>Plus bas tarif de base de la grille (ou HourlyRateXaf) : « à partir de ».</summary>
     public decimal? FromHourlyRateXaf { get; set; }
+    /// <summary>« À partir de » en présentiel : prix en ligne / 0,7 (le cours en ligne coûte 30 % de moins).</summary>
+    public decimal? FromInPersonHourlyRateXaf { get; set; }
 
     // ── Séances de groupe (lot 9.3) ──
     /// <summary>null (pas de groupe) | per_student | flat.</summary>
@@ -316,6 +318,8 @@ public class TutorSearchResultDto
     public decimal? HourlyRateXaf { get; set; }
     /// <summary>Plus bas tarif de base de la grille (lot 9.1), « à partir de ».</summary>
     public decimal? FromHourlyRateXaf { get; set; }
+    /// <summary>« À partir de » en présentiel (prix en ligne / 0,7).</summary>
+    public decimal? FromInPersonHourlyRateXaf { get; set; }
     public bool IsDiplomaVerified { get; set; }
     /// <summary>Lot 9.5 : vérifié pour le présentiel et non suspendu.</summary>
     public bool IsInPersonVerified { get; set; }

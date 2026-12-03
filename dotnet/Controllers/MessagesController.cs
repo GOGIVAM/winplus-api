@@ -94,6 +94,16 @@ public class MessagesController : ControllerBase
 
     private async Task<bool> AreLinkedAsync(int userId1, int userId2)
     {
+        // 0. Administrateur : un administrateur contacte n'importe quel compte
+        // (bouton « Contacter » de la console, alerte d'abonnement échoué), et
+        // le compte contacté peut lui répondre. userId1 est l'expéditeur : un
+        // compte n'écrit à un administrateur que si celui-ci lui a écrit d'abord.
+        if (await _db.Users.AnyAsync(u => u.Id == userId1 && u.Role.ToLower() == "admin" && u.IsActive && !u.IsDeleted))
+            return true;
+        if (await _db.Users.AnyAsync(u => u.Id == userId2 && u.Role.ToLower() == "admin" && !u.IsDeleted) &&
+            await _db.DirectMessages.AnyAsync(m => m.FromUserId == userId2 && m.ToUserId == userId1))
+            return true;
+
         // 1. Parent-élève (dans les deux sens)  seulement une fois le lien
         // accepté par l'élève, pas dès l'envoi de la demande par le parent.
         if (await _db.ParentStudentLinks.AnyAsync(l =>
