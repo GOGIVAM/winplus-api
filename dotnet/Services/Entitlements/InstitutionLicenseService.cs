@@ -9,6 +9,44 @@ namespace Backend.Services.Entitlements;
 /// Règles chiffrées des licences d'établissement (étude 9.7b section 2.3,
 /// décision 18.21). Seul endroit où elles vivent.
 /// </summary>
+/// <summary>
+/// Prix, réductions par mode, minimum et essai de la licence, réglables par l'admin (réglages de plateforme
+/// « license.* », 03/12/2026). <see cref="Default"/> reprend les valeurs décidées par Georges le 03/12/2026.
+/// </summary>
+public sealed record LicensePricing(int PriceSchool, int PriceEstablishment, int PriceNetwork, int PrepaPercent,
+    int TutoringPercent, int MinSchool, int MinPrepa, int MinTutoring, int TrialSchool, int TrialPrepa, int TrialTutoring)
+{
+    public static readonly LicensePricing Default = new(6000, 4800, 3600, 85, 70, 20, 10, 5, 30, 20, 10);
+
+    public static LicensePricing From(Backend.Services.IPlatformSettings? s)
+    {
+        if (s == null) return Default;
+        try
+        {
+            return new(
+                s.GetInt(Backend.Services.PlatformSettingDefinitions.LicensePriceSchool),
+                s.GetInt(Backend.Services.PlatformSettingDefinitions.LicensePriceEstablishment),
+                s.GetInt(Backend.Services.PlatformSettingDefinitions.LicensePriceNetwork),
+                s.GetInt(Backend.Services.PlatformSettingDefinitions.LicensePrepaPercent),
+                s.GetInt(Backend.Services.PlatformSettingDefinitions.LicenseTutoringPercent),
+                s.GetInt(Backend.Services.PlatformSettingDefinitions.LicenseMinSeatsSchool),
+                s.GetInt(Backend.Services.PlatformSettingDefinitions.LicenseMinSeatsPrepa),
+                s.GetInt(Backend.Services.PlatformSettingDefinitions.LicenseMinSeatsTutoring),
+                s.GetInt(Backend.Services.PlatformSettingDefinitions.LicenseTrialSeatsSchool),
+                s.GetInt(Backend.Services.PlatformSettingDefinitions.LicenseTrialSeatsPrepa),
+                s.GetInt(Backend.Services.PlatformSettingDefinitions.LicenseTrialSeatsTutoring));
+        }
+        catch
+        {
+            return Default;
+        }
+    }
+
+    /// <summary>Lecture depuis les services de la requête (contrôleurs) ; défauts hors injection (tests).</summary>
+    public static LicensePricing From(IServiceProvider? services) =>
+        From(services?.GetService(typeof(Backend.Services.IPlatformSettings)) as Backend.Services.IPlatformSettings);
+}
+
 public static class LicensePolicy
 {
     /// <summary>Minimum d'une école ; voir <see cref="MinStudentSeatsFor"/> pour les autres modes.</summary>
@@ -33,43 +71,59 @@ public static class LicensePolicy
     /// Minimum de places élèves selon le mode de l'établissement (décision de Georges du 03/12/2026) : école 20,
     /// prépa 10, groupe de tutorat 5. Même grille de prix pour les trois modes.
     /// </summary>
-    public static int MinStudentSeatsFor(string? mode) => mode switch
+    public static int MinStudentSeatsFor(string? mode, LicensePricing? p = null)
     {
-        Backend.Utils.InstitutionModes.Tutorat => 5,
-        Backend.Utils.InstitutionModes.Prepa => 10,
-        _ => MinStudentSeats,
-    };
+        p ??= LicensePricing.Default;
+        return mode switch
+        {
+            Backend.Utils.InstitutionModes.Tutorat => p.MinTutoring,
+            Backend.Utils.InstitutionModes.Prepa => p.MinPrepa,
+            _ => p.MinSchool,
+        };
+    }
 
     /// <summary>Places de l'essai selon le mode (03/12/2026) : école 30, prépa 20, groupe de tutorat 10.</summary>
-    public static int TrialSeatsFor(string? mode) => mode switch
+    public static int TrialSeatsFor(string? mode, LicensePricing? p = null)
     {
-        Backend.Utils.InstitutionModes.Tutorat => 10,
-        Backend.Utils.InstitutionModes.Prepa => 20,
-        _ => TrialSeats,
-    };
+        p ??= LicensePricing.Default;
+        return mode switch
+        {
+            Backend.Utils.InstitutionModes.Tutorat => p.TrialTutoring,
+            Backend.Utils.InstitutionModes.Prepa => p.TrialPrepa,
+            _ => p.TrialSchool,
+        };
+    }
 
     /// <summary>
     /// Prix TTC par élève et par an selon le volume, pour une école. Décision de Georges du 03/12/2026 : le groupe
     /// de tutorat est moins cher que la prépa, elle-même moins chère que l'école (voir <see cref="ModePricePercent"/>).
     /// </summary>
-    public static decimal YearlyPricePerSeat(int seats) => seats switch
+    public static decimal YearlyPricePerSeat(int seats, LicensePricing? p = null)
     {
-        >= 1000 => 3600,
-        >= 200 => 4800,
-        _ => 6000,
-    };
+        p ??= LicensePricing.Default;
+        return seats switch
+        {
+            >= 1000 => p.PriceNetwork,
+            >= 200 => p.PriceEstablishment,
+            _ => p.PriceSchool,
+        };
+    }
 
     /// <summary>Part du prix de l'école selon le mode : prépa 85 % (−15 %), groupe de tutorat 70 % (−30 %).</summary>
-    public static int ModePricePercent(string? mode) => mode switch
+    public static int ModePricePercent(string? mode, LicensePricing? p = null)
     {
-        Backend.Utils.InstitutionModes.Tutorat => 70,
-        Backend.Utils.InstitutionModes.Prepa => 85,
-        _ => 100,
-    };
+        p ??= LicensePricing.Default;
+        return mode switch
+        {
+            Backend.Utils.InstitutionModes.Tutorat => p.TutoringPercent,
+            Backend.Utils.InstitutionModes.Prepa => p.PrepaPercent,
+            _ => 100,
+        };
+    }
 
     /// <summary>Prix TTC par élève et par an selon le volume et le mode (arrondi au franc).</summary>
-    public static decimal YearlyPricePerSeat(int seats, string? mode) =>
-        Math.Round(YearlyPricePerSeat(seats) * ModePricePercent(mode) / 100m, 0, MidpointRounding.AwayFromZero);
+    public static decimal YearlyPricePerSeat(int seats, string? mode, LicensePricing? p = null) =>
+        Math.Round(YearlyPricePerSeat(seats, p) * ModePricePercent(mode, p) / 100m, 0, MidpointRounding.AwayFromZero);
 
     public static string TierFor(int seats) => seats switch
     {
@@ -126,19 +180,27 @@ public class InstitutionLicenseService
     private readonly IPromotionService _promotions;
     private readonly IEntitlementService _entitlements;
 
-    public InstitutionLicenseService(ApplicationDbContext db, IWalletService wallet, IPromotionService promotions, IEntitlementService entitlements)
+    private readonly Backend.Services.IPlatformSettings? _settings;
+
+    public InstitutionLicenseService(ApplicationDbContext db, IWalletService wallet, IPromotionService promotions, IEntitlementService entitlements,
+        Backend.Services.IPlatformSettings? settings = null)
     {
         _db = db;
         _wallet = wallet;
         _promotions = promotions;
         _entitlements = entitlements;
+        _settings = settings;
     }
+
+    /// <summary>Prix, minimum et essai en vigueur (réglages de l'admin, défauts sinon).</summary>
+    public LicensePricing Pricing => LicensePricing.From(_settings);
 
     /// <summary>Instance construite hors injection (contrôleurs instanciés directement, tâches).</summary>
     public static InstitutionLicenseService For(ApplicationDbContext db, IServiceProvider? services = null) =>
         (services?.GetService(typeof(InstitutionLicenseService)) as InstitutionLicenseService)
         ?? new InstitutionLicenseService(db, new WalletService(db, Microsoft.Extensions.Logging.Abstractions.NullLogger<WalletService>.Instance),
-            new PromotionService(db), new EntitlementService(db, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions())));
+            new PromotionService(db), new EntitlementService(db, new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions())),
+            services?.GetService(typeof(Backend.Services.IPlatformSettings)) as Backend.Services.IPlatformSettings);
 
     public async Task<InstitutionLicense?> CurrentAsync(int institutionId, DateTime now, CancellationToken ct = default) =>
         await _db.Set<InstitutionLicense>().Include(l => l.Seats)
@@ -156,12 +218,13 @@ public class InstitutionLicenseService
     public async Task<LicenseQuote> QuoteAsync(int actingUserId, int institutionId, int students, string? term, string? promoCode, CancellationToken ct = default)
     {
         var mode = await ModeAsync(institutionId, ct);
-        var min = LicensePolicy.MinStudentSeatsFor(mode);
+        var pricing = Pricing;
+        var min = LicensePolicy.MinStudentSeatsFor(mode, pricing);
         if (students < min)
             throw new LicenseException($"Une licence compte au moins {min} sièges élèves.");
         var t = term == LicenseTerms.Quarter ? LicenseTerms.Quarter : LicenseTerms.SchoolYear;
         var now = DateTime.UtcNow;
-        var perSeat = LicensePolicy.PricePerSeatFor(t, LicensePolicy.YearlyPricePerSeat(students, mode));
+        var perSeat = LicensePolicy.PricePerSeatFor(t, LicensePolicy.YearlyPricePerSeat(students, mode, pricing));
         var list = perSeat * students;
         var offer = await _promotions.QuoteAsync(actingUserId,
             new PromotionContext(PromoCodeScopes.InstitutionLicense, list, InstitutionId: institutionId), promoCode, ct);
@@ -241,7 +304,7 @@ public class InstitutionLicenseService
         if (!offer.Valid || offer.TrialDays is not int days)
             throw new LicenseException(offer.Error ?? "Aucune offre d'essai n'est disponible pour votre établissement.");
         var now = DateTime.UtcNow;
-        var trialSeats = LicensePolicy.TrialSeatsFor(await ModeAsync(institutionId, ct));
+        var trialSeats = LicensePolicy.TrialSeatsFor(await ModeAsync(institutionId, ct), Pricing);
         var license = new InstitutionLicense
         {
             InstitutionId = institutionId, Tier = LicenseTiers.Trial, Term = LicenseTerms.Quarter, Status = LicenseStatuses.Trialing,
@@ -460,7 +523,7 @@ public class InstitutionLicenseService
             }
             var holder = await _db.Institutions.Where(i => i.Id == l.InstitutionId).Select(i => i.WalletOwnerUserId).FirstOrDefaultAsync(ct);
             var perSeat = l.IsNegotiated ? l.PricePerSeatTtc
-                : LicensePolicy.PricePerSeatFor(l.Term, LicensePolicy.YearlyPricePerSeat(l.StudentSeats, await ModeAsync(l.InstitutionId, ct)));
+                : LicensePolicy.PricePerSeatFor(l.Term, LicensePolicy.YearlyPricePerSeat(l.StudentSeats, await ModeAsync(l.InstitutionId, ct), Pricing));
             var amount = perSeat * l.StudentSeats;
             var newEnd = l.Term == LicenseTerms.Quarter ? l.EndDate.AddMonths(3) : LicensePolicy.EndFor(LicenseTerms.SchoolYear, l.EndDate.AddDays(1));
             try

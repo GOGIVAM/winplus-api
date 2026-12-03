@@ -152,6 +152,41 @@ namespace Backend.Tests
             Assert.Equal(10, (await svc.StartTrialAsync(InstUser, InstitutionId, null)).StudentSeats);
         }
 
+        // 03/12/2026 : prix, réductions, minimum et essai réglables par l'admin (réglages « license.* »).
+        [Fact]
+        public void Reglages_admin_absents_valeurs_par_defaut_sinon_valeurs_choisies()
+        {
+            Assert.Equal(LicensePricing.Default, LicensePricing.From(Backend.Services.PlatformSettings.FromValues(new Dictionary<string, string>())));
+            var p = LicensePricing.From(Backend.Services.PlatformSettings.FromValues(new Dictionary<string, string>
+            {
+                [Backend.Services.PlatformSettingDefinitions.LicensePriceSchool] = "7000",
+                [Backend.Services.PlatformSettingDefinitions.LicenseTutoringPercent] = "50",
+                [Backend.Services.PlatformSettingDefinitions.LicenseMinSeatsTutoring] = "3",
+            }));
+            Assert.Equal(7000m, LicensePolicy.YearlyPricePerSeat(20, "ecole", p));
+            Assert.Equal(3500m, LicensePolicy.YearlyPricePerSeat(20, "tutorat", p));
+            Assert.Equal(5950m, LicensePolicy.YearlyPricePerSeat(20, "prepa", p));
+            Assert.Equal(4800m, LicensePolicy.YearlyPricePerSeat(200, "ecole", p));
+            Assert.Equal(3, LicensePolicy.MinStudentSeatsFor("tutorat", p));
+        }
+
+        [Fact]
+        public async Task Devis_au_prix_regle_par_l_admin()
+        {
+            using var db = Db();
+            Subscriptions97bTestGrid.Seed(db);
+            var settings = Backend.Services.PlatformSettings.FromValues(new Dictionary<string, string>
+            {
+                [Backend.Services.PlatformSettingDefinitions.LicensePriceSchool] = "5000",
+                [Backend.Services.PlatformSettingDefinitions.LicenseMinSeatsSchool] = "15",
+            });
+            var svc = new InstitutionLicenseService(db, new WalletService(db, NullLogger<WalletService>.Instance), new PromotionService(db),
+                new EntitlementService(db, new MemoryCache(new MemoryCacheOptions())), settings);
+            var q = await svc.QuoteAsync(InstUser, InstitutionId, 15, null, null);
+            Assert.Equal(5000m, q.PricePerSeatTtc);
+            await Assert.ThrowsAsync<LicenseException>(() => svc.QuoteAsync(InstUser, InstitutionId, 14, null, null));
+        }
+
         [Fact]
         public async Task Ecole_refuse_un_devis_sous_20_places()
         {

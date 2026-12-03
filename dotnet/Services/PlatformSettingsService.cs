@@ -53,6 +53,18 @@ public static class PlatformSettingDefinitions
     // Lot 9.7b (18.17) : recharge de tokens WinAI par le portefeuille.
     public const string WinAiTopUpPricePerMillion = "winai.topup.price_per_million_xaf";
     public const string WinAiTopUpPackTokens = "winai.topup.pack_tokens";
+    // 03/12/2026 : licence d'établissement réglable par l'admin (prix, réductions par mode, minimum, essai).
+    public const string LicensePriceSchool = "license.price_school_xaf";
+    public const string LicensePriceEstablishment = "license.price_establishment_xaf";
+    public const string LicensePriceNetwork = "license.price_network_xaf";
+    public const string LicensePrepaPercent = "license.prepa_price_percent";
+    public const string LicenseTutoringPercent = "license.tutoring_price_percent";
+    public const string LicenseMinSeatsSchool = "license.min_seats_school";
+    public const string LicenseMinSeatsPrepa = "license.min_seats_prepa";
+    public const string LicenseMinSeatsTutoring = "license.min_seats_tutoring";
+    public const string LicenseTrialSeatsSchool = "license.trial_seats_school";
+    public const string LicenseTrialSeatsPrepa = "license.trial_seats_prepa";
+    public const string LicenseTrialSeatsTutoring = "license.trial_seats_tutoring";
 
     public static readonly IReadOnlyList<PlatformSettingDefinition> All = new[]
     {
@@ -101,6 +113,33 @@ public static class PlatformSettingDefinitions
         new PlatformSettingDefinition(WinAiTopUpPackTokens, PlatformSettingTypes.Int, "winai", "Recharge WinAI : taille d'un paquet (tokens)",
             "Nombre de tokens d'un paquet de recharge ; l'utilisateur achète un ou plusieurs paquets.",
             "250000", "TokenTopUpService (recharge de tokens)", 10000m, 10000000m),
+        new PlatformSettingDefinition(LicensePriceSchool, PlatformSettingTypes.Int, "license", "Licence : prix par place et par an, moins de 200 places (XAF TTC)",
+            "Prix d'une place élève pour une école jusqu'à 199 places. Prépa et groupe de tutorat : ce prix moins leur réduction.",
+            "6000", "LicensePolicy (devis, renouvellement, grilles publique et établissement)", 100m, 1000000m),
+        new PlatformSettingDefinition(LicensePriceEstablishment, PlatformSettingTypes.Int, "license", "Licence : prix par place et par an, à partir de 200 places (XAF TTC)",
+            "Prix d'une place élève pour une école de 200 à 999 places.",
+            "4800", "LicensePolicy (devis, renouvellement, grilles publique et établissement)", 100m, 1000000m),
+        new PlatformSettingDefinition(LicensePriceNetwork, PlatformSettingTypes.Int, "license", "Licence : prix par place et par an, à partir de 1 000 places (XAF TTC)",
+            "Prix d'une place élève pour une école ou un réseau de 1 000 places et plus.",
+            "3600", "LicensePolicy (devis, renouvellement, grilles publique et établissement)", 100m, 1000000m),
+        new PlatformSettingDefinition(LicensePrepaPercent, PlatformSettingTypes.Int, "license", "Licence prépa : part du prix de l'école (%)",
+            "85 = 15 % de moins que l'école. La prépa doit rester moins chère que l'école et plus chère que le groupe de tutorat.",
+            "85", "LicensePolicy (prix selon le mode)", 1m, 100m),
+        new PlatformSettingDefinition(LicenseTutoringPercent, PlatformSettingTypes.Int, "license", "Licence groupe de tutorat : part du prix de l'école (%)",
+            "70 = 30 % de moins que l'école.",
+            "70", "LicensePolicy (prix selon le mode)", 1m, 100m),
+        new PlatformSettingDefinition(LicenseMinSeatsSchool, PlatformSettingTypes.Int, "license", "Licence école : minimum de places",
+            "Nombre minimal de places élèves d'une licence d'école.", "20", "LicensePolicy (devis)", 1m, 10000m),
+        new PlatformSettingDefinition(LicenseMinSeatsPrepa, PlatformSettingTypes.Int, "license", "Licence prépa : minimum de places",
+            "Nombre minimal de places élèves d'une licence de prépa.", "10", "LicensePolicy (devis)", 1m, 10000m),
+        new PlatformSettingDefinition(LicenseMinSeatsTutoring, PlatformSettingTypes.Int, "license", "Licence groupe de tutorat : minimum de places",
+            "Nombre minimal de places élèves d'une licence de groupe de tutorat.", "5", "LicensePolicy (devis)", 1m, 10000m),
+        new PlatformSettingDefinition(LicenseTrialSeatsSchool, PlatformSettingTypes.Int, "license", "Essai école : places",
+            "Places élèves ouvertes par l'essai gratuit d'une école.", "30", "InstitutionLicenseService (essai)", 1m, 10000m),
+        new PlatformSettingDefinition(LicenseTrialSeatsPrepa, PlatformSettingTypes.Int, "license", "Essai prépa : places",
+            "Places élèves ouvertes par l'essai gratuit d'une prépa.", "20", "InstitutionLicenseService (essai)", 1m, 10000m),
+        new PlatformSettingDefinition(LicenseTrialSeatsTutoring, PlatformSettingTypes.Int, "license", "Essai groupe de tutorat : places",
+            "Places élèves ouvertes par l'essai gratuit d'un groupe de tutorat.", "10", "InstitutionLicenseService (essai)", 1m, 10000m),
     };
 
     private static readonly Dictionary<string, PlatformSettingDefinition> ByKey = All.ToDictionary(d => d.Key);

@@ -90,20 +90,22 @@ public class InstitutionLicenseController : ControllerBase
     }
 
     // Minimum, essai et prix selon le mode de l'établissement (03/12/2026) : tutorat < prépa < école.
-    private static object Grid(string mode) => new
+    private object Grid(string mode) => GridFor(mode, LicensePricing.From(HttpContext?.RequestServices));
+
+    private static object GridFor(string mode, LicensePricing p) => new
     {
         mode,
-        minSeats = LicensePolicy.MinStudentSeatsFor(mode),
+        minSeats = LicensePolicy.MinStudentSeatsFor(mode, p),
         studentsPerTeacherSeat = LicensePolicy.StudentsPerTeacherSeat,
         minTeacherSeats = LicensePolicy.MinTeacherSeats,
         tiers = new[]
         {
-            new { tier = LicenseTiers.School, fromSeats = LicensePolicy.MinStudentSeatsFor(mode), yearlyPerSeatTtc = LicensePolicy.YearlyPricePerSeat(20, mode) },
-            new { tier = LicenseTiers.Establishment, fromSeats = 200, yearlyPerSeatTtc = LicensePolicy.YearlyPricePerSeat(200, mode) },
-            new { tier = LicenseTiers.Network, fromSeats = 1000, yearlyPerSeatTtc = LicensePolicy.YearlyPricePerSeat(1000, mode) },
+            new { tier = LicenseTiers.School, fromSeats = LicensePolicy.MinStudentSeatsFor(mode, p), yearlyPerSeatTtc = LicensePolicy.YearlyPricePerSeat(20, mode, p) },
+            new { tier = LicenseTiers.Establishment, fromSeats = 200, yearlyPerSeatTtc = LicensePolicy.YearlyPricePerSeat(200, mode, p) },
+            new { tier = LicenseTiers.Network, fromSeats = 1000, yearlyPerSeatTtc = LicensePolicy.YearlyPricePerSeat(1000, mode, p) },
         },
         trialDays = LicensePolicy.DefaultTrialDays,
-        trialSeats = LicensePolicy.TrialSeatsFor(mode),
+        trialSeats = LicensePolicy.TrialSeatsFor(mode, p),
     };
 
     [HttpGet("quote")]
