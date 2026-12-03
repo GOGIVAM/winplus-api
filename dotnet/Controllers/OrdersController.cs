@@ -574,6 +574,13 @@ public class OrdersController : ControllerBase
             _logger.LogWarning("Tentative de création de commande avec un panier vide pour l'utilisateur {UserId}", User.GetUserId());
             return BadRequest(new { error = "Votre panier est vide. Ajoutez des articles avant de commander." });
         }
+        // Robustesse (03/12/2026) : requête invalide (ex. moyen de paiement manquant, levée par
+        // ArgumentException dans OrderService) -> 400 au lieu de 500. Détail en log, message générique au client.
+        catch (ArgumentException ex)
+        {
+            _logger.LogWarning(ex, "Création de commande refusée : {Message}", ex.Message);
+            return BadRequest(new { error = "La requête est incomplète." });
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Erreur lors de la création de la commande");

@@ -502,6 +502,9 @@ public class MessagesController : ControllerBase
         try
         {
             var me = User.GetUserId();
+            // Robustesse (03/12/2026) : plancher de pagination (page=-1 -> Skip négatif -> 500).
+            if (page < 1) page = 1;
+            if (pageSize < 1) pageSize = 30;
             if (pageSize > 100) pageSize = 100;
             var now = DateTime.UtcNow;
 

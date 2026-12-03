@@ -112,6 +112,11 @@ public class CartRepository : ICartRepository
             _logger.LogInformation("Cart item {CartItemId} removed", id);
             return true;
         }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Suppression concurrente : la ligne a déjà disparu -> on renvoie false (le contrôleur répond 404, pas 500).
+            return false;
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error removing cart item {CartItemId}", id);
@@ -134,6 +139,11 @@ public class CartRepository : ICartRepository
 
             _logger.LogInformation("Cart item removed for user {UserId} and subject {SubjectId}", userId, subjectId);
             return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Suppression concurrente : la ligne a déjà disparu -> on renvoie false (le contrôleur répond 404, pas 500).
+            return false;
         }
         catch (Exception ex)
         {
@@ -174,6 +184,11 @@ public class CartRepository : ICartRepository
 
             _logger.LogInformation("Cart item removed for user {UserId} and course {CourseId}", userId, courseId);
             return true;
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // Suppression concurrente : la ligne a déjà disparu -> on renvoie false (le contrôleur répond 404, pas 500).
+            return false;
         }
         catch (Exception ex)
         {

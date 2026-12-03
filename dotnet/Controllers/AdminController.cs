@@ -597,6 +597,10 @@ public class AdminController : ControllerBase
         {
             var subject = await _db.Subjects.FindAsync(id);
             if (subject == null) return NotFound(new { error = "Subject not found" });
+            // Intégrité (03/12/2026) : FindAsync contourne le filtre !IsDeleted ; ne pas republier un
+            // contenu déjà publié ou supprimé (sinon un rejeté/soft-deleted repassait publié -> 200).
+            if (subject.IsPublished || subject.IsDeleted)
+                return Conflict(new { error = "Ce contenu n'est plus en attente de validation." });
             subject.IsPublished = true;
             subject.UpdatedAt = DateTime.UtcNow;
             // Garde "Mes contenus" (CourseContent.Status) cohérent avec la
