@@ -185,7 +185,10 @@ builder.Services.AddCors(options =>
             .WithOrigins(allowedOrigins)
             .AllowCredentials()
             .WithMethods("GET", "POST", "PUT", "DELETE", "PATCH")
-                .WithHeaders("Content-Type", "Authorization", "X-Requested-With", "Accept")
+                // X-SignalR-User-Agent : envoyé par le client SignalR (@microsoft/signalr)
+                // à la négociation du hub temps réel ; sans lui, le navigateur
+                // bloquait /api/hubs/temps-reel/negotiate (erreur CORS au pré-vol).
+                .WithHeaders("Content-Type", "Authorization", "X-Requested-With", "Accept", "Accept-Language", "X-SignalR-User-Agent")
             .WithExposedHeaders("Content-Disposition", "X-WinPlus-Preview-Pages", "X-WinPlus-Total-Pages");
     });
 });

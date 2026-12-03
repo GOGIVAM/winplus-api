@@ -107,8 +107,11 @@ public class ExamCoachController : ControllerBase
             .Include(p => p.DayCompletions)
             .FirstOrDefaultAsync(p => p.UserId == userId && p.IsActive);
 
+        // Pas de plan : cas normal (l'élève n'a pas encore créé son plan), pas
+        // une erreur. 204 au lieu de 404, qui s'affichait en rouge dans la
+        // console du navigateur à chaque visite du tableau de bord.
         if (plan == null)
-            return NotFound(new { message = "No active exam coach plan found" });
+            return NoContent();
 
         return Ok(new
         {
