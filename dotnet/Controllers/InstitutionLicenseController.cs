@@ -60,7 +60,7 @@ public class InstitutionLicenseController : ControllerBase
         var license = await _licenses.CurrentAsync(institutionId, now);
         var everHad = await _db.InstitutionLicenses.AnyAsync(l => l.InstitutionId == institutionId);
         if (license == null)
-            return Ok(new { license = (object?)null, trialAvailable = !everHad, grid = Grid() });
+            return Ok(new { license = (object?)null, trialAvailable = !everHad, grid = Grid(await _licenses.ModeAsync(iid.Value)) });
         var seatUsers = license.Seats.Where(s => s.ReleasedAt == null).Select(s => s.UserId).ToList();
         var names = await _db.Users.AsNoTracking().Where(u => seatUsers.Contains(u.Id))
             .Select(u => new { u.Id, Name = ((u.FirstName ?? "") + " " + (u.LastName ?? "")).Trim(), u.Email })
@@ -85,13 +85,15 @@ public class InstitutionLicenseController : ControllerBase
                 name = names.TryGetValue(s.UserId, out var n) ? (string.IsNullOrWhiteSpace(n.Name) ? n.Email : n.Name) : null,
             }),
             trialAvailable = false,
-            grid = Grid(),
+            grid = Grid(await _licenses.ModeAsync(iid.Value)),
         });
     }
 
-    private static object Grid() => new
+    // Minimum et essai selon le mode de l'établissement (03/12/2026) ; même grille de prix pour tous.
+    private static object Grid(string mode) => new
     {
-        minSeats = LicensePolicy.MinStudentSeats,
+        mode,
+        minSeats = LicensePolicy.MinStudentSeatsFor(mode),
         studentsPerTeacherSeat = LicensePolicy.StudentsPerTeacherSeat,
         minTeacherSeats = LicensePolicy.MinTeacherSeats,
         tiers = new[]
@@ -101,7 +103,7 @@ public class InstitutionLicenseController : ControllerBase
             new { tier = LicenseTiers.Network, fromSeats = 1000, yearlyPerSeatTtc = LicensePolicy.YearlyPricePerSeat(1000) },
         },
         trialDays = LicensePolicy.DefaultTrialDays,
-        trialSeats = LicensePolicy.TrialSeats,
+        trialSeats = LicensePolicy.TrialSeatsFor(mode),
     };
 
     [HttpGet("quote")]

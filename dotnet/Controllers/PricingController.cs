@@ -72,6 +72,13 @@ public class PricingController : ControllerBase
         institutionRights = new[] { "Tableau de bord, élèves à risque, plan d'action et prévisions WinAI", "Rapports dans l'application et export CSV" },
         trialDays = LicensePolicy.DefaultTrialDays,
         trialSeats = LicensePolicy.TrialSeats,
+        // 03/12/2026 : minimum et essai selon le mode (école, prépa, groupe de tutorat), même grille de prix.
+        byMode = Backend.Utils.InstitutionModes.All.Select(m => new
+        {
+            mode = m,
+            minSeats = LicensePolicy.MinStudentSeatsFor(m),
+            trialSeats = LicensePolicy.TrialSeatsFor(m),
+        }),
     });
 
     /// <summary>

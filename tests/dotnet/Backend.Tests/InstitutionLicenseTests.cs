@@ -108,6 +108,48 @@ namespace Backend.Tests
             Assert.Equal(0.80m, await RevenueSplit.GetTeacherShareAsync(db, Teacher));
         }
 
+        // 03/12/2026 (décision de Georges) : minimum et essai selon le mode, même grille de prix.
+        [Fact]
+        public void Policy_MinimumEtEssaiSelonLeMode()
+        {
+            Assert.Equal(20, LicensePolicy.MinStudentSeatsFor("ecole"));
+            Assert.Equal(10, LicensePolicy.MinStudentSeatsFor("prepa"));
+            Assert.Equal(5, LicensePolicy.MinStudentSeatsFor("tutorat"));
+            Assert.Equal(20, LicensePolicy.MinStudentSeatsFor(null));
+            Assert.Equal((30, 20, 10), (LicensePolicy.TrialSeatsFor("ecole"), LicensePolicy.TrialSeatsFor("prepa"), LicensePolicy.TrialSeatsFor("tutorat")));
+            Assert.Equal(6000, LicensePolicy.YearlyPricePerSeat(5));
+        }
+
+        [Fact]
+        public async Task Groupe_de_tutorat_devis_des_5_places_et_essai_de_10()
+        {
+            using var db = Db();
+            Subscriptions97bTestGrid.Seed(db);
+            var inst = db.Institutions.Single(i => i.Id == InstitutionId);
+            inst.Mode = "tutorat";
+            db.SaveChanges();
+            var (svc, _, _) = Services(db);
+            await Assert.ThrowsAsync<LicenseException>(() => svc.QuoteAsync(InstUser, InstitutionId, 4, null, null));
+            var q = await svc.QuoteAsync(InstUser, InstitutionId, 5, null, null);
+            Assert.Equal(5, q.StudentSeats);
+            Assert.Equal(6000, q.PricePerSeatTtc);
+            db.PromoCodes.Add(new PromoCode
+            {
+                Code = "ESSAITUTO", Kind = PromotionKinds.TrialDays, TrialDays = 30, RequiresCode = false, AppliesTo = "institution_license",
+                DiscountType = "Percentage", ValidFrom = DateTime.UtcNow.AddDays(-1), IsActive = true, CreatedBy = Admin, PerUserLimit = 5,
+            });
+            db.SaveChanges();
+            Assert.Equal(10, (await svc.StartTrialAsync(InstUser, InstitutionId, null)).StudentSeats);
+        }
+
+        [Fact]
+        public async Task Ecole_refuse_un_devis_sous_20_places()
+        {
+            using var db = Db();
+            var (svc, _, _) = Services(db);
+            await Assert.ThrowsAsync<LicenseException>(() => svc.QuoteAsync(InstUser, InstitutionId, 10, null, null));
+        }
+
         [Fact]
         public async Task Trial_ByPromotion_OncePerInstitution()
         {

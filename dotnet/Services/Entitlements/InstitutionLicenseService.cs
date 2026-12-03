@@ -11,6 +11,7 @@ namespace Backend.Services.Entitlements;
 /// </summary>
 public static class LicensePolicy
 {
+    /// <summary>Minimum d'une école ; voir <see cref="MinStudentSeatsFor"/> pour les autres modes.</summary>
     public const int MinStudentSeats = 20;
     public const int StudentsPerTeacherSeat = 15;
     public const int MinTeacherSeats = 3;
@@ -27,6 +28,25 @@ public static class LicensePolicy
     public const long AiBudgetPerSeatPerYear = 20_000;
     /// <summary>Part du professeur titulaire d'un siège enseignant : celle du plan Pro (18.21).</summary>
     public const int TeacherSeatRevenueSharePercent = 75;
+
+    /// <summary>
+    /// Minimum de places élèves selon le mode de l'établissement (décision de Georges du 03/12/2026) : école 20,
+    /// prépa 10, groupe de tutorat 5. Même grille de prix pour les trois modes.
+    /// </summary>
+    public static int MinStudentSeatsFor(string? mode) => mode switch
+    {
+        Backend.Utils.InstitutionModes.Tutorat => 5,
+        Backend.Utils.InstitutionModes.Prepa => 10,
+        _ => MinStudentSeats,
+    };
+
+    /// <summary>Places de l'essai selon le mode (03/12/2026) : école 30, prépa 20, groupe de tutorat 10.</summary>
+    public static int TrialSeatsFor(string? mode) => mode switch
+    {
+        Backend.Utils.InstitutionModes.Tutorat => 10,
+        Backend.Utils.InstitutionModes.Prepa => 20,
+        _ => TrialSeats,
+    };
 
     /// <summary>Prix TTC par élève et par an selon le volume.</summary>
     public static decimal YearlyPricePerSeat(int seats) => seats switch
@@ -110,10 +130,19 @@ public class InstitutionLicenseService
             .Where(l => l.InstitutionId == institutionId).Where(LicensePolicy.InForce(now))
             .OrderByDescending(l => l.EndDate).FirstOrDefaultAsync(ct);
 
+    /// <summary>Mode effectif de l'établissement (école par défaut), qui règle le minimum et l'essai.</summary>
+    public async Task<string> ModeAsync(int institutionId, CancellationToken ct = default)
+    {
+        var inst = await _db.Institutions.AsNoTracking().Where(i => i.Id == institutionId)
+            .Select(i => new { i.Mode, i.Type }).FirstOrDefaultAsync(ct);
+        return Backend.Utils.InstitutionModes.Effective(inst?.Mode, inst?.Type);
+    }
+
     public async Task<LicenseQuote> QuoteAsync(int actingUserId, int institutionId, int students, string? term, string? promoCode, CancellationToken ct = default)
     {
-        if (students < LicensePolicy.MinStudentSeats)
-            throw new LicenseException($"Une licence compte au moins {LicensePolicy.MinStudentSeats} sièges élèves.");
+        var min = LicensePolicy.MinStudentSeatsFor(await ModeAsync(institutionId, ct));
+        if (students < min)
+            throw new LicenseException($"Une licence compte au moins {min} sièges élèves.");
         var t = term == LicenseTerms.Quarter ? LicenseTerms.Quarter : LicenseTerms.SchoolYear;
         var now = DateTime.UtcNow;
         var perSeat = LicensePolicy.PricePerSeatFor(t, LicensePolicy.YearlyPricePerSeat(students));
@@ -196,12 +225,13 @@ public class InstitutionLicenseService
         if (!offer.Valid || offer.TrialDays is not int days)
             throw new LicenseException(offer.Error ?? "Aucune offre d'essai n'est disponible pour votre établissement.");
         var now = DateTime.UtcNow;
+        var trialSeats = LicensePolicy.TrialSeatsFor(await ModeAsync(institutionId, ct));
         var license = new InstitutionLicense
         {
             InstitutionId = institutionId, Tier = LicenseTiers.Trial, Term = LicenseTerms.Quarter, Status = LicenseStatuses.Trialing,
-            StartDate = now, EndDate = now.AddDays(days), StudentSeats = LicensePolicy.TrialSeats,
-            TeacherSeats = LicensePolicy.TeacherSeatsFor(LicensePolicy.TrialSeats), PricePerSeatTtc = 0, TotalPriceTtc = 0,
-            AiBudgetTokens = LicensePolicy.AiBudgetPerSeatPerYear * LicensePolicy.TrialSeats * days / 330,
+            StartDate = now, EndDate = now.AddDays(days), StudentSeats = trialSeats,
+            TeacherSeats = LicensePolicy.TeacherSeatsFor(trialSeats), PricePerSeatTtc = 0, TotalPriceTtc = 0,
+            AiBudgetTokens = LicensePolicy.AiBudgetPerSeatPerYear * trialSeats * days / 330,
             PromoCodeId = offer.Promo!.Id, CreatedByUserId = actingUserId, CreatedAt = now,
         };
         _db.Set<InstitutionLicense>().Add(license);
