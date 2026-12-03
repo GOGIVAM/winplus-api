@@ -1,5 +1,6 @@
 using Backend.Utils;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.AspNetCore.Authorization;
 using Backend.Services;
 using Backend.Models.DTOs;
@@ -80,6 +81,7 @@ public class ReviewsController : ControllerBase
     }
 
     [HttpGet("subjects/{subjectId:entityref}")]
+    [OutputCache(PolicyName = CachePolicies.LecturePublique)]
     public async Task<IActionResult> GetSubjectReviews(
         [FromRoute(Name = "subjectId")] string subjectIdRef,
         [FromQuery] int page = 1,

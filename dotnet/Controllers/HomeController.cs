@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
+using Backend.Extensions;
 using Backend.Services;
 using Backend.Models.DTOs;
 
@@ -27,6 +29,7 @@ public class HomeController : ControllerBase
     /// <response code="200">Statistiques retournées</response>
     /// <response code="500">Erreur serveur</response>
     [HttpGet("stats")]
+    [OutputCache(PolicyName = CachePolicies.LecturePublique)]
     [ProducesResponseType(typeof(HomeStatsDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> GetStats()
@@ -49,6 +52,7 @@ public class HomeController : ControllerBase
     /// <response code="200">Fonctionnalités retournées</response>
     /// <response code="500">Erreur serveur</response>
     [HttpGet("features")]
+    [OutputCache(PolicyName = CachePolicies.LecturePublique)]
     [ProducesResponseType(typeof(IEnumerable<HomeFeatureDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> GetFeatures()
@@ -93,6 +97,7 @@ public class HomeController : ControllerBase
     /// <response code="200">Contenu retourné</response>
     /// <response code="500">Erreur serveur</response>
     [HttpGet("about")]
+    [OutputCache(PolicyName = CachePolicies.LecturePublique)]
     [ProducesResponseType(typeof(PageContentDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> GetAbout()
@@ -114,6 +119,7 @@ public class HomeController : ControllerBase
     /// GET /api/home/exam-counts → [{ examId: "bepc", count: 96 }, ...]
     /// </summary>
     [HttpGet("exam-counts")]
+    [OutputCache(PolicyName = CachePolicies.LecturePublique)]
     [ProducesResponseType(typeof(IEnumerable<ExamCountDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> GetExamCounts()
@@ -136,6 +142,7 @@ public class HomeController : ControllerBase
     /// <response code="200">Données du footer retournées</response>
     /// <response code="500">Erreur serveur</response>
     [HttpGet("footer")]
+    [OutputCache(PolicyName = CachePolicies.LecturePublique)]
     [ProducesResponseType(typeof(FooterDto), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> GetFooter()

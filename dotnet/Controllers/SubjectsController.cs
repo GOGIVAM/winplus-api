@@ -1,6 +1,7 @@
 using Amazon.S3;
 using Amazon.S3.Model;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.AspNetCore.Authorization;
 using Backend.Extensions;
 using Backend.Services;
@@ -188,6 +189,7 @@ public class SubjectsController : ControllerBase
     }
 
     [HttpGet]
+    [OutputCache(PolicyName = CachePolicies.LecturePublique)]
     [ProducesResponseType(typeof(PaginationResponse<Subject>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAll(
         [FromQuery] string? q = null,
@@ -335,6 +337,7 @@ public class SubjectsController : ControllerBase
     }
 
     [HttpGet("{id:entityref}")]
+    [OutputCache(PolicyName = CachePolicies.LecturePublique)]
     public async Task<IActionResult> GetById([FromRoute(Name = "id")] string idRef)
     {
         // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).
@@ -708,6 +711,7 @@ public class SubjectsController : ControllerBase
     /// GET /api/subjects/popular
     /// </summary>
     [HttpGet("popular")]
+    [OutputCache(PolicyName = CachePolicies.LecturePublique)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetPopular([FromQuery] int limit = 10)
     {
@@ -925,6 +929,7 @@ public class SubjectsController : ControllerBase
     /// Récupère toutes les catégories disponibles
     /// </summary>
     [HttpGet("categories")]
+    [OutputCache(PolicyName = CachePolicies.LecturePublique)]
     public async Task<IActionResult> GetCategories([FromQuery] string? level = null)
     {
         try
@@ -1333,6 +1338,7 @@ public class SubjectsController : ControllerBase
     /// Récupère les cours similaires  proxy vers le service Python IA
     /// </summary>
     [HttpGet("{id:entityref}/similar")]
+    [OutputCache(PolicyName = CachePolicies.LecturePublique)]
     public async Task<IActionResult> GetSimilar([FromRoute(Name = "id")] string idRef, [FromQuery] int limit = 5)
     {
         // Plan UUID : l'entier ou l'identifiant public est accepté (double forme, voir Utils/EntityRef.cs).

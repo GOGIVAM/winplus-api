@@ -88,6 +88,17 @@ builder.Services.AddResponseCompression(o =>
 builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.BrotliCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
 builder.Services.Configure<Microsoft.AspNetCore.ResponseCompression.GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Fastest);
 
+// Cache de sortie des lectures publiques (voir Extensions/CachePolicies.cs) : 60 s, par adresse complète et par langue,
+// requêtes anonymes seulement (règle par défaut : jamais de cache avec un en-tête Authorization ni de réponse à cookie).
+builder.Services.AddOutputCache(o =>
+{
+    o.AddPolicy(Backend.Extensions.CachePolicies.LecturePublique, p => p
+        .Expire(TimeSpan.FromSeconds(60))
+        .SetVaryByQuery("*")
+        // Origin : les en-têtes CORS de la réponse sont gardés avec elle, une origine ne doit pas recevoir ceux d'une autre.
+        .SetVaryByHeader("Accept-Language", "Origin"));
+});
+
 // Contenus de la base servis dans la langue demandée (?lang=, User.Locale, Accept-Language).
 // Refus de l'API rédigés dans la langue demandée et dotés d'un code stable (Services/Localization).
 builder.Services.AddControllers(o =>
@@ -798,6 +809,10 @@ app.UseClientIdempotency();
 // Suivi de présence : met à jour UserSessions.LastActivityAt à chaque requête
 // authentifiée. C'est la source du « qui est en ligne » du dashboard admin.
 app.UsePresenceTracking();
+
+// Cache de sortie : après le mode maintenance et l'authentification, pour qu'une page de maintenance ou une
+// requête connectée ne soit jamais servie depuis le cache.
+app.UseOutputCache();
 
 app.MapControllers();
 app.MapHub<Backend.Hubs.TempsReelHub>("/api/hubs/temps-reel");

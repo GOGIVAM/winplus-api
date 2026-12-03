@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
+using Backend.Extensions;
 using Backend.Services;
 using Backend.Models.DTOs;
 
@@ -28,6 +30,7 @@ public class CategoriesController : ControllerBase
     /// GET /api/categories
     /// </summary>
     [HttpGet]
+    [OutputCache(PolicyName = CachePolicies.LecturePublique)]
     [ProducesResponseType(typeof(CategoriesResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetCategories()
     {
@@ -49,6 +52,7 @@ public class CategoriesController : ControllerBase
     /// GET /api/categories/exams
     /// </summary>
     [HttpGet("exams")]
+    [OutputCache(PolicyName = CachePolicies.LecturePublique)]
     [ProducesResponseType(typeof(List<CategoryItem>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetExamCategories()
     {
@@ -70,6 +74,7 @@ public class CategoriesController : ControllerBase
     /// GET /api/categories/subjects
     /// </summary>
     [HttpGet("subjects")]
+    [OutputCache(PolicyName = CachePolicies.LecturePublique)]
     [ProducesResponseType(typeof(List<CategoryItem>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetSubjects()
     {
@@ -91,6 +96,7 @@ public class CategoriesController : ControllerBase
     /// GET /api/categories/difficulties
     /// </summary>
     [HttpGet("difficulties")]
+    [OutputCache(PolicyName = CachePolicies.LecturePublique)]
     [ProducesResponseType(typeof(List<CategoryItem>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetDifficulties()
     {
@@ -112,6 +118,7 @@ public class CategoriesController : ControllerBase
     /// GET /api/categories/years
     /// </summary>
     [HttpGet("years")]
+    [OutputCache(PolicyName = CachePolicies.LecturePublique)]
     [ProducesResponseType(typeof(List<CategoryItem>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetYears()
     {
@@ -133,6 +140,7 @@ public class CategoriesController : ControllerBase
     /// GET /api/categories/filters
     /// </summary>
     [HttpGet("filters")]
+    [OutputCache(PolicyName = CachePolicies.LecturePublique)]
     [ProducesResponseType(typeof(FiltersResponse), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetFilters()
     {
@@ -154,6 +162,7 @@ public class CategoriesController : ControllerBase
     /// GET /api/categories/{id}
     /// </summary>
     [HttpGet("{id}")]
+    [OutputCache(PolicyName = CachePolicies.LecturePublique)]
     [ProducesResponseType(typeof(CategoryDetailResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
     public async Task<IActionResult> GetCategoryById(int id)

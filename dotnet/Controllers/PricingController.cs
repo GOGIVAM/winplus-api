@@ -1,4 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
+using Backend.Extensions;
 using Backend.Models.Entities;
 using Backend.Services.Entitlements;
 
@@ -36,6 +38,7 @@ public class PricingController : ControllerBase
     /// Sans public : les trois publics.
     /// </summary>
     [HttpGet("catalog")]
+    [OutputCache(PolicyName = CachePolicies.LecturePublique)]
     public async Task<IActionResult> GetCatalog([FromQuery] string? audience = null)
     {
         var a = AudienceOf(audience);
@@ -52,6 +55,7 @@ public class PricingController : ControllerBase
     /// (lot 9.7b étape 4, décision 18.21), prix TTC par élève et par an.
     /// </summary>
     [HttpGet("licenses")]
+    [OutputCache(PolicyName = CachePolicies.LecturePublique)]
     public IActionResult GetLicenseGrid() => Ok(new
     {
         minSeats = LicensePolicy.MinStudentSeats,
@@ -75,6 +79,7 @@ public class PricingController : ControllerBase
     /// historique) : liste plate des cartes d'un public.
     /// </summary>
     [HttpGet("plans")]
+    [OutputCache(PolicyName = CachePolicies.LecturePublique)]
     public async Task<IActionResult> GetPlans([FromQuery] string? audience = null, [FromQuery] string? category = null)
     {
         var a = AudienceOf(audience ?? category);

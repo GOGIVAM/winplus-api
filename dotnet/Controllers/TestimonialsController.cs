@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
+using Backend.Extensions;
 using Backend.Models.Entities;
 using Backend.Data;
 using Microsoft.EntityFrameworkCore;
@@ -33,6 +35,7 @@ public class TestimonialsController : ControllerBase
     /// GET /api/testimonials?limit=5
     /// </summary>
     [HttpGet]
+    [OutputCache(PolicyName = CachePolicies.LecturePublique)]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> GetTestimonials([FromQuery] int limit = 5)
