@@ -722,13 +722,14 @@ public class SubjectsController : ControllerBase
                 .Take(limit)
                 .ToListAsync();
 
-            // Enrichir avec viewCount calculé depuis LearningHistories
+            // Enrichir avec viewCount calculé depuis LearningHistories, en une requête pour toute la liste.
+            var popularIds = popular.Select(s => s.Id).ToList();
+            var viewCounts = await LecturesGroupees.ConsultationsParEpreuve(_context, popularIds)
+                .ToDictionaryAsync(c => c.Key, c => c.Value);
             var enrichedSubjects = new List<dynamic>();
             foreach (var subject in popular)
             {
-                var viewCount = await _context.LearningHistories
-                    .Where(l => l.SubjectId == subject.Id)
-                    .CountAsync();
+                var viewCount = viewCounts.GetValueOrDefault(subject.Id);
 
                 enrichedSubjects.Add(new
                 {

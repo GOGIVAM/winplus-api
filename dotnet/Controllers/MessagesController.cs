@@ -346,20 +346,17 @@ public class MessagesController : ControllerBase
                 .ToListAsync())
                 .ToHashSet();
 
+            // Dernier message et non-lus de toutes les conversations en deux requêtes (avant : deux par correspondant).
+            var lastMessages = await LecturesGroupees.DernierMessageParCorrespondant(_db, me, participantIds, now)
+                .ToDictionaryAsync(m => m.FromUserId == me ? m.ToUserId : m.FromUserId);
+            var unreadCounts = await LecturesGroupees.NonLusParExpediteur(_db, me, participantIds)
+                .ToDictionaryAsync(c => c.Key, c => c.Value);
+
             var conversations = new List<object>();
             foreach (var pid in participantIds)
             {
-                var lastMsg = await _db.DirectMessages
-                    .AsNoTracking()
-                    .Where(m => (m.FromUserId == me && m.ToUserId == pid) ||
-                                (m.FromUserId == pid && m.ToUserId == me))
-                    .Where(m => !m.IsDeleted && (m.ScheduledSendAt == null || m.ScheduledSendAt <= now || m.FromUserId == me))
-                    .OrderByDescending(m => m.CreatedAt)
-                    .FirstOrDefaultAsync();
-
-                var unread = await _db.DirectMessages
-                    .AsNoTracking()
-                    .CountAsync(m => m.FromUserId == pid && m.ToUserId == me && !m.IsRead);
+                var lastMsg = lastMessages.GetValueOrDefault(pid);
+                var unread = unreadCounts.GetValueOrDefault(pid);
 
                 if (!participants.TryGetValue(pid, out var p)) continue;
 

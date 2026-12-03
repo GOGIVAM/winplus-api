@@ -269,6 +269,23 @@ public class InstitutionStudentsController : ControllerBase
             var errors = new List<object>();
             var newlyAttached = new List<int>();
 
+            // Comptes et rattachements existants lus en deux requêtes pour tout le fichier (avant : deux par ligne,
+            // soit jusqu'à 10 000 requêtes pour un import de 5 000 lignes).
+            var emails = request.Rows.Select(r => (r.Email ?? "").Trim().ToLowerInvariant())
+                .Where(e => e.Length > 0 && e.Contains('@')).Distinct().ToList();
+            var accountByEmail = (await _db.Users.AsNoTracking()
+                    .Where(u => !u.IsDeleted && emails.Contains(u.Email.ToLower()))
+                    .Select(u => new { u.Id, Email = u.Email.ToLower() })
+                    .ToListAsync())
+                .GroupBy(u => u.Email)
+                .ToDictionary(g => g.Key, g => g.First().Id);
+            var knownIds = accountByEmail.Values.Distinct().ToList();
+            var linkByStudent = (await _db.InstitutionStudents
+                    .Where(s => s.InstitutionId == institutionId && knownIds.Contains(s.StudentId))
+                    .ToListAsync())
+                .GroupBy(s => s.StudentId)
+                .ToDictionary(g => g.Key, g => g.First());
+
             for (var i = 0; i < request.Rows.Count; i++)
             {
                 var row = request.Rows[i];
@@ -280,10 +297,7 @@ public class InstitutionStudentsController : ControllerBase
                     continue;
                 }
 
-                var studentId = await _db.Users
-                    .Where(u => u.Email.ToLower() == email && !u.IsDeleted)
-                    .Select(u => (int?)u.Id)
-                    .FirstOrDefaultAsync();
+                int? studentId = accountByEmail.TryGetValue(email, out var foundId) ? foundId : null;
 
                 if (studentId == null)
                 {
@@ -293,15 +307,12 @@ public class InstitutionStudentsController : ControllerBase
 
                 // Même e-mail deux fois dans le fichier : la ligne ajoutée plus
                 // haut (pas encore enregistrée) est reprise, jamais dupliquée.
-                var link = _db.InstitutionStudents.Local
-                    .FirstOrDefault(s => s.InstitutionId == institutionId && s.StudentId == studentId)
-                    ?? await _db.InstitutionStudents
-                        .FirstOrDefaultAsync(s => s.InstitutionId == institutionId && s.StudentId == studentId);
+                var link = linkByStudent.GetValueOrDefault(studentId.Value);
 
                 if (link == null)
                 {
                     // Suivi 17.14 : rattachement en attente de la confirmation de l'élève.
-                    _db.InstitutionStudents.Add(new InstitutionStudent
+                    var added = new InstitutionStudent
                     {
                         InstitutionId   = institutionId,
                         StudentId       = studentId.Value,
@@ -309,7 +320,9 @@ public class InstitutionStudentsController : ControllerBase
                         GroupName       = string.IsNullOrWhiteSpace(row.Group) ? null : row.Group!.Trim(),
                         MatriculeNumber = string.IsNullOrWhiteSpace(row.Matricule) ? null : row.Matricule!.Trim(),
                         ConfirmationStatus = InstitutionAttachmentStatuses.Pending,
-                    });
+                    };
+                    _db.InstitutionStudents.Add(added);
+                    linkByStudent[studentId.Value] = added;
                     if (!newlyAttached.Contains(studentId.Value)) newlyAttached.Add(studentId.Value);
                     imported++;
                 }

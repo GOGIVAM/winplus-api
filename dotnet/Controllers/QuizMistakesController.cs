@@ -114,17 +114,26 @@ public class QuizMistakesController : ControllerBase
                 ? await _db.Quizzes.Where(q => q.Id == request.QuizId).Select(q => q.Subject).FirstOrDefaultAsync()
                 : null;
 
+            static string Normaliser(string? q)
+            {
+                var question = (q ?? "").Trim();
+                return question.Length > 1000 ? question[..1000] : question;
+            }
+
+            // Idempotence : une même question non résolue n'est pas dupliquée. Les questions déjà enregistrées sont
+            // lues en une requête (avant : une par question), et un doublon dans la même demande n'est ajouté qu'une fois.
+            var demandees = request.Mistakes.Select(m => Normaliser(m.Question)).Where(q => q.Length > 0).Distinct().ToList();
+            var dejaVues = (await _db.QuizMistakes.AsNoTracking()
+                .Where(m => m.UserId == userId && !m.IsResolved && demandees.Contains(m.Question))
+                .Select(m => m.Question)
+                .ToListAsync()).ToHashSet();
+
             var added = 0;
             foreach (var item in request.Mistakes)
             {
-                var question = (item.Question ?? "").Trim();
+                var question = Normaliser(item.Question);
                 if (question.Length == 0) continue;
-                if (question.Length > 1000) question = question[..1000];
-
-                // Idempotence : une même question non résolue n'est pas dupliquée.
-                var exists = await _db.QuizMistakes.AnyAsync(
-                    m => m.UserId == userId && m.Question == question && !m.IsResolved);
-                if (exists) continue;
+                if (!dejaVues.Add(question)) continue;
 
                 _db.QuizMistakes.Add(new QuizMistake
                 {

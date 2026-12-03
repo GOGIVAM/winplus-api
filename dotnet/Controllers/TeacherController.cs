@@ -235,13 +235,15 @@ public class TeacherController : ControllerBase
             var revisions = await _db.Revisions.AsNoTracking()
                 .Where(r => r.CreatedByUserId == teacherId && !r.IsDeleted)
                 .ToListAsync();
+            // Inscrits et progression moyenne de toutes les révisions en une requête (avant : deux par révision).
+            var statsParRevision = await LecturesGroupees.StatsParRevision(_db, revisions.Select(r => r.Id).ToList())
+                .ToDictionaryAsync(s => s.RevisionId);
             var revisionStats = new List<object>();
             foreach (var r in revisions)
             {
-                var enrolledCount = await _db.RevisionEnrollments.CountAsync(e => e.RevisionId == r.Id);
-                var avgImprovement = await _db.RevisionEnrollments
-                    .Where(e => e.RevisionId == r.Id && e.Status == "Completed" && e.ScoreImprovement.HasValue)
-                    .AverageAsync(e => (double?)e.ScoreImprovement);
+                var stats = statsParRevision.GetValueOrDefault(r.Id);
+                var enrolledCount = stats?.Inscrits ?? 0;
+                var avgImprovement = stats?.ProgressionMoyenne;
                 revisionStats.Add(new
                 {
                     id = r.Id,

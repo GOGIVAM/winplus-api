@@ -1423,21 +1423,21 @@ public class AdminController : ControllerBase
             // Exclure les autres admins
             userIds = userIds.Where(id => !adminIds.Contains(id)).ToList();
 
+            // Utilisateurs, derniers messages et non-lus en trois requêtes (avant : trois par utilisateur).
+            var users = await _db.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id);
+            var lastMessages = await LecturesGroupees.DernierMessageSupport(_db, adminIds, userIds)
+                .ToDictionaryAsync(m => adminIds.Contains(m.ToUserId) ? m.FromUserId : m.ToUserId);
+            var unreadCounts = await LecturesGroupees.NonLusSupport(_db, adminIds, userIds)
+                .ToDictionaryAsync(c => c.Key, c => c.Value);
+
             var threads = new List<object>();
             foreach (var uid in userIds)
             {
-                var user = await _db.Users.FindAsync(uid);
+                var user = users.GetValueOrDefault(uid);
                 if (user == null || user.IsDeleted) continue;
 
-                var lastMsg = await _db.DirectMessages
-                    .Where(m => (adminIds.Contains(m.ToUserId) && m.FromUserId == uid) ||
-                                (adminIds.Contains(m.FromUserId) && m.ToUserId == uid))
-                    .OrderByDescending(m => m.CreatedAt)
-                    .Select(m => new { m.Content, m.CreatedAt })
-                    .FirstOrDefaultAsync();
-
-                var unread = await _db.DirectMessages
-                    .CountAsync(m => adminIds.Contains(m.ToUserId) && m.FromUserId == uid && !m.IsRead);
+                var lastMsg = lastMessages.GetValueOrDefault(uid);
+                var unread = unreadCounts.GetValueOrDefault(uid);
 
                 var name = $"{user.FirstName} {user.LastName}".Trim();
                 threads.Add(new

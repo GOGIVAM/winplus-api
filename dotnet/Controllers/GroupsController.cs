@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Backend.Data;
+using Backend.Services;
 using Backend.Extensions;
 using Backend.Models.Entities;
 using Backend.Utils;
@@ -159,24 +160,27 @@ public class GroupsController : ControllerBase
     public async Task<IActionResult> GetMine()
     {
         var me = User.GetUserId();
-        var groupIds = await _db.ChatGroupMembers.Where(m => m.UserId == me).Select(m => m.ChatGroupId).ToListAsync();
+        // Mes adhésions (groupe et rôle), puis une requête groupée par information : avant, trois requêtes par groupe.
+        var mine = await _db.ChatGroupMembers.AsNoTracking().Where(m => m.UserId == me)
+            .Select(m => new { m.ChatGroupId, m.Role }).ToListAsync();
+        var groupIds = mine.Select(m => m.ChatGroupId).Distinct().ToList();
+        var adminOf = mine.Where(m => m.Role == "admin").Select(m => m.ChatGroupId).ToHashSet();
 
         var groups = await _db.ChatGroups.AsNoTracking().Where(g => groupIds.Contains(g.Id)).ToListAsync();
+        var lastMessages = await LecturesGroupees.DernierMessageParGroupe(_db, groupIds).ToDictionaryAsync(m => m.ChatGroupId);
+        var memberCounts = await LecturesGroupees.MembresParGroupe(_db, groupIds).ToDictionaryAsync(c => c.Key, c => c.Value);
         var result = new List<object>();
         foreach (var g in groups)
         {
-            var lastMsg = await _db.ChatGroupMessages.AsNoTracking()
-                .Where(m => m.ChatGroupId == g.Id && !m.IsDeleted)
-                .OrderByDescending(m => m.CreatedAt).FirstOrDefaultAsync();
-            var memberCount = await _db.ChatGroupMembers.CountAsync(m => m.ChatGroupId == g.Id);
+            var lastMsg = lastMessages.GetValueOrDefault(g.Id);
             result.Add(new
             {
                 id = g.Id, publicId = g.PublicId,
                 name = g.Name,
                 photoUrl = g.PhotoUrl,
                 isAnnouncementOnly = g.IsAnnouncementOnly,
-                isAdmin = await IsAdminAsync(g.Id, me),
-                memberCount,
+                isAdmin = adminOf.Contains(g.Id),
+                memberCount = memberCounts.GetValueOrDefault(g.Id),
                 lastMessage = lastMsg?.Content ?? (lastMsg != null ? "📎 Pièce jointe" : null),
                 lastMessageAt = lastMsg?.CreatedAt,
             });

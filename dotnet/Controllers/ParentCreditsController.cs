@@ -340,14 +340,23 @@ public class ParentCreditsController : ControllerBase
                 select new { SubjectId = subject.Id, subject.Title, PurchaseDate = order.CreatedAt }
             ).AsNoTracking().ToListAsync();
 
+            // Consultations de l'enfant sur ces contenus depuis le plus ancien achat, en une requête (avant : une par achat).
+            var purchasedIds = purchases.Select(p => p.SubjectId).Distinct().ToList();
+            var earliest = purchases.Count == 0 ? now : purchases.Min(p => p.PurchaseDate);
+            var consultations = purchases.Count == 0 ? new List<(int SubjectId, DateTime At)>() :
+                (await _db.DownloadHistories.AsNoTracking()
+                    .Where(d => d.UserId == childId && purchasedIds.Contains(d.SubjectId) && d.CreatedAt >= earliest)
+                    .Select(d => new { d.SubjectId, d.CreatedAt })
+                    .ToListAsync())
+                .Select(d => (d.SubjectId, At: d.CreatedAt)).ToList();
+
             var results = new List<object>(purchases.Count);
             foreach (var p in purchases)
             {
-                var firstConsultedAt = await _db.DownloadHistories.AsNoTracking()
-                    .Where(d => d.UserId == childId && d.SubjectId == p.SubjectId && d.CreatedAt >= p.PurchaseDate)
-                    .OrderBy(d => d.CreatedAt)
-                    .Select(d => (DateTime?)d.CreatedAt)
-                    .FirstOrDefaultAsync();
+                var firstConsultedAt = consultations
+                    .Where(c => c.SubjectId == p.SubjectId && c.At >= p.PurchaseDate)
+                    .Select(c => (DateTime?)c.At)
+                    .Min();
 
                 results.Add(new
                 {
