@@ -119,6 +119,30 @@ public class AnnouncementController : ControllerBase
         }
     }
 
+    /// <summary>Durée de vie d'une annonce envoyée sans date de fin et sans la mention « permanente ».</summary>
+    public static readonly TimeSpan DefaultLifetime = TimeSpan.FromDays(30);
+
+    /// <summary>
+    /// Date de fin d'une annonce (04/12/2026). Les annonces sans date restaient affichées
+    /// indéfiniment : promotion et maintenance de février 2026 encore présentes en décembre
+    /// dans les notifications de chaque nouvel élève. Désormais :
+    ///   - date fournie : gardée, mais refusée si elle est déjà passée (annonce invisible) ;
+    ///   - pas de date et Permanent : aucune fin (choix explicite de l'admin) ;
+    ///   - pas de date sinon : fin d'office dans 30 jours.
+    /// Renvoie null en cas de date passée (l'appelant répond 400).
+    /// </summary>
+    public static (bool Ok, DateTime? ExpiresAt) ResolveExpiry(AnnouncementRequest request, DateTime now)
+    {
+        if (request.ExpiresAt.HasValue)
+        {
+            var at = DateTime.SpecifyKind(request.ExpiresAt.Value, DateTimeKind.Utc);
+            return at <= now ? (false, null) : (true, at);
+        }
+        return request.Permanent ? (true, null) : (true, now.Add(DefaultLifetime));
+    }
+
+    private const string PastExpiryMessage = "La date d'expiration est déjà passée : l'annonce ne serait vue par personne.";
+
     [HttpPost]
     [Authorize(Policy = "AdminOnly")]
     public async Task<IActionResult> Create([FromBody] AnnouncementRequest request)
@@ -126,12 +150,14 @@ public class AnnouncementController : ControllerBase
         try
         {
             var adminId = User.GetUserId();
+            var (expiryOk, expiresAt) = ResolveExpiry(request, DateTime.UtcNow);
+            if (!expiryOk) return BadRequest(new { success = false, error = PastExpiryMessage });
             var entity = new Announcement
             {
                 Title = request.Title,
                 Content = request.Content,
                 Priority = request.Priority,
-                ExpiresAt = request.ExpiresAt.HasValue ? DateTime.SpecifyKind(request.ExpiresAt.Value, DateTimeKind.Utc) : null,
+                ExpiresAt = expiresAt,
                 IsPublished = false,
                 CreatedBy = adminId,
                 Type = AllowedTypes.Contains(request.Type ?? "") ? request.Type! : "info",
@@ -160,11 +186,13 @@ public class AnnouncementController : ControllerBase
             if (existing == null)
                 return NotFound(new { success = false, error = "Announcement not found" });
 
+            var (expiryOk, expiresAt) = ResolveExpiry(request, DateTime.UtcNow);
+            if (!expiryOk) return BadRequest(new { success = false, error = PastExpiryMessage });
             var before = new { existing.Title, existing.Type, existing.TargetRoles, existing.Priority, existing.ExpiresAt };
             existing.Title = request.Title;
             existing.Content = request.Content;
             existing.Priority = request.Priority;
-            existing.ExpiresAt = request.ExpiresAt.HasValue ? DateTime.SpecifyKind(request.ExpiresAt.Value, DateTimeKind.Utc) : null;
+            existing.ExpiresAt = expiresAt;
             if (request.Type != null) existing.Type = AllowedTypes.Contains(request.Type) ? request.Type : "info";
             if (request.TargetRoles != null) existing.TargetRoles = NormalizeTargets(request.TargetRoles);
 
@@ -228,5 +256,8 @@ public record AnnouncementRequest(
     int Priority,
     DateTime? ExpiresAt,
     string? Type = null,
-    List<string>? TargetRoles = null
+    List<string>? TargetRoles = null,
+    // Annonce sans date de fin, voulue explicitement (ex. message de bienvenue).
+    // Sinon, une annonce sans date expire d'office (voir AnnouncementController.ResolveExpiry).
+    bool Permanent = false
 );

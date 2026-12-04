@@ -240,6 +240,8 @@ public static partial class ApiMessageCatalog
         Add("announcement.not_found", "Annonce introuvable.", "Announcement not found.");
         Add("announcement.deleted", "Annonce supprimée.", "Announcement deleted.");
         Add("announcement.published", "Annonce publiée.", "Announcement published.");
+        Add("announcement.expiry_past", "La date d'expiration est déjà passée : l'annonce ne serait vue par personne.",
+            "The expiry date has already passed: nobody would see the announcement.");
 
         // Parent
         Add("parent.child_not_linked", "Accès refusé : cet enfant n'est pas lié à votre compte.", "Access denied: this child is not linked to your account.");

@@ -262,6 +262,26 @@ namespace Backend.Tests
         }
 
         [Fact]
+        public void Announcements_ExpiryIsAlwaysSetUnlessPermanent()
+        {
+            var now = new DateTime(2026, 12, 4, 10, 0, 0, DateTimeKind.Utc);
+            // Sans date ni mention « permanente » : fin d'office dans 30 jours.
+            var (ok1, at1) = AnnouncementController.ResolveExpiry(new AnnouncementRequest("Promo", null, 1, null), now);
+            Assert.True(ok1);
+            Assert.Equal(now.AddDays(30), at1);
+            // Permanente voulue : aucune fin.
+            var (ok2, at2) = AnnouncementController.ResolveExpiry(new AnnouncementRequest("Bienvenue", null, 1, null, Permanent: true), now);
+            Assert.True(ok2);
+            Assert.Null(at2);
+            // Date future gardée, date passée refusée.
+            var (ok3, at3) = AnnouncementController.ResolveExpiry(new AnnouncementRequest("Maintenance", null, 1, now.AddDays(2)), now);
+            Assert.True(ok3);
+            Assert.Equal(now.AddDays(2), at3);
+            var (ok4, _) = AnnouncementController.ResolveExpiry(new AnnouncementRequest("Vieille", null, 1, now.AddDays(-1)), now);
+            Assert.False(ok4);
+        }
+
+        [Fact]
         public void DiplomaUrl_MustBeHttpsOnPlatformStorage()
         {
             Assert.False(TutorProfileService.IsAllowedDocumentUrl("javascript:alert(1)", "bucket.s3.amazonaws.com"));
