@@ -2086,5 +2086,8 @@ modelBuilder.Entity<Exam>(entity =>
 
         // ── Notes du mode École : périodes, coefficients, notes (voir ApplicationDbContext.SchoolGrades.cs) ──
         OnModelCreatingSchoolGrades(modelBuilder);
+
+        // ── Années scolaires des établissements (voir ApplicationDbContext.SchoolYears.cs) ──
+        OnModelCreatingSchoolYears(modelBuilder);
     }
 }
