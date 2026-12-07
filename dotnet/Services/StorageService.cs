@@ -125,16 +125,43 @@ public class StorageService : IStorageService
         return $"https://{Bucket}.s3.{Region}.amazonaws.com/{key.TrimStart('/')}";
     }
 
+    /// <summary>
+    /// Clé S3 d'une adresse du bucket, quelle que soit sa forme :
+    /// https://{bucket}.s3.amazonaws.com/{clé}, https://{bucket}.s3.{région}.amazonaws.com/{clé},
+    /// https://{bucket}.s3-{région}.amazonaws.com/{clé}, https://s3.{région}.amazonaws.com/{bucket}/{clé}.
+    /// Null si l'adresse n'est pas celle du bucket.
+    /// </summary>
+    public static string? TryGetBucketKey(string url, string bucket)
+    {
+        if (string.IsNullOrWhiteSpace(bucket) || !Uri.TryCreate(url, UriKind.Absolute, out var uri)) return null;
+        var host = uri.Host.ToLowerInvariant();
+        if (!host.EndsWith(".amazonaws.com", StringComparison.Ordinal)) return null;
+        var path = uri.AbsolutePath.TrimStart('/');
+        var b = bucket.ToLowerInvariant();
+        string? key = null;
+        if (host.StartsWith(b + ".s3.", StringComparison.Ordinal) || host.StartsWith(b + ".s3-", StringComparison.Ordinal))
+            key = path;
+        else if ((host.StartsWith("s3.", StringComparison.Ordinal) || host.StartsWith("s3-", StringComparison.Ordinal))
+                 && path.StartsWith(bucket + "/", StringComparison.Ordinal))
+            key = path.Substring(bucket.Length + 1);
+        if (string.IsNullOrEmpty(key)) return null;
+        return Uri.UnescapeDataString(key);
+    }
+
     public string PresignGetUrl(string urlOrKey, TimeSpan ttl)
     {
-        var prefix = $"https://{Bucket}.s3.{Region}.amazonaws.com/";
         string key;
-        if (urlOrKey.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            key = Uri.UnescapeDataString(urlOrKey.Substring(prefix.Length).Split('?')[0]);
-        else if (!urlOrKey.StartsWith("http", StringComparison.OrdinalIgnoreCase))
-            key = urlOrKey.TrimStart('/');
+        if (urlOrKey.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+        {
+            // 07/12/2026 : toutes les formes d'adresse du bucket sont reconnues (région
+            // différente de la configuration, adresse sans région, style « chemin »).
+            // Avant, seule la forme exacte https://{bucket}.s3.{région}.amazonaws.com/
+            // était signée : les autres restaient brutes et S3 répondait « AccessDenied ».
+            if (TryGetBucketKey(urlOrKey, Bucket) is not { } k) return urlOrKey;
+            key = k;
+        }
         else
-            return urlOrKey;
+            key = urlOrKey.TrimStart('/');
 
         using var s3 = CreateS3Client();
         return s3.GetPreSignedURL(new GetPreSignedUrlRequest
