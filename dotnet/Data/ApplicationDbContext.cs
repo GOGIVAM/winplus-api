@@ -2061,8 +2061,9 @@ modelBuilder.Entity<Exam>(entity =>
         // ── Espace institution, phase 2 : examens blancs (voir ApplicationDbContext.InstitutionMockExams.cs) ──
         OnModelCreatingInstitutionMockExams(modelBuilder);
 
-        // ── Prépa, lot 3 étape 10 : concours blancs (voir ApplicationDbContext.PrepaMockContests.cs) ──
+        // ── Prépa, lot 3 : concours blancs (étape 10) et résultats réels (étape 11), voir ApplicationDbContext.PrepaMockContests.cs et .PrepaRealResults.cs ──
         OnModelCreatingPrepaMockContests(modelBuilder);
+        OnModelCreatingPrepaRealResults(modelBuilder);
 
         // ── Cahier de textes des classes (voir ApplicationDbContext.ClassLogbook.cs) ──
         OnModelCreatingClassLogbook(modelBuilder);

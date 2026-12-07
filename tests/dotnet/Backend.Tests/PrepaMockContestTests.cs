@@ -146,6 +146,8 @@ public class PrepaMockContestTests
         public StudyGroup Session = null!;
         public InstitutionMockExam Online = null!;
         public ServiceProvider Services = null!;
+        /// <summary>Services des tâches de fond (notifications) : un autre contexte, pour ne pas croiser les requêtes du test.</summary>
+        public ServiceProvider Background = null!;
     }
 
     private static World Build()
@@ -185,11 +187,13 @@ public class PrepaMockContestTests
             new QuizAttempt { QuizId = quiz.Id, UserId = w.Paul.Id, Score = 40, IsCompleted = true, StartedAt = ouverture.AddHours(2), CompletedAt = ouverture.AddHours(2).AddMinutes(40) });
         w.Db.SaveChanges();
         w.Services = new ServiceCollection().AddSingleton(new Mock<INtfyService>().Object).AddSingleton<Backend.Data.ApplicationDbContext>(w.Db).BuildServiceProvider();
+        w.Background = new ServiceCollection().AddSingleton(new Mock<INtfyService>().Object)
+            .AddSingleton<Backend.Data.ApplicationDbContext>(TestApplicationDbContext.Create()).BuildServiceProvider();
         return w;
     }
 
     private static PrepaMockContestsController Ctl(World w, User u) =>
-        new(w.Db, NullLogger<PrepaMockContestsController>.Instance, w.Services.GetRequiredService<IServiceScopeFactory>())
+        new(w.Db, NullLogger<PrepaMockContestsController>.Instance, w.Background.GetRequiredService<IServiceScopeFactory>())
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = Principal(u.Id, u.Role!), RequestServices = w.Services } },
         };

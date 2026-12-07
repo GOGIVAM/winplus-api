@@ -50,8 +50,10 @@ public class PrepaMockContestsController : ControllerBase
     private async Task<int?> MyInstitutionIdAsync(int userId) =>
         await _db.Users.Where(u => u.Id == userId).Select(u => u.InstitutionId).FirstOrDefaultAsync();
 
-    /// <summary>Candidats des sessions (sans les enseignants), un seul fois chacun : (candidat, session).</summary>
-    private async Task<List<(int UserId, int GroupId, string GroupName)>> CandidatesAsync(List<int> groupIds)
+    private Task<List<(int UserId, int GroupId, string GroupName)>> CandidatesAsync(List<int> groupIds) => CandidatesAsync(_db, groupIds);
+
+    /// <summary>Candidats des sessions (sans les enseignants), une seule fois chacun : (candidat, session).</summary>
+    internal static async Task<List<(int UserId, int GroupId, string GroupName)>> CandidatesAsync(ApplicationDbContext _db, List<int> groupIds)
     {
         var rows = await _db.StudyGroupMembers.AsNoTracking()
             .Where(m => groupIds.Contains(m.StudyGroupId) && m.Role != InstitutionTeachersController.TeacherRole)
@@ -69,8 +71,13 @@ public class PrepaMockContestsController : ControllerBase
         return await (tracking ? q : q.AsNoTracking()).FirstOrDefaultAsync();
     }
 
-    /// <summary>Calcul complet d'un concours : notes saisies et copies en ligne des épreuves.</summary>
-    private async Task<PrepaContestScoring.Result> ScoreAsync(PrepaMockContest c, List<int> students)
+    private Task<PrepaContestScoring.Result> ScoreAsync(PrepaMockContest c, List<int> students) => ScoreAsync(_db, c, students);
+
+    /// <summary>
+    /// Calcul complet d'un concours : notes saisies et copies en ligne des épreuves. Aussi lu par la
+    /// progression des candidats (<see cref="PrepaResultsController"/>, étape 11).
+    /// </summary>
+    internal static async Task<PrepaContestScoring.Result> ScoreAsync(ApplicationDbContext _db, PrepaMockContest c, List<int> students)
     {
         var papers = c.Papers.OrderBy(p => p.SortOrder).ThenBy(p => p.Id).ToList();
         var paperIds = papers.Select(p => p.Id).ToList();

@@ -101,6 +101,10 @@ public static partial class ApiMessageCatalog
         Add("contest.not_found", "Concours blanc introuvable.", "Mock competitive exam not found.");
         Add("contest.candidate_not_found", "Candidat introuvable.", "Candidate not found.");
         Add("contest.mark_out_of_scale", "Note hors du barème de l'épreuve.", "Mark outside the paper's scale.");
+        Add("prepa.result_exam_required", "Choisissez d'abord l'examen visé par la session.", "First choose the exam the session prepares for.");
+        Add("prepa.result_outcome_unknown", "Résultat inconnu.", "Unknown result.");
+        Add("prepa.result_mention_too_long", "Mention trop longue (60 caractères au plus).", "Distinction too long (60 characters at most).");
+        Add("prepa.result_public_scope", "Précisez un concours ou un établissement.", "Specify a competitive exam or an institution.");
         Add("session.concours_not_found", "Concours introuvable.", "Competitive exam not found.");
         Add("session.exam_date_required", "Indiquez la date de l'examen.", "Enter the exam date.");
         Add("session.exam_date_invalid", "Date d'examen invalide.", "Invalid exam date.");
