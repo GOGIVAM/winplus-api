@@ -547,7 +547,7 @@ public class MessagesController : ControllerBase
                 id = m.Id, publicId = m.PublicId,
                 content = m.IsDeleted ? null : m.Content,
                 type = m.Type,
-                fileUrl = m.IsDeleted ? null : m.FileUrl,
+                fileUrl = m.IsDeleted ? null : AttachmentLinks.ForReader(m.FileUrl, _storage, Request),
                 fileName = m.FileName,
                 isDeleted = m.IsDeleted,
                 isFromMe = m.FromUserId == me,
@@ -733,7 +733,7 @@ public class MessagesController : ControllerBase
                 content = m.Content,
                 type = m.Type,
                 fileName = m.FileName,
-                fileUrl = m.FileUrl,
+                fileUrl = AttachmentLinks.ForReader(m.FileUrl, _storage, Request),
                 sentAt = m.CreatedAt,
                 isFromMe = m.FromUserId == me,
             };

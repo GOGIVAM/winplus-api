@@ -229,7 +229,7 @@ public class GroupsController : ControllerBase
             senderName = m.Sender != null ? $"{m.Sender.FirstName} {m.Sender.LastName}".Trim() : null,
             content = m.IsDeleted ? null : m.Content,
             type = m.Type,
-            fileUrl = m.IsDeleted ? null : m.FileUrl,
+            fileUrl = m.IsDeleted ? null : AttachmentLinks.ForReader(m.FileUrl, HttpContext?.RequestServices.GetService(typeof(IStorageService)) as IStorageService, HttpContext?.Request),
             fileName = m.FileName,
             isDeleted = m.IsDeleted,
             isPinned = m.IsPinned,
