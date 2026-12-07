@@ -2083,5 +2083,8 @@ modelBuilder.Entity<Exam>(entity =>
 
         // ── Écritures « une seule fois » du mobile hors ligne (voir ApplicationDbContext.ClientRequestKeys.cs) ──
         OnModelCreatingClientRequestKeys(modelBuilder);
+
+        // ── Notes du mode École : périodes, coefficients, notes (voir ApplicationDbContext.SchoolGrades.cs) ──
+        OnModelCreatingSchoolGrades(modelBuilder);
     }
 }
