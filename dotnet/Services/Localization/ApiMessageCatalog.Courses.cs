@@ -87,6 +87,20 @@ public static partial class ApiMessageCatalog
         Add("class.not_found", "Classe introuvable.", "Class not found.");
         // Sessions de prépa : examen visé (lot 3, étape 9).
         Add("session.exam_unknown", "Examen inconnu.", "Unknown exam.");
+        // Concours blancs de prépa (lot 3, étape 10).
+        Add("contest.title_required", "Donnez un titre au concours blanc.", "Give the mock competitive exam a title.");
+        Add("contest.group_required", "Choisissez au moins une session.", "Choose at least one session.");
+        Add("contest.group_not_found", "Session introuvable.", "Session not found.");
+        Add("contest.paper_required", "Ajoutez au moins une épreuve.", "Add at least one paper.");
+        Add("contest.too_many_papers", "Douze épreuves au plus.", "Twelve papers at most.");
+        Add("contest.paper_subject", "Choisissez la matière de chaque épreuve.", "Choose the subject of each paper.");
+        Add("contest.coefficient", "Coefficient entre 0,5 et 20.", "Coefficient between 0.5 and 20.");
+        Add("contest.max_mark", "Barème entre 1 et 200.", "Marking scale between 1 and 200.");
+        Add("contest.places", "Nombre de places invalide.", "Invalid number of places.");
+        Add("contest.marks_on_20", "Les notes se donnent sur 20.", "Marks are out of 20.");
+        Add("contest.not_found", "Concours blanc introuvable.", "Mock competitive exam not found.");
+        Add("contest.candidate_not_found", "Candidat introuvable.", "Candidate not found.");
+        Add("contest.mark_out_of_scale", "Note hors du barème de l'épreuve.", "Mark outside the paper's scale.");
         Add("session.concours_not_found", "Concours introuvable.", "Competitive exam not found.");
         Add("session.exam_date_required", "Indiquez la date de l'examen.", "Enter the exam date.");
         Add("session.exam_date_invalid", "Date d'examen invalide.", "Invalid exam date.");

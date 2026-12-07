@@ -46,7 +46,7 @@ public class InstitutionMockExamsController : ControllerBase
     public record CreateMockExamRequest(List<int> GroupIds, int? QuizId, int? ExamId, string? Title,
         DateTime OpensAt, DateTime ClosesAt, int DurationMinutes);
 
-    private record Copy(int UserId, double Score, DateTime CompletedAt, int Minutes);
+    internal record Copy(int UserId, double Score, DateTime CompletedAt, int Minutes);
 
     private async Task<int?> MyInstitutionIdAsync(int userId) =>
         await _db.Users.Where(u => u.Id == userId).Select(u => u.InstitutionId).FirstOrDefaultAsync();
@@ -63,9 +63,12 @@ public class InstitutionMockExamsController : ControllerBase
     }
 
     /// <summary>Copie retenue de chaque élève (première tentative valide).</summary>
-    private async Task<Dictionary<int, Copy>> CopiesAsync(InstitutionMockExam e, List<int> userIds)
+    private Task<Dictionary<int, Copy>> CopiesAsync(InstitutionMockExam e, List<int> userIds) => CopiesAsync(_db, e, userIds);
+
+    /// <summary>Copie retenue de chaque élève ; sert aussi aux épreuves en ligne des concours blancs (lot 3 étape 10).</summary>
+    internal static async Task<Dictionary<int, Copy>> CopiesAsync(ApplicationDbContext db, InstitutionMockExam e, List<int> userIds)
     {
-        var attempts = await _db.QuizAttempts.AsNoTracking()
+        var attempts = await db.QuizAttempts.AsNoTracking()
             .Where(a => a.QuizId == e.QuizId && a.IsCompleted && userIds.Contains(a.UserId)
                         && a.StartedAt >= e.OpensAt && a.CompletedAt <= e.ClosesAt)
             .Select(a => new { a.UserId, a.Score, a.StartedAt, a.CompletedAt })
