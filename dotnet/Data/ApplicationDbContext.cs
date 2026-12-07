@@ -115,6 +115,7 @@ public partial class ApplicationDbContext : DbContext
     public DbSet<TutorPackage> TutorPackages => Set<TutorPackage>();
     public DbSet<TutorAvailabilitySlot> TutorAvailabilitySlots => Set<TutorAvailabilitySlot>();
     public DbSet<TutorVerificationDocument> TutorVerificationDocuments => Set<TutorVerificationDocument>();
+    public DbSet<TutorCvEntry> TutorCvEntries => Set<TutorCvEntry>();
 
     // Mode Répétiteur (Module 6  réservation de séances)
     public DbSet<TutorBooking> TutorBookings => Set<TutorBooking>();
@@ -305,6 +306,20 @@ public partial class ApplicationDbContext : DbContext
             entity.HasIndex(e => new { e.TutorProfileId, e.Level }).IsUnique();
             entity.HasOne(e => e.TutorProfile)
                   .WithMany(t => t.Levels)
+                  .HasForeignKey(e => e.TutorProfileId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TutorCvEntry>(entity =>
+        {
+            entity.HasIndex(e => new { e.TutorProfileId, e.SortOrder });
+            entity.Property(e => e.Kind).HasMaxLength(20);
+            entity.Property(e => e.Title).HasMaxLength(150);
+            entity.Property(e => e.Organization).HasMaxLength(150);
+            entity.Property(e => e.Location).HasMaxLength(100);
+            entity.Property(e => e.Description).HasMaxLength(600);
+            entity.HasOne(e => e.TutorProfile)
+                  .WithMany(t => t.CvEntries)
                   .HasForeignKey(e => e.TutorProfileId)
                   .OnDelete(DeleteBehavior.Cascade);
         });
