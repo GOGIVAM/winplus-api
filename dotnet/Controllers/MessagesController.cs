@@ -92,6 +92,107 @@ public class MessagesController : ControllerBase
         }
     }
 
+    /// <summary>Nouvelles conversations ouvertes par l'annuaire en 24 h, sans réponse, au-delà desquelles on refuse.</summary>
+    public const int MaxOpenDirectoryStartsPerDay = 20;
+
+    /// <summary>
+    /// Annuaire de la messagerie (07/12/2026) : qui peut écrire le premier à quelqu'un qui
+    /// n'est pas un contact lié. On écrit librement à un professeur (« chercher un professeur
+    /// dans tout le catalogue ») ; un élève écrit à un autre élève. Un adulte (professeur,
+    /// parent, établissement) n'écrit jamais le premier à un élève qui ne lui est pas lié :
+    /// protection des mineurs, règle de l'audit des accès du 28/11/2026.
+    /// </summary>
+    public static bool OpenDirectoryAllows(string? senderRole, string? recipientRole)
+    {
+        var from = (senderRole ?? "").ToLowerInvariant();
+        var to = (recipientRole ?? "").ToLowerInvariant();
+        if (from is "" or "admin" || to is "" or "admin") return false;
+        if (to == "teacher") return from is "student" or "teacher" or "parent" or "institution";
+        return from == "student" && to == "student";
+    }
+
+    /// <summary>
+    /// Null si me peut écrire à other ; sinon la réponse de refus. Contacts liés d'abord
+    /// (AreLinkedAsync), puis l'annuaire : premier message selon OpenDirectoryAllows, réponse
+    /// libre une fois que l'autre a écrit. Plafond de nouvelles conversations sans réponse
+    /// par jour contre les envois en masse.
+    /// </summary>
+    private async Task<IActionResult?> CanWriteAsync(int me, int other)
+    {
+        if (await AreLinkedAsync(me, other)) return null;
+
+        var roles = await _db.Users.AsNoTracking()
+            .Where(u => (u.Id == me || u.Id == other) && u.IsActive && !u.IsDeleted)
+            .Select(u => new { u.Id, u.Role }).ToListAsync();
+        var myRole = roles.FirstOrDefault(r => r.Id == me)?.Role;
+        var otherRole = roles.FirstOrDefault(r => r.Id == other)?.Role;
+        if (myRole == null || otherRole == null)
+            return StatusCode(403, new { error = "Vous ne pouvez envoyer un message qu'à vos contacts liés." });
+
+        // L'autre m'a écrit le premier par l'annuaire : je peux lui répondre.
+        if (OpenDirectoryAllows(otherRole, myRole) &&
+            await _db.DirectMessages.AnyAsync(m => m.FromUserId == other && m.ToUserId == me))
+            return null;
+
+        if (!OpenDirectoryAllows(myRole, otherRole))
+            return StatusCode(403, new { error = "Vous ne pouvez envoyer un message qu'à vos contacts liés." });
+
+        // Conversation déjà ouverte : pas de plafond.
+        if (await _db.DirectMessages.AnyAsync(m => m.FromUserId == me && m.ToUserId == other)) return null;
+
+        var since = DateTime.UtcNow.AddHours(-24);
+        var recent = await _db.DirectMessages.AsNoTracking()
+            .Where(m => m.FromUserId == me && m.CreatedAt >= since).Select(m => m.ToUserId).Distinct().ToListAsync();
+        var answered = await _db.DirectMessages.AsNoTracking()
+            .Where(m => m.ToUserId == me && recent.Contains(m.FromUserId)).Select(m => m.FromUserId).Distinct().ToListAsync();
+        if (recent.Except(answered).Count() >= MaxOpenDirectoryStartsPerDay)
+            return StatusCode(429, new { error = "Trop de nouvelles conversations aujourd'hui. Attendez qu'on vous réponde ou réessayez demain." });
+        return null;
+    }
+
+    /// <summary>
+    /// Annuaire de la messagerie (07/12/2026) : recherche par nom des personnes à qui je peux
+    /// écrire le premier. Un élève trouve les professeurs et les autres élèves ; un adulte ne
+    /// trouve que les professeurs (jamais un élève qui ne lui est pas lié : ceux-là sont dans
+    /// ses contacts). 20 résultats au plus, 2 lettres minimum, comptes actifs seulement.
+    /// </summary>
+    [HttpGet("people")]
+    public async Task<IActionResult> SearchPeople([FromQuery] string? q)
+    {
+        var me = User.GetUserId();
+        var text = (q ?? "").Trim();
+        if (text.Length < 2) return Ok(Array.Empty<object>());
+        var myRole = (await _db.Users.Where(u => u.Id == me).Select(u => u.Role).FirstOrDefaultAsync() ?? "").ToLowerInvariant();
+        var roles = myRole == "student" ? new[] { "teacher", "student" } : new[] { "teacher" };
+        if (myRole is "" or "admin") roles = Array.Empty<string>();
+
+        var words = text.ToLower().Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(3).ToArray();
+        var query = _db.Users.AsNoTracking()
+            .Where(u => u.Id != me && u.IsActive && !u.IsDeleted && roles.Contains(u.Role));
+        foreach (var w in words)
+        {
+            var pattern = $"%{w.Replace("%", "").Replace("_", "")}%";
+            query = query.Where(u => EF.Functions.ILike((u.FirstName ?? "") + " " + (u.LastName ?? ""), pattern));
+        }
+        var people = await query
+            .OrderBy(u => u.Role == "teacher" ? 0 : 1).ThenBy(u => u.FirstName).ThenBy(u => u.LastName)
+            .Take(20)
+            .Select(u => new
+            {
+                u.Id,
+                u.FirstName,
+                u.LastName,
+                u.Role,
+                u.AvatarUrl,
+                // Élève : sa classe seulement (pas de ville ni de contact) ; professeur : ville.
+                Level = u.Role == "student" ? u.Level : null,
+                City = u.Role == "teacher" ? u.City : null,
+                IsTutor = u.Role == "teacher" && _db.TutorProfiles.Any(p => p.UserId == u.Id && p.IsActive),
+            })
+            .ToListAsync();
+        return Ok(people);
+    }
+
     private async Task<bool> AreLinkedAsync(int userId1, int userId2)
     {
         // 0. Administrateur : un administrateur contacte n'importe quel compte
@@ -445,8 +546,7 @@ public class MessagesController : ControllerBase
             var other = await _db.Users.FindAsync(req.ParticipantId);
             if (other == null) return NotFound(new { error = "Utilisateur introuvable" });
 
-            if (!await AreLinkedAsync(me, req.ParticipantId))
-                return StatusCode(403, new { error = "Vous ne pouvez envoyer un message qu'à vos contacts liés." });
+            if (await CanWriteAsync(me, req.ParticipantId) is { } refusStart) return refusStart;
 
             if (ContentModeration.Check(req.FirstMessage) is { } refus) return ContentModeration.ToResult(refus);
 
@@ -590,8 +690,7 @@ public class MessagesController : ControllerBase
             if (string.IsNullOrWhiteSpace(req.Content) && string.IsNullOrWhiteSpace(req.FileUrl))
                 return BadRequest(new { error = "Message vide : ajoute du texte ou une pièce jointe." });
 
-            if (!await AreLinkedAsync(me, participantId))
-                return StatusCode(403, new { error = "Vous ne pouvez envoyer un message qu'à vos contacts liés." });
+            if (await CanWriteAsync(me, participantId) is { } refusSend) return refusSend;
 
             if (ContentModeration.Check(req.Content) is { } refus) return ContentModeration.ToResult(refus);
 

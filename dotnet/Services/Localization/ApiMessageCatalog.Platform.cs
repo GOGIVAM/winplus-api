@@ -191,6 +191,8 @@ public static partial class ApiMessageCatalog
         // Messagerie
         Add("message.self", "Impossible de se contacter soi-même.", "You cannot message yourself.");
         Add("message.contacts_only", "Vous ne pouvez envoyer un message qu'à vos contacts liés.", "You can only message your linked contacts.");
+        Add("message.too_many_new_conversations", "Trop de nouvelles conversations aujourd'hui. Attendez qu'on vous réponde ou réessayez demain.",
+            "Too many new conversations today. Wait for a reply or try again tomorrow.");
         Add("message.attachment_type_invalid", "Type de pièce jointe invalide (image, pdf, voice ou video).", "Invalid attachment type (image, pdf, voice or video).");
         AddPattern("message.file_too_large", "Fichier trop volumineux (max {0} Mo).", "The file is too large ({0} MB at most).");
         AddPattern("message.extension_not_allowed_for_type", "Extension non autorisée pour ce type ({0}).", "This extension is not allowed for this type ({0}).");
