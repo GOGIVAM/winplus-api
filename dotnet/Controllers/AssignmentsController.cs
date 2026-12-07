@@ -19,12 +19,14 @@ public class AssignmentsController : ControllerBase
     private readonly IAssignmentService _service;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly ILogger<AssignmentsController> _logger;
+    private readonly IStorageService? _storage;
 
-    public AssignmentsController(IAssignmentService service, IHttpClientFactory httpClientFactory, ILogger<AssignmentsController> logger)
+    public AssignmentsController(IAssignmentService service, IHttpClientFactory httpClientFactory, ILogger<AssignmentsController> logger, IStorageService? storage = null)
     {
         _service = service;
         _httpClientFactory = httpClientFactory;
         _logger = logger;
+        _storage = storage;
     }
 
     /// <summary>
@@ -134,6 +136,49 @@ public class AssignmentsController : ControllerBase
         }
         catch (KeyNotFoundException ex) { return NotFound(new { success = false, error = ex.Message }); }
         catch (InvalidOperationException ex) { return BadRequest(new { success = false, error = ex.Message }); }
+    }
+
+    /// <summary>
+    /// Copie papier scannée téléversée par le professeur (07/12/2026) : avant, il devait coller
+    /// l'adresse d'un fichier déjà en ligne. Fichier dans le bucket privé, supprimé si l'import
+    /// est refusé (élève hors de la classe, devoir d'un autre professeur).
+    /// </summary>
+    [HttpPost("{id:entityref}/submissions/file")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(SubmissionFiles.MaxBytes + 1024 * 1024)]
+    public async Task<IActionResult> UploadSubmissionFile([FromRoute(Name = "id")] string idRef, IFormFile? file, [FromForm] int studentId, [FromForm] string? content)
+    {
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.Assignments) is not { } id) return NotFound();
+        if (studentId <= 0) return BadRequest(new { success = false, error = "Choisis l'élève." });
+        if (SubmissionFiles.Validate(file) is { } invalid) return BadRequest(new { success = false, error = invalid });
+        if (_storage == null) return StatusCode(503, new { success = false, error = "Stockage indisponible." });
+
+        var teacherId = User.GetUserId();
+        string url;
+        try { url = await SubmissionFiles.PutAsync(_storage, file!, id, studentId, HttpContext.RequestAborted); }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Envoi de la copie scannée impossible (devoir {AssignmentId})", id);
+            return StatusCode(500, new { success = false, error = "Envoi du fichier impossible, réessaie." });
+        }
+
+        try
+        {
+            var submission = await _service.TeacherUploadSubmissionAsync(teacherId, id, new TeacherUploadSubmissionRequestDto
+            {
+                StudentId = studentId,
+                Content = string.IsNullOrWhiteSpace(content) ? null : content.Trim(),
+                FileUrl = url,
+            });
+            return Ok(new { data = submission, success = true });
+        }
+        catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException)
+        {
+            try { await _storage.DeleteAsync(url); } catch { /* fichier orphelin sans conséquence */ }
+            return ex is KeyNotFoundException
+                ? NotFound(new { success = false, error = ex.Message })
+                : BadRequest(new { success = false, error = ex.Message });
+        }
     }
 
     /// <summary>Alertes de similarité entre copies pour ce devoir (US-COR-03).</summary>

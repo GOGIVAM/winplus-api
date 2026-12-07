@@ -195,6 +195,11 @@ public static partial class ApiMessageCatalog
             "Too many new conversations today. Wait for a reply or try again tomorrow.");
         Add("message.attachment_type_invalid", "Type de pièce jointe invalide (image, pdf, voice ou video).", "Invalid attachment type (image, pdf, voice or video).");
         AddPattern("message.file_too_large", "Fichier trop volumineux (max {0} Mo).", "The file is too large ({0} MB at most).");
+        // Copie de devoir téléversée (07/12/2026).
+        AddPattern("submission.file_type", "Type de fichier non accepté ({0}).", "File type not accepted ({0}).");
+        Add("submission.pick_student", "Choisis l'élève.", "Choose the student.");
+        Add("submission.storage_unavailable", "Stockage indisponible.", "File storage is unavailable.");
+        Add("submission.upload_failed", "Envoi du fichier impossible, réessaie.", "The file could not be sent, please try again.");
         AddPattern("message.extension_not_allowed_for_type", "Extension non autorisée pour ce type ({0}).", "This extension is not allowed for this type ({0}).");
         Add("message.inappropriate", "Votre message contient un contenu inapproprié et n'a pas pu être envoyé.",
             "Your message contains inappropriate content and could not be sent.");
