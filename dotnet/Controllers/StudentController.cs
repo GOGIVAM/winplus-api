@@ -24,13 +24,15 @@ public class StudentController : ControllerBase
     private readonly ApplicationDbContext _db;
     private readonly IDailyScoreService _dailyScore;
     private readonly IAssignmentService _assignmentService;
+    private readonly IStorageService? _storage;
 
-    public StudentController(ILogger<StudentController> logger, ApplicationDbContext db, IDailyScoreService dailyScore, IAssignmentService assignmentService)
+    public StudentController(ILogger<StudentController> logger, ApplicationDbContext db, IDailyScoreService dailyScore, IAssignmentService assignmentService, IStorageService? storage = null)
     {
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _db = db;
         _dailyScore = dailyScore;
         _assignmentService = assignmentService;
+        _storage = storage;
     }
 
     /// <summary>Devoirs des classes où l'élève est inscrit (Module 4).</summary>
@@ -56,6 +58,44 @@ public class StudentController : ControllerBase
         }
         catch (KeyNotFoundException ex) { return NotFound(new { success = false, error = ex.Message }); }
         catch (InvalidOperationException ex) { return BadRequest(new { success = false, error = ex.Message }); }
+    }
+
+    /// <summary>
+    /// Soumet une copie avec son fichier (07/12/2026) : PDF, photo ou document, et un texte
+    /// facultatif. Le fichier est rangé dans le bucket privé ; il est supprimé si la remise est
+    /// refusée (pas dans la classe, déjà rendu…).
+    /// </summary>
+    [HttpPost("assignments/{id:entityref}/submit-file")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(SubmissionFiles.MaxBytes + 1024 * 1024)]
+    public async Task<IActionResult> SubmitAssignmentFile([FromRoute(Name = "id")] string idRef, IFormFile? file, [FromForm] string? content)
+    {
+        if (await HttpContext.ResolveRefAsync(idRef, db => db.Assignments) is not { } id) return NotFound();
+        if (SubmissionFiles.Validate(file) is { } invalid) return BadRequest(new { success = false, error = invalid });
+        if (_storage == null) return StatusCode(503, new { success = false, error = "Stockage indisponible." });
+
+        var studentId = User.GetUserId();
+        string url;
+        try { url = await SubmissionFiles.PutAsync(_storage, file!, id, studentId, HttpContext.RequestAborted); }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Envoi du fichier de copie impossible (devoir {AssignmentId})", id);
+            return StatusCode(500, new { success = false, error = "Envoi du fichier impossible, réessaie." });
+        }
+
+        try
+        {
+            var submission = await _assignmentService.StudentSubmitAsync(studentId, id,
+                new StudentSubmitRequestDto { Content = string.IsNullOrWhiteSpace(content) ? null : content.Trim(), FileUrl = url });
+            return Ok(new { data = submission, success = true });
+        }
+        catch (Exception ex) when (ex is KeyNotFoundException or InvalidOperationException)
+        {
+            try { await _storage.DeleteAsync(url); } catch { /* fichier orphelin sans conséquence */ }
+            return ex is KeyNotFoundException
+                ? NotFound(new { success = false, error = ex.Message })
+                : BadRequest(new { success = false, error = ex.Message });
+        }
     }
 
     /// <summary>

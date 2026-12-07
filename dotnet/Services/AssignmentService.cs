@@ -1,3 +1,4 @@
+using Backend.Utils;
 using Backend.Data;
 using Backend.Models.DTOs;
 using Backend.Models.Entities;
@@ -16,12 +17,17 @@ public class AssignmentService : IAssignmentService
     private readonly ApplicationDbContext _context;
     private readonly ILogger<AssignmentService> _logger;
     private readonly INtfyService _ntfy;
+    private readonly IStorageService? _storage;
+    private readonly IHttpContextAccessor? _http;
 
-    public AssignmentService(ApplicationDbContext context, ILogger<AssignmentService> logger, INtfyService ntfy)
+    public AssignmentService(ApplicationDbContext context, ILogger<AssignmentService> logger, INtfyService ntfy,
+        IStorageService? storage = null, IHttpContextAccessor? http = null)
     {
         _context = context;
         _logger = logger;
         _ntfy = ntfy;
+        _storage = storage;
+        _http = http;
     }
 
     public async Task<AssignmentDto> CreateAssignmentAsync(int teacherId, CreateAssignmentRequestDto request)
@@ -471,7 +477,9 @@ public class AssignmentService : IAssignmentService
             Subject = assignment.TeacherClass?.Level,
             SubmittedDate = s.SubmittedAt.ToString("O"),
             DaysWaiting = Math.Max(0, days),
-            FileUrl = s.FileUrl,
+            // 07/12/2026 : le fichier de la copie vit dans le bucket privé ; le professeur le
+            // relit par un lien signé (l'adresse brute répondait « AccessDenied »).
+            FileUrl = AttachmentLinks.ForReader(s.FileUrl, _storage, _http?.HttpContext?.Request),
             TextContent = s.Content,
             // "Urgent" à partir de 48h en attente (US-COR-01)  n'a de sens que
             // pour une copie pas encore corrigée.
