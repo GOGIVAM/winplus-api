@@ -245,7 +245,7 @@ namespace Backend.Tests
         {
             using var db = Fresh();
             db.TutorProfiles.Add(new TutorProfile { Id = 61, UserId = Teacher });
-            db.TutorBookings.Add(new TutorBooking { Id = 62, TutorProfileId = 61, StudentUserId = Buyer, PriceXaf = 5000,
+            db.TutorBookings.Add(new TutorBooking { Id = 62, TutorProfileId = 61, StudentUserId = Buyer, PriceXaf = 5000, Mode = "in_person",
                 Status = "confirmed", PaymentStatus = "completed", SessionDate = new DateOnly(2026, 10, 1) });
             await db.SaveChangesAsync();
             var wallet = Wallet(db);
@@ -373,7 +373,7 @@ namespace Backend.Tests
             db.OrderItems.Add(new OrderItem { Id = 810, OrderId = 710, SubjectId = 501, PriceAtPurchase = 2000 });
             db.Orders.Add(new Order { Id = 711, UserId = Teacher, OrderNumber = "WP-711", TotalAmount = 500, Status = "completed", PaymentMethod = "balance" });
             db.TutorProfiles.Add(new TutorProfile { Id = 65, UserId = Teacher });
-            db.TutorBookings.Add(new TutorBooking { Id = 66, TutorProfileId = 65, StudentUserId = Buyer, PriceXaf = 5000,
+            db.TutorBookings.Add(new TutorBooking { Id = 66, TutorProfileId = 65, StudentUserId = Buyer, PriceXaf = 5000, Mode = "in_person",
                 Status = "completed", PaymentStatus = "completed", EscrowReleasedAt = DateTime.UtcNow.AddDays(-2), SessionDate = new DateOnly(2026, 9, 1) });
             db.AffiliateAccounts.Add(new AffiliateAccount { Id = 73, UserId = Teacher, Code = "AFF73" });
             db.AffiliateCommissions.Add(new AffiliateCommission { Id = 74, AffiliateAccountId = 73, OrderId = 710, CommissionAmount = 100, Status = "confirmed" });
