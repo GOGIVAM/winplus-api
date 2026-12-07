@@ -31,8 +31,8 @@ public static class AttachmentLinks
         }
 
         if (storage == null) return url;
-        var bucketPrefix = $"https://{storage.Bucket}.s3.{storage.Region}.amazonaws.com/";
-        if (!string.IsNullOrWhiteSpace(storage.Bucket) && url.StartsWith(bucketPrefix, StringComparison.OrdinalIgnoreCase))
+        // Toute forme d'adresse du bucket (avec ou sans région, style chemin) est signée.
+        if (StorageService.TryGetBucketKey(url, storage.Bucket) != null)
         {
             try { return storage.PresignGetUrl(url, ReadTtl); }
             catch { return url; }
