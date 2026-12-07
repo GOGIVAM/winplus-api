@@ -255,6 +255,8 @@ public static partial class ApiMessageCatalog
         Add("parent.not_found", "Parent introuvable.", "Parent not found.");
         Add("parent.settings_updated", "Réglages enregistrés.", "Settings updated.");
         Add("parent.no_student_with_email", "Aucun élève trouvé avec cet email.", "No student found with this email.");
+        Add("parent.not_a_student_account", "Ce compte n'est pas un compte élève : votre enfant doit avoir son propre compte élève.",
+            "This is not a student account: your child needs their own student account.");
         Add("parent.child_already_linked", "Cet enfant est déjà lié à votre compte.", "This child is already linked to your account.");
         Add("parent.request_pending", "Demande déjà envoyée, en attente de réponse de l'élève.", "Request already sent, waiting for the student's answer.");
         Add("parent.link_not_found", "Lien non trouvé.", "Link not found.");
