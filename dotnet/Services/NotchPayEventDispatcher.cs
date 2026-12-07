@@ -5,7 +5,7 @@ namespace Backend.Services;
 /// <summary>
 /// Aiguillage d'un événement de paiement NotchPay vers le module concerné :
 /// réservation Répétiteur (TBK-), session payante (SESS-), engagement mensuel
-/// (TEN-), sinon commande catalogue, abonnement ou recharge (PaymentService).
+/// (TEN-), frais de prépa (PFEE-), sinon commande catalogue, abonnement ou recharge (PaymentService).
 /// Partagé par le webhook NotchPay et par la confirmation des paiements
 /// simulés de l'intégration, pour que les deux suivent exactement le même
 /// traitement.
@@ -22,19 +22,22 @@ public sealed class NotchPayEventDispatcher : INotchPayEventDispatcher
     private readonly ITeachingSessionService _teachingSessionService;
     private readonly ITutorEngagementService _tutorEngagementService;
     private readonly Backend.Services.Marketing.IConversionTracker? _conversions;
+    private readonly IPrepaFeeService? _prepaFees;
 
     public NotchPayEventDispatcher(
         IPaymentService paymentService,
         ITutorBookingService tutorBookingService,
         ITeachingSessionService teachingSessionService,
         ITutorEngagementService tutorEngagementService,
-        Backend.Services.Marketing.IConversionTracker? conversions = null)
+        Backend.Services.Marketing.IConversionTracker? conversions = null,
+        IPrepaFeeService? prepaFees = null)
     {
         _paymentService = paymentService;
         _tutorBookingService = tutorBookingService;
         _teachingSessionService = teachingSessionService;
         _tutorEngagementService = tutorEngagementService;
         _conversions = conversions;
+        _prepaFees = prepaFees;
     }
 
     public async Task DispatchAsync(string eventId, string eventType, NotchPayWebhookTransaction transaction)
@@ -56,7 +59,10 @@ public sealed class NotchPayEventDispatcher : INotchPayEventDispatcher
         // Lot 9.4 : paiement unique d'un engagement mensuel (référence "TEN-").
         var handledAsEngagement = !handledAsBooking && !handledAsSession
             && await _tutorEngagementService.TryHandleNotchPayWebhookAsync(eventId, eventType, transaction);
-        if (!handledAsBooking && !handledAsSession && !handledAsEngagement)
+        // Lot 3 étape 12 : frais de session de prépa (référence "PFEE-").
+        var handledAsPrepaFee = !handledAsBooking && !handledAsSession && !handledAsEngagement && _prepaFees != null
+            && await _prepaFees.TryHandleNotchPayWebhookAsync(eventId, eventType, transaction);
+        if (!handledAsBooking && !handledAsSession && !handledAsEngagement && !handledAsPrepaFee)
             await _paymentService.HandleNotchPayWebhookAsync(eventId, eventType, transaction);
     }
 }

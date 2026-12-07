@@ -157,6 +157,8 @@ public static class WalletSources
 {
     public const string Catalogue = "catalogue";
     public const string Tutoring = "cours_particulier";
+    /// <summary>Frais de session de prépa encaissés par un établissement (lot 3 étape 12).</summary>
+    public const string PrepaFees = "frais_prepa";
     public const string Affiliate = "affiliation";
     public const string Recharge = "recharge";
     public const string AdminCredit = "credit_admin";
@@ -171,6 +173,7 @@ public static class WalletSources
         [Catalogue] = new[] { WalletEntryTypes.CatalogSale },
         [Tutoring] = new[] { WalletEntryTypes.TutoringRevenue, WalletEntryTypes.TutoringPayment, WalletEntryTypes.TutoringRefund, WalletEntryTypes.TutoringFeeCharge },
         [Affiliate] = new[] { WalletEntryTypes.AffiliateCommission },
+        [PrepaFees] = new[] { WalletEntryTypes.PrepaFeeRevenue },
         [Recharge] = new[] { WalletEntryTypes.Recharge },
         [AdminCredit] = new[] { WalletEntryTypes.AdminCredit },
         [Purchase] = new[] { WalletEntryTypes.BalancePurchase, WalletEntryTypes.ClassAssignment, WalletEntryTypes.AllocationConsumption, WalletEntryTypes.ParentWalletPurchase, WalletEntryTypes.ContentRemovalRefund, WalletEntryTypes.CatalogRefund,

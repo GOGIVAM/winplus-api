@@ -210,6 +210,13 @@ public static class WalletEntryTypes
     public const string SubscriptionPayment = "SubscriptionPayment";
     public const string TokenTopUp = "TokenTopUp";
     public const string InstitutionLicensePayment = "InstitutionLicensePayment";
+
+    /// <summary>
+    /// Lot 3 étape 12 : frais de session de prépa payés en ligne par un candidat ou un parent, crédités au
+    /// portefeuille de l'établissement (titulaire, OwnerType « institution »), sans commission. Seuls ces frais
+    /// peuvent sortir du portefeuille d'un établissement (retrait, remboursement : PrepaFeeService).
+    /// </summary>
+    public const string PrepaFeeRevenue = "PrepaFeeRevenue";
 }
 
 public static class WalletEntryStatus
