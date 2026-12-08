@@ -114,6 +114,17 @@ public class TeacherStudentLinksController : ControllerBase
         }
 
         await _db.SaveChangesAsync();
+
+        var linkId = existing?.Id ?? await _db.TeacherStudentLinks.AsNoTracking()
+            .Where(l => l.TeacherId == teacherId && l.StudentId == studentId).Select(l => (int?)l.Id).FirstOrDefaultAsync();
+        await Backend.Services.LinkNotifications.NotifyAsync(HttpContext, _db, _logger, me, req.TargetUserId,
+            _ => new("Nouvelle invitation", "New invitation"),
+            n => myRole == "teacher"
+                ? new($"{(n.Length > 0 ? n : "Un professeur")} t'invite à le suivre comme professeur. Accepte ou refuse depuis Mon réseau.",
+                      $"{(n.Length > 0 ? n : "A teacher")} invites you to link as your teacher. Accept or decline from My network.")
+                : new($"{(n.Length > 0 ? n : "Un élève")} souhaite vous avoir comme professeur. Acceptez ou refusez depuis Mon réseau.",
+                      $"{(n.Length > 0 ? n : "A student")} would like you as their teacher. Accept or decline from My network."),
+            "teacher_link", "TeacherStudentLink", linkId);
         return Ok(new { success = true });
     }
 
@@ -172,6 +183,11 @@ public class TeacherStudentLinksController : ControllerBase
         link.Status = "accepted";
         link.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
+        await Backend.Services.LinkNotifications.NotifyAsync(HttpContext, _db, _logger, me, link.InitiatedBy,
+            _ => new("Invitation acceptée", "Invitation accepted"),
+            n => new($"{(n.Length > 0 ? n : "Votre contact")} a accepté votre invitation : vous êtes maintenant liés.",
+                     $"{(n.Length > 0 ? n : "Your contact")} accepted your invitation: you are now linked."),
+            "teacher_link", "TeacherStudentLink", link.Id);
         return Ok(new { success = true });
     }
 
