@@ -145,7 +145,7 @@ public class InstitutionReportCardsController : ControllerBase
             return (new($"Bulletin de {k.Fr} · {period}", $"{k.En}'s report card · {period}"),
                 new("La moyenne, le rang et le bulletin sont disponibles dans le suivi de l'enfant.",
                     "The average, rank and report card are available in your child's follow-up."));
-        }, "SchoolReport", "StudyGroup", group);
+        }, "SchoolReport", "SchoolReport", group);
 
         var scopes = _scopes;
         var logger = _logger;
@@ -161,7 +161,7 @@ public class InstitutionReportCardsController : ControllerBase
                     await ntfy.PublishLocalizedAsync(db, $"winplus-user-{id}", new($"Bulletin · {period}", $"Report card · {period}"),
                         new("Ton bulletin est disponible : ta moyenne, ton rang et le PDF sont dans Mes notes.",
                             "Your report card is available: your average, rank and PDF are in My grades."),
-                        userId: id, type: "SchoolReport", relatedEntityType: "StudyGroup", relatedEntityId: group);
+                        userId: id, type: "SchoolReport", relatedEntityType: "SchoolReport", relatedEntityId: group);
                 }
                 catch (Exception ex) { logger.LogWarning(ex, "Bulletin de la classe {GroupId} non notifié à {UserId}", group, id); }
             }
