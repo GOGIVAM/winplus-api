@@ -114,6 +114,24 @@ public class VisioController : ControllerBase
     private static readonly TimeSpan OuvertureEntretien = TimeSpan.FromMinutes(15);
     private static readonly TimeSpan MargeEntretien = TimeSpan.FromMinutes(30);
 
+    /// <summary>
+    /// Plan UUID : identifiant entier de la séance désignée par l'adresse (entier des anciens liens ou identifiant
+    /// public). Null si la référence est invalide ou inconnue ; le contrôle d'accès de <see cref="Charger"/> suit.
+    /// </summary>
+    private async Task<int?> Resoudre(string type, string? brut)
+    {
+        if (!EntityRef.TryParse(brut, out var r)) return null;
+        if (r.Id is int id) return id;
+        return type switch
+        {
+            "seance" => await _db.Sessions.ResolveIdAsync(r),
+            "tutorat" => await _db.TutorBookings.ResolveIdAsync(r),
+            "entretien" => await _db.TutorVerificationInterviews.ResolveIdAsync(r),
+            "rdv" => await _db.ParentTeacherMeetings.ResolveIdAsync(r),
+            _ => null,
+        };
+    }
+
     /// <summary>La séance, si l'utilisateur l'anime ou y participe (sans contrôle d'horaire) ; sinon null.</summary>
     private async Task<Seance?> Charger(string type, int id, int me) => type switch
     {
@@ -190,14 +208,15 @@ public class VisioController : ControllerBase
     /// (on ne révèle pas son existence), 409 si la salle n'est pas encore ou n'est plus ouverte.
     /// </summary>
     [HttpGet("jeton")]
-    public async Task<IActionResult> Jeton([FromQuery] string type, [FromQuery] int id)
+    public async Task<IActionResult> Jeton([FromQuery] string type, [FromQuery(Name = "id")] string idRef)
     {
         var secret = _config["Visio:AppSecret"];
         if (string.IsNullOrWhiteSpace(secret))
             return StatusCode(503, new { success = false, error = "La visio n'est pas configurée." });
 
         var me = User.GetUserId();
-        var seance = TypeValide(type) ? await Charger(type, id, me) : null;
+        var id = TypeValide(type) ? await Resoudre(type, idRef) ?? 0 : 0;
+        var seance = id > 0 ? await Charger(type, id, me) : null;
         if (seance == null) return Introuvable();
 
         var now = DateTime.UtcNow;
@@ -223,6 +242,8 @@ public class VisioController : ControllerBase
             success = true,
             data = new
             {
+                // Identifiant entier de la séance : la page de la salle s'en sert pour l'appel et les enregistrements.
+                id,
                 domaine = _config["Visio:Domain"] ?? "visio.winplus.cm",
                 salle,
                 jeton,
@@ -432,10 +453,11 @@ public class VisioController : ControllerBase
 
     /// <summary>Enregistrements d'une séance (animateur et participants), avec un lien de lecture valable 6 h.</summary>
     [HttpGet("enregistrements")]
-    public async Task<IActionResult> Enregistrements([FromQuery] string type, [FromQuery] int id)
+    public async Task<IActionResult> Enregistrements([FromQuery] string type, [FromQuery(Name = "id")] string idRef)
     {
         var me = User.GetUserId();
-        var seance = TypeValide(type) ? await Charger(type, id, me) : null;
+        var id = TypeValide(type) ? await Resoudre(type, idRef) ?? 0 : 0;
+        var seance = id > 0 ? await Charger(type, id, me) : null;
         if (seance == null) return Introuvable();
         var liste = await _db.VisioEnregistrements.AsNoTracking()
             .Where(x => x.Type == type && x.RefId == id && !x.IsDeleted)
@@ -449,7 +471,7 @@ public class VisioController : ControllerBase
                 BucketName = BucketPrive, Key = x.StorageKey, Verb = HttpVerb.GET, Expires = DateTime.UtcNow.AddHours(6),
             }),
         }).ToList();
-        return Ok(new { success = true, data = new { titre = seance.Titre, animateur = seance.Animateur, liste = data } });
+        return Ok(new { success = true, data = new { id, titre = seance.Titre, animateur = seance.Animateur, liste = data } });
     }
 
     /// <summary>Supprime un enregistrement (animateur), fichier compris.</summary>
@@ -557,7 +579,7 @@ public class VisioController : ControllerBase
             var role = b.TutorProfile?.UserId == me ? "animateur" : participants.Contains(me) ? "participant" : "enfant";
             liste.Add(new
             {
-                type = "tutorat", id = b.Id, titre = string.IsNullOrWhiteSpace(b.Subject) ? "Séance de tutorat" : $"Tutorat : {b.Subject}",
+                type = "tutorat", id = b.Id, publicId = b.PublicId, titre = string.IsNullOrWhiteSpace(b.Subject) ? "Séance de tutorat" : $"Tutorat : {b.Subject}",
                 matiere = b.Subject, debut, fin, role,
                 animateur = Nom(b.TutorProfile?.UserId), enfant = role == "enfant" ? Nom(participants.FirstOrDefault(enfants.Contains)) : null,
                 enAttentePaiement = false,
@@ -570,7 +592,7 @@ public class VisioController : ControllerBase
             .Where(x => x.Format == TutorInterviewFormats.Video && x.Status == TutorInterviewStatuses.Scheduled && x.RoomKey != null
                 && x.ScheduledAt != null && x.ScheduledAt >= depuis && x.ScheduledAt <= jusqua
                 && (x.AgentUserId == me || x.TutorProfile!.UserId == me))
-            .Select(x => new { x.Id, x.ScheduledAt, x.DurationMinutes, x.AgentUserId, TutorUserId = x.TutorProfile!.UserId })
+            .Select(x => new { x.Id, x.PublicId, x.ScheduledAt, x.DurationMinutes, x.AgentUserId, TutorUserId = x.TutorProfile!.UserId })
             .ToListAsync();
         if (entretiens.Count > 0)
         {
@@ -585,7 +607,7 @@ public class VisioController : ControllerBase
                 var etat = now < debut - OuvertureEntretien ? "a_venir" : now > fin + MargeEntretien ? "terminee" : "ouverte";
                 liste.Add(new
                 {
-                    type = "entretien", id = x.Id, titre = "Entretien de vérification", matiere = (string?)null, debut, fin,
+                    type = "entretien", id = x.Id, publicId = x.PublicId, titre = "Entretien de vérification", matiere = (string?)null, debut, fin,
                     role = x.TutorUserId == me ? "participant" : "animateur",
                     animateur = NomE(x.AgentUserId), enfant = (string?)null,
                     enAttentePaiement = false, etat, enregistrements = 0,
@@ -599,7 +621,7 @@ public class VisioController : ControllerBase
                 && x.Slot != null && !x.Slot.IsDeleted && x.Slot.Mode == "visio" && x.Slot.StartsAt >= depuis && x.Slot.StartsAt <= jusqua)
             .Select(x => new
             {
-                x.Id, x.TeacherUserId, x.Slot!.StartsAt, x.Slot.DurationMinutes,
+                x.Id, x.PublicId, x.TeacherUserId, x.Slot!.StartsAt, x.Slot.DurationMinutes,
                 Teacher = x.Teacher != null ? (x.Teacher.FirstName + " " + x.Teacher.LastName).Trim() : "",
                 Parent = x.Parent != null ? (x.Parent.FirstName + " " + x.Parent.LastName).Trim() : "",
                 Child = x.Child != null ? x.Child.FirstName : null,
@@ -613,7 +635,7 @@ public class VisioController : ControllerBase
             var enseignant = x.TeacherUserId == me;
             liste.Add(new
             {
-                type = "rdv", id = x.Id,
+                type = "rdv", id = x.Id, publicId = x.PublicId,
                 titre = string.IsNullOrWhiteSpace(x.Child) ? "Rendez-vous parent-professeur" : $"Rendez-vous parent-professeur : {x.Child}",
                 matiere = (string?)null, debut, fin,
                 role = enseignant ? "animateur" : "participant",
@@ -641,7 +663,7 @@ public class VisioController : ControllerBase
         var me = User.GetUserId();
         var s = await _db.Sessions.AsNoTracking()
             .Where(x => x.Id == id && !x.IsDeleted && x.Type == "live")
-            .Select(x => new { x.Id, x.Title, x.Description, x.Subject, x.Level, x.StartDate, x.EndDate, x.DurationMinutes,
+            .Select(x => new { x.Id, x.PublicId, x.Title, x.Description, x.Subject, x.Level, x.StartDate, x.EndDate, x.DurationMinutes,
                 x.MaxParticipants, x.IsFree, x.PriceXaf, x.Status, x.CreatedBy, x.ExternalLink })
             .FirstOrDefaultAsync();
         if (s == null) return Introuvable();
@@ -662,7 +684,7 @@ public class VisioController : ControllerBase
             success = true,
             data = new
             {
-                s.Id, titre = s.Title, description = s.Description, matiere = s.Subject, niveau = s.Level, debut, fin,
+                s.Id, publicId = s.PublicId, titre = s.Title, description = s.Description, matiere = s.Subject, niveau = s.Level, debut, fin,
                 dureeMinutes = s.DurationMinutes, gratuit, prixXaf = gratuit ? null : s.PriceXaf,
                 placesRestantes = s.MaxParticipants.HasValue ? Math.Max(0, s.MaxParticipants.Value - inscrits) : (int?)null,
                 inscrits, statut = s.Status, annulee = s.Status == "cancelled",

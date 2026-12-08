@@ -67,8 +67,8 @@ namespace Backend.Tests
         public async Task L_enseignant_anime_le_parent_participe_dans_une_salle_imprevisible()
         {
             var (db, id) = await SeedAsync(DateTime.UtcNow.AddMinutes(5));
-            var prof = Data(await Visio(db, Teacher, "teacher").Jeton("rdv", id));
-            var parent = Data(await Visio(db, Parent, "parent").Jeton("rdv", id));
+            var prof = Data(await Visio(db, Teacher, "teacher").Jeton("rdv", (id).ToString()));
+            var parent = Data(await Visio(db, Parent, "parent").Jeton("rdv", (id).ToString()));
             Assert.True(prof.GetProperty("moderateur").GetBoolean());
             Assert.False(parent.GetProperty("moderateur").GetBoolean());
             Assert.False(parent.GetProperty("enregistrable").GetBoolean());
@@ -89,7 +89,7 @@ namespace Backend.Tests
         public async Task Ni_l_enfant_ni_un_tiers_n_entrent(int user, string role)
         {
             var (db, id) = await SeedAsync(DateTime.UtcNow.AddMinutes(5));
-            Assert.IsType<NotFoundObjectResult>(await Visio(db, user, role).Jeton("rdv", id));
+            Assert.IsType<NotFoundObjectResult>(await Visio(db, user, role).Jeton("rdv", (id).ToString()));
         }
 
         [Theory]
@@ -100,17 +100,17 @@ namespace Backend.Tests
         public async Task Sur_place_au_telephone_annule_ou_creneau_retire_pas_de_salle(string mode, string status, bool slotDeleted)
         {
             var (db, id) = await SeedAsync(DateTime.UtcNow.AddMinutes(5), mode, status, slotDeleted);
-            Assert.IsType<NotFoundObjectResult>(await Visio(db, Parent, "parent").Jeton("rdv", id));
-            Assert.IsType<NotFoundObjectResult>(await Visio(db, Teacher, "teacher").Jeton("rdv", id));
+            Assert.IsType<NotFoundObjectResult>(await Visio(db, Parent, "parent").Jeton("rdv", (id).ToString()));
+            Assert.IsType<NotFoundObjectResult>(await Visio(db, Teacher, "teacher").Jeton("rdv", (id).ToString()));
         }
 
         [Fact]
         public async Task Ouverte_quinze_minutes_avant_fermee_trente_minutes_apres()
         {
             var (tot, idTot) = await SeedAsync(DateTime.UtcNow.AddMinutes(20));
-            Assert.IsType<ConflictObjectResult>(await Visio(tot, Parent, "parent").Jeton("rdv", idTot));
+            Assert.IsType<ConflictObjectResult>(await Visio(tot, Parent, "parent").Jeton("rdv", (idTot).ToString()));
             var (fini, idFini) = await SeedAsync(DateTime.UtcNow.AddMinutes(-50), duration: 15);
-            Assert.IsType<ConflictObjectResult>(await Visio(fini, Parent, "parent").Jeton("rdv", idFini));
+            Assert.IsType<ConflictObjectResult>(await Visio(fini, Parent, "parent").Jeton("rdv", (idFini).ToString()));
         }
 
         [Fact]
@@ -138,7 +138,7 @@ namespace Backend.Tests
             var meetings = new ParentTeacherMeetingsController(db, Mock.Of<INtfyService>(), NullLogger<ParentTeacherMeetingsController>.Instance)
             { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext { User = As(Parent, "parent") } } };
             var mine = JsonSerializer.Serialize(Assert.IsType<OkObjectResult>(await meetings.Mine()).Value);
-            Assert.Contains($"\"visioPath\":\"/visio/rdv/{id}\"", mine);
+            Assert.Contains($"\"visioPath\":\"/visio/rdv/{db.ParentTeacherMeetings.Single(x => x.Id == id).PublicId}\"", mine);
         }
 
         [Fact]

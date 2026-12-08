@@ -125,14 +125,38 @@ namespace Backend.Tests
         }
 
         [Fact]
+        public async Task Salle_et_enregistrements_ouverts_par_identifiant_public_l_entier_reste_accepte()
+        {
+            var db = Base();
+            var s = Seance(db, 30, DateTime.UtcNow.AddMinutes(10));
+            var b = Tutorat(db, 31, "confirmed", DateTime.UtcNow);
+
+            var parUuid = Data(await Ctl(db, Eleve).Jeton("seance", s.PublicId.ToString()));
+            Assert.Equal(30, parUuid.GetProperty("id").GetInt32());
+            Assert.Equal(30, Data(await Ctl(db, Eleve).Jeton("seance", "30")).GetProperty("id").GetInt32());
+            Assert.Equal(31, Data(await Ctl(db, Eleve).Enregistrements("tutorat", b.PublicId.ToString("N"))).GetProperty("id").GetInt32());
+
+            // Uuid inconnu, uuid d'un autre type, texte quelconque : introuvable, comme un entier inconnu.
+            Assert.IsType<NotFoundObjectResult>(await Ctl(db, Eleve).Jeton("seance", Guid.NewGuid().ToString()));
+            Assert.IsType<NotFoundObjectResult>(await Ctl(db, Eleve).Jeton("tutorat", s.PublicId.ToString()));
+            Assert.IsType<NotFoundObjectResult>(await Ctl(db, Eleve).Jeton("seance", "abc"));
+            // L'identifiant public ne contourne pas le contrôle d'accès.
+            Assert.IsType<NotFoundObjectResult>(await Ctl(db, Autre).Jeton("seance", s.PublicId.ToString()));
+
+            var mes = JsonSerializer.Serialize(Assert.IsType<OkObjectResult>(await Ctl(db, Eleve).MesCours()).Value);
+            Assert.Contains(s.PublicId.ToString(), mes);
+            Assert.Contains(b.PublicId.ToString(), mes);
+        }
+
+        [Fact]
         public async Task Seul_l_animateur_d_une_seance_enregistrable_peut_enregistrer_d_apres_son_jeton()
         {
             var db = Base();
             Seance(db, 20, DateTime.UtcNow.AddMinutes(10));
-            var prof = Features(await Ctl(db, Prof, "teacher").Jeton("seance", 20));
+            var prof = Features(await Ctl(db, Prof, "teacher").Jeton("seance", (20).ToString()));
             Assert.Equal("true", prof.GetProperty("recording").GetString());
             Assert.Equal("false", prof.GetProperty("livestreaming").GetString());
-            var eleve = Features(await Ctl(db, Eleve).Jeton("seance", 20));
+            var eleve = Features(await Ctl(db, Eleve).Jeton("seance", (20).ToString()));
             Assert.Equal("false", eleve.GetProperty("recording").GetString());
             Assert.Equal("false", eleve.GetProperty("transcription").GetString());
         }
