@@ -177,6 +177,9 @@ public class InstitutionTeachersController : ControllerBase
                                           && m.StudyGroup != null && m.StudyGroup.OwnerId == me);
             if (member == null) return NotFound(new { error = "Affectation introuvable." });
             _db.StudyGroupMembers.Remove(member);
+            // Lot 4 (15b) : ses roles dans la classe (principal, matieres) partent avec l'affectation.
+            _db.ClassTeacherRoles.RemoveRange(await _db.ClassTeacherRoles
+                .Where(r => r.StudyGroupId == groupId && r.TeacherId == teacherId).ToListAsync());
             await _db.SaveChangesAsync();
             return Ok(new { success = true });
         }

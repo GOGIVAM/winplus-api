@@ -10,6 +10,7 @@ public partial class ApplicationDbContext
     public DbSet<SubjectCoefficient> SubjectCoefficients => Set<SubjectCoefficient>();
     public DbSet<SequenceGrade> SequenceGrades => Set<SequenceGrade>();
     public DbSet<SchoolReportPublication> SchoolReportPublications => Set<SchoolReportPublication>();
+    public DbSet<ClassTeacherRole> ClassTeacherRoles => Set<ClassTeacherRole>();
 
     private void OnModelCreatingSchoolGrades(ModelBuilder modelBuilder)
     {
@@ -53,6 +54,14 @@ public partial class ApplicationDbContext
             entity.ToTable("SchoolReportPublications");
             entity.HasKey(e => e.Id);
             entity.HasIndex(e => new { e.StudyGroupId, e.SchoolYear });
+        });
+
+        modelBuilder.Entity<ClassTeacherRole>(entity =>
+        {
+            entity.ToTable("ClassTeacherRoles");
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => e.StudyGroupId);
+            entity.HasIndex(e => e.TeacherId);
         });
     }
 }

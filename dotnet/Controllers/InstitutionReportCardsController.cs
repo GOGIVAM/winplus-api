@@ -20,7 +20,7 @@ namespace Backend.Controllers;
 /// GET    /api/institution/report-cards/mine?childId=&amp;year=          résultats publiés de l'élève (ou de l'enfant du parent)
 /// GET    /api/institution/report-cards/mine/pdf?childId=&amp;groupId=&amp;periodId=&amp;year=&amp;lang=  son bulletin PDF publié
 ///
-/// Écriture et lecture de la classe : compte de l'établissement propriétaire (les professeurs viendront à l'étape 15b).
+/// Résultats et PDF de la classe : établissement et professeur principal (étape 15b) ; publication : établissement seul.
 /// L'élève et ses parents ne voient la moyenne générale, le rang et le bulletin qu'après publication.
 /// </summary>
 [ApiController]
@@ -55,13 +55,17 @@ public class InstitutionReportCardsController : ControllerBase
         return mine == iid ? iid : null;
     }
 
+    /// <summary>Établissement de la classe si le compte lit tous ses résultats (établissement ou professeur principal).</summary>
+    private async Task<int?> ReaderInstitutionAsync(int groupId) =>
+        await SchoolClassAccess.ForAsync(_db, User.GetUserId(), User.GetUserRole(), groupId) is { ReadsAll: true } a ? a.InstitutionId : null;
+
     private async Task<string?> YearAsync(int iid, string? year) =>
         string.IsNullOrWhiteSpace(year) ? await SchoolReportCards.ActiveYearAsync(_db, iid) : year.Trim();
 
     [HttpGet("results")]
     public async Task<IActionResult> Results([FromQuery] int groupId, [FromQuery] int? periodId = null, [FromQuery] string? year = null)
     {
-        if (await ManagedInstitutionAsync(groupId) is not int iid) return NotFound(new { error = "Classe introuvable." });
+        if (await ReaderInstitutionAsync(groupId) is not int iid) return NotFound(new { error = "Classe introuvable." });
         if (await YearAsync(iid, year) is not { Length: > 0 } y) return BadRequest(new { error = "Aucune année scolaire active : créez-en une d'abord." });
         var report = await SchoolReportCards.BuildAsync(_db, iid, groupId, y, periodId);
         if (report == null) return NotFound(new { error = "Période introuvable." });
@@ -82,7 +86,7 @@ public class InstitutionReportCardsController : ControllerBase
     public async Task<IActionResult> Pdf([FromQuery] int groupId, [FromQuery] int? periodId = null, [FromQuery] int? studentId = null,
         [FromQuery] string? year = null, [FromQuery] string? lang = null)
     {
-        if (await ManagedInstitutionAsync(groupId) is not int iid) return NotFound(new { error = "Classe introuvable." });
+        if (await ReaderInstitutionAsync(groupId) is not int iid) return NotFound(new { error = "Classe introuvable." });
         if (await YearAsync(iid, year) is not { Length: > 0 } y) return BadRequest(new { error = "Aucune année scolaire active : créez-en une d'abord." });
         var report = await SchoolReportCards.BuildAsync(_db, iid, groupId, y, periodId);
         if (report == null) return NotFound(new { error = "Période introuvable." });

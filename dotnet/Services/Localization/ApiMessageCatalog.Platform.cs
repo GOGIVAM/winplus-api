@@ -207,6 +207,11 @@ public static partial class ApiMessageCatalog
         Add("reportcard.student_not_in_class", "Élève introuvable dans cette classe.", "Student not found in this class.");
         Add("reportcard.no_grades", "Aucune note saisie pour cette période.", "No grades entered for this period.");
         Add("reportcard.not_published", "Résultats non publiés.", "Results not published.");
+        // Rôles des enseignants dans une classe (08/12/2026, lot 4 étape 15b).
+        Add("classroles.invalid_request", "Requête invalide.", "Invalid request.");
+        Add("classroles.teacher_not_in_class", "Cet enseignant n'est pas affecté à cette classe.", "This teacher is not assigned to this class.");
+        Add("classroles.subject_not_in_class", "Une matière saisie n'appartient pas à la classe.", "A subject entered does not belong to the class.");
+        Add("classroles.own_subjects_only", "Vous ne pouvez saisir que les notes de vos matières.", "You can only enter grades for your own subjects.");
         AddPattern("message.extension_not_allowed_for_type", "Extension non autorisée pour ce type ({0}).", "This extension is not allowed for this type ({0}).");
         Add("message.inappropriate", "Votre message contient un contenu inapproprié et n'a pas pu être envoyé.",
             "Your message contains inappropriate content and could not be sent.");
