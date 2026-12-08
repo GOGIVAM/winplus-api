@@ -9,6 +9,7 @@ public partial class ApplicationDbContext
     public DbSet<GradingPeriod> GradingPeriods => Set<GradingPeriod>();
     public DbSet<SubjectCoefficient> SubjectCoefficients => Set<SubjectCoefficient>();
     public DbSet<SequenceGrade> SequenceGrades => Set<SequenceGrade>();
+    public DbSet<SchoolReportPublication> SchoolReportPublications => Set<SchoolReportPublication>();
 
     private void OnModelCreatingSchoolGrades(ModelBuilder modelBuilder)
     {
@@ -46,5 +47,12 @@ public partial class ApplicationDbContext
             entity.HasOne(e => e.GradingPeriod).WithMany().HasForeignKey(e => e.GradingPeriodId).OnDelete(DeleteBehavior.Cascade);
         });
         modelBuilder.Entity<SequenceGrade>().HasPublicId();
+
+        modelBuilder.Entity<SchoolReportPublication>(entity =>
+        {
+            entity.ToTable("SchoolReportPublications");
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => new { e.StudyGroupId, e.SchoolYear });
+        });
     }
 }

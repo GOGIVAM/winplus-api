@@ -106,6 +106,28 @@ public class SequenceGrade : IHasPublicId
     public GradingPeriod? GradingPeriod { get; set; }
 }
 
+/// <summary>
+/// Publication des résultats d'une classe pour une période (08/12/2026, lot 4 étape 13e) : tant qu'elle n'existe pas,
+/// l'élève et ses parents voient leurs notes mais ni moyenne générale, ni rang, ni bulletin. Une période de
+/// l'établissement est commune à plusieurs classes : la publication se fait donc par classe.
+/// <see cref="GradingPeriodId"/> NULL = bilan annuel de <see cref="SchoolYear"/>. Schéma : SQL_SchoolReportPublications.
+/// </summary>
+public class SchoolReportPublication
+{
+    public int Id { get; set; }
+    public int InstitutionId { get; set; }
+    public int StudyGroupId { get; set; }
+
+    [MaxLength(9)]
+    public string SchoolYear { get; set; } = string.Empty;
+
+    /// <summary>Séquence ou trimestre publié ; NULL = bilan annuel.</summary>
+    public int? GradingPeriodId { get; set; }
+
+    public int PublishedByUserId { get; set; }
+    public DateTime PublishedAt { get; set; } = DateTime.UtcNow;
+}
+
 /// <summary>Types de période de notation.</summary>
 public static class GradingPeriodKinds
 {
