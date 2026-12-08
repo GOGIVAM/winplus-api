@@ -19,6 +19,18 @@ public sealed class LicensePurchaseRequest
     public bool AutoRenew { get; set; }
 }
 
+public sealed class AddSeatsRequest
+{
+    /// <summary>Sièges élèves à ajouter à la licence payée en cours.</summary>
+    public int Students { get; set; }
+}
+
+public sealed class CancelLicenseRequest
+{
+    /// <summary>true : la licence prend fin à sa date de fin, sans renouvellement ; false : reprise.</summary>
+    public bool Cancel { get; set; } = true;
+}
+
 public sealed class SeatAssignRequest
 {
     public int UserId { get; set; }
@@ -161,6 +173,63 @@ public class InstitutionLicenseController : ControllerBase
         if (iid is not int institutionId) return NotFound(new { error = "Compte non rattaché à un établissement." });
         try { await _licenses.ReleaseSeatAsync(institutionId, seatId); return Ok(new { success = true }); }
         catch (LicenseException ex) { return Fail(ex); }
+    }
+
+    /// <summary>GET /api/institution/license/add-seats/quote?students=N  prix d'un ajout de sièges (lot 5, étape 17).</summary>
+    [HttpGet("add-seats/quote")]
+    public async Task<IActionResult> AddSeatsQuote([FromQuery] int students)
+    {
+        var iid = await InstitutionIdAsync();
+        if (iid is not int institutionId) return NotFound(new { error = "Compte non rattaché à un établissement." });
+        try { return Ok(await _licenses.QuoteSeatsAsync(institutionId, students)); }
+        catch (LicenseException ex) { return Fail(ex); }
+    }
+
+    /// <summary>POST /api/institution/license/add-seats  ajout de sièges élèves payé au prorata par le portefeuille.</summary>
+    [HttpPost("add-seats")]
+    public async Task<IActionResult> AddSeats([FromBody] AddSeatsRequest req)
+    {
+        var iid = await InstitutionIdAsync();
+        if (iid is not int institutionId) return NotFound(new { error = "Compte non rattaché à un établissement." });
+        try
+        {
+            var (l, q) = await _licenses.AddSeatsAsync(User.GetUserId(), institutionId, req.Students);
+            return Ok(new
+            {
+                studentSeats = l.StudentSeats, teacherSeats = l.TeacherSeats, amount = q.AmountDueTtc, endDate = l.EndDate,
+                message = $"{q.AddedSeats} sièges ajoutés jusqu'au {l.EndDate:dd/MM/yyyy} : {q.AmountDueTtc:0} XAF débités.",
+            });
+        }
+        catch (LicenseException ex) { return Fail(ex); }
+    }
+
+    /// <summary>
+    /// PUT /api/institution/license/cancel  résiliation en fin de période (ou reprise) : la licence et ses sièges
+    /// restent jusqu'à la date de fin, puis elle prend fin sans renouvellement ni débit.
+    /// </summary>
+    [HttpPut("cancel")]
+    public async Task<IActionResult> Cancel([FromBody] CancelLicenseRequest? req)
+    {
+        var iid = await InstitutionIdAsync();
+        if (iid is not int institutionId) return NotFound(new { error = "Compte non rattaché à un établissement." });
+        try
+        {
+            var l = await _licenses.SetCancelAtPeriodEndAsync(institutionId, req?.Cancel ?? true);
+            return Ok(new { success = true, cancelAtPeriodEnd = l.CancelAtPeriodEnd, endDate = l.EndDate });
+        }
+        catch (LicenseException ex) { return Fail(ex); }
+    }
+
+    /// <summary>GET /api/institution/license/receipts  reçus des paiements de licence de l'établissement.</summary>
+    [HttpGet("receipts")]
+    public async Task<IActionResult> Receipts()
+    {
+        var iid = await InstitutionIdAsync();
+        if (iid is not int institutionId) return NotFound(new { error = "Compte non rattaché à un établissement." });
+        var inst = await _db.Institutions.AsNoTracking().Where(i => i.Id == institutionId)
+            .Select(i => new { i.Name, i.City }).FirstOrDefaultAsync();
+        var receipts = await _licenses.ReceiptsAsync(institutionId);
+        return Ok(new { institution = inst, receipts });
     }
 
     [HttpPut("auto-renew")]
