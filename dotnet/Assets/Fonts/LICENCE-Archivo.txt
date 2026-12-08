@@ -1,0 +1,6 @@
+Archivo (Regular, Bold, Italic, Bold Italic)
+Copyright 2019 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
+
+Cette police est distribuée sous la SIL Open Font License, version 1.1 :
+https://openfontlicense.org/open-font-license-official-text/
+Utilisée par les documents PDF de WinPlus (bulletins), intégrée au serveur pour un rendu identique partout.
