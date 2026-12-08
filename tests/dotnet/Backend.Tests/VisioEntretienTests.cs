@@ -56,14 +56,16 @@ namespace Backend.Tests
             return (db, i.Id);
         }
 
-        private static VisioController Controller(ApplicationDbContext db, int userId, string role)
+        private static VisioController Controller(ApplicationDbContext db, int userId, string role, bool superAdmin = false)
         {
+            var claims = new List<Claim> { new("user_id", userId.ToString()), new(ClaimTypes.Role, role) };
+            if (superAdmin) claims.Add(new Claim(Backend.Extensions.SuperAdmin.ClaimType, "true"));
             var c = new VisioController(db, Config, Mock.Of<IStorageService>(), Mock.Of<ITempsReel>(), NullLogger<VisioController>.Instance);
             c.ControllerContext = new ControllerContext
             {
                 HttpContext = new DefaultHttpContext
                 {
-                    User = new ClaimsPrincipal(new ClaimsIdentity(new[] { new Claim("user_id", userId.ToString()), new Claim(ClaimTypes.Role, role) }, "test")),
+                    User = new ClaimsPrincipal(new ClaimsIdentity(claims, "test")),
                 },
             };
             return c;
@@ -102,11 +104,13 @@ namespace Backend.Tests
         }
 
         [Fact]
-        public async Task L_agent_et_tout_administrateur_animent()
+        public async Task Seul_l_agent_en_charge_anime_un_autre_administrateur_n_entre_pas_le_superadministrateur_si()
         {
+            // Lot B de la visio (08/12/2026) : plus de « tout administrateur » ; voie de secours : superadministrateur.
             var (db, id) = await SeedAsync(DateTime.UtcNow.AddMinutes(5));
             Assert.True(Data(await Controller(db, Agent, "admin").Jeton("entretien", id)).GetProperty("moderateur").GetBoolean());
-            Assert.True(Data(await Controller(db, OtherAdmin, "admin").Jeton("entretien", id)).GetProperty("moderateur").GetBoolean());
+            Assert.IsType<NotFoundObjectResult>(await Controller(db, OtherAdmin, "admin").Jeton("entretien", id));
+            Assert.True(Data(await Controller(db, OtherAdmin, "admin", superAdmin: true).Jeton("entretien", id)).GetProperty("moderateur").GetBoolean());
         }
 
         [Fact]

@@ -55,6 +55,8 @@ public class VisioController : ControllerBase
 
     private static readonly string[] StatutsTutoratOuverts = { "confirmed", "completed" };
     private static readonly string[] InscriptionsValides = { "free", "paid" };
+    /// <summary>Inscriptions montrées dans « mes cours » : valides, ou en attente de paiement (signalée, sans entrée).</summary>
+    private static readonly string[] InscriptionsListees = { "free", "paid", "pending" };
 
     private readonly ApplicationDbContext _db;
     private readonly IConfiguration _config;
@@ -123,8 +125,10 @@ public class VisioController : ControllerBase
     };
 
     /// <summary>
-    /// Entretien de vérification d'un répétiteur (30/11/2026), planifié en visio et pas encore clos : le répétiteur
-    /// participe ; l'agent qui l'a planifié anime, comme tout administrateur (un collègue peut le remplacer).
+    /// Entretien de vérification d'un tuteur (30/11/2026), planifié en visio et pas encore clos : le tuteur
+    /// participe ; l'agent en charge (AgentUserId) anime. Depuis le 08/12/2026 (lot B de la visio), les autres
+    /// administrateurs n'y entrent plus : pour remplacer un agent absent, on réassigne l'entretien. Seule voie de
+    /// secours : le superadministrateur, qui entre comme animateur.
     /// Personne d'autre n'y entre. Annulé ou terminé, la clé de salle est vidée : plus aucun jeton.
     /// </summary>
     private async Task<Seance?> SeanceEntretien(int id, int me)
@@ -135,8 +139,7 @@ public class VisioController : ControllerBase
             .Select(x => new { x.ScheduledAt, x.DurationMinutes, x.RoomKey, x.AgentUserId, TutorUserId = x.TutorProfile!.UserId })
             .FirstOrDefaultAsync();
         if (i == null) return null;
-        var admin = User.IsInRole("admin");
-        var animateur = admin || i.AgentUserId == me;
+        var animateur = i.AgentUserId == me || User.IsSuperAdmin();
         if (!animateur && i.TutorUserId != me) return null;
         var debut = DateTime.SpecifyKind(i.ScheduledAt!.Value, DateTimeKind.Utc);
         var fin = debut.AddMinutes(i.DurationMinutes > 0 ? i.DurationMinutes : 45);
@@ -213,7 +216,7 @@ public class VisioController : ControllerBase
         var salle = seance.Salle ?? $"winplus-{type}-{id}";
         // Le jeton ne vaut pas plus longtemps que la salle reste ouverte (entretien : fin prévue + 30 min).
         var expiration = seance.Fin + marge + (seance.Salle == null ? TimeSpan.FromMinutes(30) : TimeSpan.Zero);
-        var jeton = Signer(secret, salle, me, nom, utilisateur.AvatarUrl, seance.Animateur, now, expiration);
+        var jeton = Signer(secret, salle, me, nom, utilisateur.AvatarUrl, seance.Animateur, seance.Animateur && seance.Enregistrable, now, expiration);
 
         return Ok(new
         {
@@ -261,6 +264,9 @@ public class VisioController : ControllerBase
         var seance = await Charger(req.Type, req.Id, me);
         if (seance == null) return Introuvable();
         var now = DateTime.UtcNow;
+        // Hors de la fenêtre où la salle est ouverte (et où un jeton peut être délivré), rien n'est compté.
+        if (now < seance.Debut - (seance.Ouverture ?? OuvertureAvant) || now > seance.Fin + (seance.Marge ?? MargeApres))
+            return Conflict(new { success = false, code = "hors_fenetre", error = "La salle est fermée : présence non comptée." });
 
         VisioPresence? p = null;
         if (req.PresenceId is int pid)
@@ -492,18 +498,18 @@ public class VisioController : ControllerBase
         // Séances d'enseignement : animées par moi, ou suivies par moi ou mes enfants.
         var seances = await _db.Sessions.AsNoTracking()
             .Where(s => !s.IsDeleted && s.Type == "live" && s.Status != "cancelled" && s.EndDate >= depuis && s.StartDate <= jusqua
-                && (s.CreatedBy == me || _db.SessionEnrollments.Any(e => e.SessionId == s.Id && eleves.Contains(e.StudentId) && e.PaymentStatus != "refunded")))
+                && (s.CreatedBy == me || _db.SessionEnrollments.Any(e => e.SessionId == s.Id && eleves.Contains(e.StudentId) && InscriptionsListees.Contains(e.PaymentStatus))))
             .Select(s => new { s.Id, s.PublicId, s.Title, s.Subject, s.StartDate, s.EndDate, s.CreatedBy })
             .ToListAsync();
         var idsSeances = seances.Select(s => s.Id).ToList();
         var inscriptions = await _db.SessionEnrollments.AsNoTracking()
-            .Where(e => idsSeances.Contains(e.SessionId) && eleves.Contains(e.StudentId))
+            .Where(e => idsSeances.Contains(e.SessionId) && eleves.Contains(e.StudentId) && InscriptionsListees.Contains(e.PaymentStatus))
             .Select(e => new { e.SessionId, e.StudentId, e.PaymentStatus }).ToListAsync();
 
         // Tutorats en ligne : comme répétiteur, ou comme participant (moi ou mes enfants).
         var tutorats = await _db.TutorBookings.AsNoTracking()
             .Include(b => b.TutorProfile).Include(b => b.Participants)
-            .Where(b => b.Mode == "online" && (b.Status == "confirmed" || b.Status == "completed" || b.Status == "disputed")
+            .Where(b => b.Mode == "online" && StatutsTutoratOuverts.Contains(b.Status)
                 && b.SessionDate >= dateDepuis && b.SessionDate <= dateJusqua
                 && ((b.TutorProfile != null && b.TutorProfile.UserId == me) || eleves.Contains(b.StudentUserId)
                     || b.Participants.Any(p => eleves.Contains(p.StudentUserId))))
@@ -516,8 +522,9 @@ public class VisioController : ControllerBase
             .Select(u => new { u.Id, u.FirstName, u.LastName, u.Username }).ToListAsync();
         string Nom(int? id) { var u = noms.FirstOrDefault(n => n.Id == id); return u == null ? "" : NomAffiche(u.FirstName, u.LastName, u.Username, u.Id); }
 
+        var idsTutorats = tutorats.Select(b => b.Id).ToList();
         var nbEnreg = await _db.VisioEnregistrements.AsNoTracking()
-            .Where(x => !x.IsDeleted && ((x.Type == "seance" && idsSeances.Contains(x.RefId)) || x.Type == "tutorat"))
+            .Where(x => !x.IsDeleted && ((x.Type == "seance" && idsSeances.Contains(x.RefId)) || (x.Type == "tutorat" && idsTutorats.Contains(x.RefId))))
             .GroupBy(x => new { x.Type, x.RefId }).Select(g => new { g.Key.Type, g.Key.RefId, N = g.Count() }).ToListAsync();
         int Enreg(string type, int id) => nbEnreg.FirstOrDefault(x => x.Type == type && x.RefId == id)?.N ?? 0;
 
@@ -665,9 +672,14 @@ public class VisioController : ControllerBase
 
     // ───────────────────────── Signature du jeton ─────────────────────────
 
-    /// <summary>Jeton au format attendu par Jitsi (prosody mod_auth_token, HS256).</summary>
+    /// <summary>
+    /// Jeton au format attendu par Jitsi (prosody mod_auth_token, HS256).
+    /// context.features : seul l'animateur d'une séance enregistrable peut enregistrer ; diffusion en direct,
+    /// transcription et appels sortants fermés à tous. Jitsi n'applique ces droits que si sa configuration
+    /// contient enableFeaturesBasedOnToken: true (visio.winplus.cm, à poser avec l'accord de Georges).
+    /// </summary>
     private string Signer(string secret, string salle, int userId, string nom, string? avatar, bool moderateur,
-        DateTime maintenant, DateTime expiration)
+        bool enregistrement, DateTime maintenant, DateTime expiration)
     {
         var appId = _config["Visio:AppId"] ?? "winplus";
         var contexte = new Dictionary<string, object?>
@@ -679,6 +691,14 @@ public class VisioController : ControllerBase
                 ["avatar"] = string.IsNullOrWhiteSpace(avatar) ? null : avatar,
                 ["moderator"] = moderateur,
                 ["affiliation"] = moderateur ? "owner" : "member",
+            },
+            ["features"] = new Dictionary<string, object?>
+            {
+                ["recording"] = enregistrement ? "true" : "false",
+                ["livestreaming"] = "false",
+                ["transcription"] = "false",
+                ["outbound-call"] = "false",
+                ["sip-outbound-call"] = "false",
             },
         };
         var payload = new Dictionary<string, object?>
