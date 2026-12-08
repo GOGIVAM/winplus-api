@@ -90,4 +90,10 @@
     <Compile Remove="**/bin/**/*.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- Identité WinPlus des PDF (bulletins) : police Archivo et logo, copiés avec l'application
+         pour un rendu identique en local et dans le conteneur de production. -->
+    <None Include="Assets\**\*" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

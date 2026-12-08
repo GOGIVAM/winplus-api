@@ -150,7 +150,7 @@ namespace Backend.Tests
 
         private static readonly string[] FichiersConvertis =
         {
-            "Controllers/AuthController.cs", "Controllers/CartController.cs", "Controllers/OrdersController.cs", "Controllers/PaymentsController.cs",
+            "Controllers/AuthController.cs", "Controllers/CartController.cs", "Controllers/InstitutionReportCardsController.cs", "Controllers/InstitutionClassRolesController.cs", "Controllers/OrdersController.cs", "Controllers/PaymentsController.cs",
             "Controllers/SimulatedPaymentsController.cs", "Controllers/WalletController.cs", "Controllers/WithdrawalsController.cs",
             "Controllers/SubscriptionsController.cs", "Controllers/PromoCodesController.cs", "Controllers/AdminRefundsController.cs",
             "Controllers/AdminWithdrawalsController.cs", "Controllers/AdminWalletController.cs", "Controllers/AdminOrdersController.cs",

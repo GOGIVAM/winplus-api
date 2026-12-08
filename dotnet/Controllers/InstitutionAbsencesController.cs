@@ -18,7 +18,7 @@ namespace Backend.Controllers;
 /// PUT /api/institution/absences/justify                    justifier ou annuler une absence : { sessionRef, studentId, justified, reason }
 /// GET /api/institution/absences/mine?childId=&amp;from=&amp;to=  absences cumulées de l'élève (ou de l'enfant du parent)
 ///
-/// Écriture : compte de l'établissement propriétaire de la classe (les professeurs viendront à l'étape 15b).
+/// Registre et justification : compte de l'établissement propriétaire et professeur principal de la classe (étape 15b).
 /// Sans from/to, la fenêtre est l'année scolaire active (sinon tout l'historique).
 /// </summary>
 [ApiController]
@@ -38,18 +38,9 @@ public class InstitutionAbsencesController : ControllerBase
     private static bool IsJustified(ClassAttendance a) =>
         a.Status == AttendanceStatuses.Excused || a.JustifiedAt != null;
 
-    /// <summary>Établissement propriétaire de la classe si le compte connecté est l'établissement (profs = étape 15b).</summary>
-    private async Task<int?> ManagedInstitutionAsync(int groupId)
-    {
-        if (User.GetUserRole() != "institution") return null;
-        var me = User.GetUserId();
-        var ownerInstitution = await _db.StudyGroups.AsNoTracking()
-            .Where(g => g.Id == groupId && g.IsActive)
-            .Select(g => g.Owner != null ? g.Owner.InstitutionId : null).FirstOrDefaultAsync();
-        if (ownerInstitution is not int iid) return null;
-        var mine = await _db.Users.AsNoTracking().Where(u => u.Id == me).Select(u => u.InstitutionId).FirstOrDefaultAsync();
-        return mine == iid ? iid : null;
-    }
+    /// <summary>Établissement de la classe si le compte connecté est l'établissement ou le professeur principal (étape 15b).</summary>
+    private async Task<int?> ManagedInstitutionAsync(int groupId) =>
+        await SchoolClassAccess.ForAsync(_db, User.GetUserId(), User.GetUserRole(), groupId) is { ReadsAll: true } a ? a.InstitutionId : null;
 
     /// <summary>Élèves de la classe au rattachement accepté (consentement, audit du 30/11).</summary>
     private async Task<List<(int Id, string Name)>> RosterAsync(int groupId, int institutionId)

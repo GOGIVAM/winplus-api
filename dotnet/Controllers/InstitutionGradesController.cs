@@ -22,7 +22,9 @@ namespace Backend.Controllers;
 /// PUT  /api/institution/grades?groupId=&amp;periodId=           saisir/modifier les notes d'une période
 /// GET  /api/institution/grades/mine?childId=&amp;year=          notes de l'élève (ou de l'enfant du parent)
 ///
-/// Écriture : compte de l'établissement propriétaire de la classe (les professeurs viendront à l'étape 15b).
+/// Droits (étape 15b, <see cref="SchoolClassAccess"/>) : l'établissement fait tout ; le professeur d'une matière lit et
+/// saisit les notes de ses matières ; le professeur principal lit toutes les notes de la classe. Années, périodes et
+/// coefficients restent au compte de l'établissement.
 /// </summary>
 [ApiController]
 [Route("api/institution/grades")]
@@ -51,6 +53,9 @@ public class InstitutionGradesController : ControllerBase
         var mine = await _db.Users.AsNoTracking().Where(u => u.Id == me).Select(u => u.InstitutionId).FirstOrDefaultAsync();
         return mine == iid ? iid : null;
     }
+
+    private Task<SchoolClassAccess.Access?> AccessAsync(int groupId) =>
+        SchoolClassAccess.ForAsync(_db, User.GetUserId(), User.GetUserRole(), groupId);
 
     /// <summary>Élèves de la classe au rattachement accepté (consentement, audit du 30/11).</summary>
     private async Task<List<(int Id, string Name)>> RosterAsync(int groupId, int institutionId)
@@ -97,7 +102,8 @@ public class InstitutionGradesController : ControllerBase
     [HttpGet("periods")]
     public async Task<IActionResult> Periods([FromQuery] int groupId, [FromQuery] string? year = null)
     {
-        if (await ManagedInstitutionAsync(groupId) is not int iid) return NotFound(new { error = "Classe introuvable." });
+        if (await AccessAsync(groupId) is not { } access) return NotFound(new { error = "Classe introuvable." });
+        var iid = access.InstitutionId;
         var y = string.IsNullOrWhiteSpace(year) ? await ActiveYearAsync(iid) : year.Trim();
         if (string.IsNullOrWhiteSpace(y)) return Ok(new { data = new { year = (string?)null, periods = Array.Empty<object>() }, success = true });
         var periods = await PeriodsAsync(iid, groupId, y);
@@ -160,7 +166,7 @@ public class InstitutionGradesController : ControllerBase
     [HttpGet("coefficients")]
     public async Task<IActionResult> Coefficients([FromQuery] int groupId, [FromQuery] string? series = null)
     {
-        if (await ManagedInstitutionAsync(groupId) is not int iid) return NotFound(new { error = "Classe introuvable." });
+        if (await AccessAsync(groupId) is null) return NotFound(new { error = "Classe introuvable." });
         var rows = await _db.SubjectCoefficients.AsNoTracking()
             .Where(c => c.StudyGroupId == groupId).OrderBy(c => c.Subject).ToListAsync();
         if (rows.Count > 0)
@@ -219,17 +225,23 @@ public class InstitutionGradesController : ControllerBase
     [HttpGet]
     public async Task<IActionResult> Grid([FromQuery] int groupId, [FromQuery] int periodId)
     {
-        if (await ManagedInstitutionAsync(groupId) is not int iid) return NotFound(new { error = "Classe introuvable." });
+        if (await AccessAsync(groupId) is not { } access) return NotFound(new { error = "Classe introuvable." });
+        var iid = access.InstitutionId;
         var period = await PeriodForGroupAsync(iid, groupId, periodId);
         if (period == null) return NotFound(new { error = "Période introuvable." });
         var roster = await RosterAsync(groupId, iid);
-        var coefficients = await _db.SubjectCoefficients.AsNoTracking()
+        // Un professeur de matière ne voit que ses matières ; le principal et l'établissement voient tout.
+        var coefficients = (await _db.SubjectCoefficients.AsNoTracking()
             .Where(c => c.StudyGroupId == groupId).OrderBy(c => c.Subject)
-            .Select(c => new { c.Subject, c.Coefficient }).ToListAsync();
+            .Select(c => new { c.Subject, c.Coefficient }).ToListAsync())
+            .Where(c => access.ReadsAll || access.Writes(c.Subject))
+            .Select(c => new { c.Subject, c.Coefficient, editable = access.Writes(c.Subject) }).ToList();
+        var visible = coefficients.Select(c => c.Subject).ToHashSet();
         var studentIds = roster.Select(r => r.Id).ToList();
-        var grades = await _db.SequenceGrades.AsNoTracking()
+        var grades = (await _db.SequenceGrades.AsNoTracking()
             .Where(g => g.GradingPeriodId == periodId && studentIds.Contains(g.StudentId))
-            .Select(g => new { g.StudentId, g.Subject, g.Score }).ToListAsync();
+            .Select(g => new { g.StudentId, g.Subject, g.Score }).ToListAsync())
+            .Where(g => visible.Contains(g.Subject)).ToList();
         return Ok(new
         {
             data = new
@@ -249,7 +261,8 @@ public class InstitutionGradesController : ControllerBase
     [HttpPut]
     public async Task<IActionResult> SaveGrades([FromQuery] int groupId, [FromQuery] int periodId, [FromBody] GradesRequest req)
     {
-        if (await ManagedInstitutionAsync(groupId) is not int iid) return NotFound(new { error = "Classe introuvable." });
+        if (await AccessAsync(groupId) is not { } access) return NotFound(new { error = "Classe introuvable." });
+        var iid = access.InstitutionId;
         var period = await PeriodForGroupAsync(iid, groupId, periodId);
         if (period == null) return NotFound(new { error = "Période introuvable." });
         if (req.Items == null || req.Items.Count == 0) return BadRequest(new { error = "Aucune note." });
@@ -262,6 +275,8 @@ public class InstitutionGradesController : ControllerBase
         if (subjects.Count == 0) return BadRequest(new { error = "Définissez d'abord les matières et coefficients de la classe." });
         if (req.Items.Any(i => !subjects.Contains((i.Subject ?? "").Trim())))
             return BadRequest(new { error = "Une matière saisie n'appartient pas à la classe." });
+        if (req.Items.Any(i => !access.Writes((i.Subject ?? "").Trim())))
+            return StatusCode(403, new { error = "Vous ne pouvez saisir que les notes de vos matières." });
 
         var me = User.GetUserId();
         var now = DateTime.UtcNow;

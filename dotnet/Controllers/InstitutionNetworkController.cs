@@ -239,6 +239,10 @@ public class InstitutionNetworkController : ControllerBase
         link.Status = "rejected";
         link.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
+        // Lot 5 (étape 17) : un rattachement accepté puis refusé libère aussi le siège enseignant.
+        if (wasAccepted)
+            await Backend.Services.Entitlements.InstitutionLicenseService.For(_db, HttpContext?.RequestServices)
+                .ReleaseUserSeatsAsync(link.InstitutionId, SeatKinds.Teacher, link.TeacherId);
         // Lot 9.5 (17.11) : un rattachement accepté puis refusé fait tomber la caution de l'institution.
         if (wasAccepted)
             await _tutorVerification.OnAffiliationEndedAsync(link.InstitutionId, link.TeacherId, me, User.GetUserRole() == "teacher" ? "tutor" : "institution");
@@ -287,6 +291,9 @@ public class InstitutionNetworkController : ControllerBase
 
         _db.InstitutionTeacherLinks.Remove(link);
         await _db.SaveChangesAsync();
+        // Lot 5 (étape 17) : le siège enseignant de la licence revient à l'établissement (il restait occupé).
+        await Backend.Services.Entitlements.InstitutionLicenseService.For(_db, HttpContext?.RequestServices)
+            .ReleaseUserSeatsAsync(link.InstitutionId, SeatKinds.Teacher, link.TeacherId);
         // Lot 9.5 (17.11) : la révocation du rattachement retire immédiatement
         // la vérification obtenue par la caution de cette institution (pas les autres voies).
         await _tutorVerification.OnAffiliationEndedAsync(link.InstitutionId, link.TeacherId, me, User.GetUserRole() == "teacher" ? "tutor" : "institution");

@@ -248,5 +248,132 @@ namespace Backend.Tests
             var r3 = await svc.RenewDueAsync(pastDue.GraceUntil!.Value.AddMinutes(1));
             Assert.Equal(1, r3.Expired);
         }
+
+        // ── Lot 5, étape 17 : ajout de sièges, résiliation, reçus, siège enseignant libéré ──
+
+        [Fact]
+        public async Task AddSeats_ProrataDesJoursRestants_EnseignantsSuivent_EtSiegesAttribues()
+        {
+            using var db = Db();
+            Subscriptions97bTestGrid.Seed(db);
+            var (svc, wallet, _) = Services(db);
+            await Credit(wallet, 600_000);
+            var l = await svc.PurchaseAsync(InstUser, InstitutionId, 20, "year", null, false);
+            var before = await wallet.GetAvailableAsync(InstUser);
+
+            await Assert.ThrowsAsync<LicenseException>(() => svc.QuoteSeatsAsync(InstitutionId, 0));
+            var q = await svc.QuoteSeatsAsync(InstitutionId, 25);
+            var expected = Math.Round(6000m * 25 * q.DaysLeft / q.TermDays, 0, MidpointRounding.AwayFromZero);
+            Assert.Equal(expected, q.AmountDueTtc);
+            Assert.True(q.AmountDueTtc <= 6000m * 25);
+            Assert.Equal((45, 3), (q.StudentSeats, q.TeacherSeats));
+
+            var (after, paid) = await svc.AddSeatsAsync(InstUser, InstitutionId, 25);
+            Assert.Equal(45, after.StudentSeats);
+            Assert.Equal(before - paid.AmountDueTtc, await wallet.GetAvailableAsync(InstUser));
+            Assert.Equal(l.EndDate, after.EndDate);
+
+            // Assez d'élèves pour un 4e siège enseignant (un pour 15).
+            await svc.AddSeatsAsync(InstUser, InstitutionId, 15);
+            db.ChangeTracker.Clear();
+            Assert.Equal((60, 4), db.InstitutionLicenses.Where(x => x.Id == l.Id).Select(x => new { x.StudentSeats, x.TeacherSeats }).AsEnumerable().Select(x => (x.StudentSeats, x.TeacherSeats)).Single());
+        }
+
+        [Fact]
+        public async Task AddSeats_RefuseEssaiEtSoldeInsuffisant()
+        {
+            using var db = Db();
+            Subscriptions97bTestGrid.Seed(db);
+            var (svc, wallet, _) = Services(db);
+            var ex = await Assert.ThrowsAsync<LicenseException>(() => svc.AddSeatsAsync(InstUser, InstitutionId, 5));
+            Assert.Equal(404, ex.StatusCode);
+
+            await Credit(wallet, 120_000);
+            await svc.PurchaseAsync(InstUser, InstitutionId, 20, "year", null, false);
+            var poor = await Assert.ThrowsAsync<LicenseException>(() => svc.AddSeatsAsync(InstUser, InstitutionId, 100));
+            Assert.Equal(402, poor.StatusCode);
+            db.ChangeTracker.Clear();
+            Assert.Equal(20, db.InstitutionLicenses.Single(x => x.InstitutionId == InstitutionId).StudentSeats);
+        }
+
+        [Fact]
+        public async Task Resiliation_LaLicenceVaJusquaSaFin_PuisSArreteSansDebit()
+        {
+            using var db = Db();
+            Subscriptions97bTestGrid.Seed(db);
+            var (svc, wallet, _) = Services(db);
+            await Credit(wallet, 200_000);
+            var l = await svc.PurchaseAsync(InstUser, InstitutionId, 20, "quarter", null, true);
+            var cancelled = await svc.SetCancelAtPeriodEndAsync(InstitutionId, true);
+            Assert.True(cancelled.CancelAtPeriodEnd);
+            var balance = await wallet.GetAvailableAsync(InstUser);
+
+            // Avant la fin : rien ne change, les sièges restent.
+            await svc.RenewDueAsync(l.EndDate.AddDays(-1));
+            Assert.NotNull(await svc.CurrentAsync(InstitutionId, l.EndDate.AddDays(-1)));
+
+            var r = await svc.RenewDueAsync(l.EndDate.AddMinutes(1));
+            Assert.Equal((0, 1), (r.Renewed, r.Expired));
+            Assert.Equal(balance, await wallet.GetAvailableAsync(InstUser));
+            db.ChangeTracker.Clear();
+            Assert.Equal(LicenseStatuses.Cancelled, db.InstitutionLicenses.Single(x => x.Id == l.Id).Status);
+        }
+
+        [Fact]
+        public async Task Resiliation_Reprise_EtEssaiNonResiliable()
+        {
+            using var db = Db();
+            Subscriptions97bTestGrid.Seed(db);
+            var (svc, wallet, _) = Services(db);
+            await Assert.ThrowsAsync<LicenseException>(() => svc.SetCancelAtPeriodEndAsync(InstitutionId, true));
+            await Credit(wallet, 200_000);
+            await svc.PurchaseAsync(InstUser, InstitutionId, 20, "year", null, true);
+            await svc.SetCancelAtPeriodEndAsync(InstitutionId, true);
+            var resumed = await svc.SetCancelAtPeriodEndAsync(InstitutionId, false);
+            Assert.False(resumed.CancelAtPeriodEnd);
+        }
+
+        [Fact]
+        public async Task Recus_AchatAjoutEtRenouvellement_AvecLeurPeriode()
+        {
+            using var db = Db();
+            Subscriptions97bTestGrid.Seed(db);
+            var (svc, wallet, _) = Services(db);
+            await Credit(wallet, 400_000);
+            var l = await svc.PurchaseAsync(InstUser, InstitutionId, 20, "quarter", null, true);
+            var start = l.StartDate;
+            var end = l.EndDate;
+            await svc.AddSeatsAsync(InstUser, InstitutionId, 5);
+            await svc.RenewDueAsync(end.AddMinutes(1));
+
+            var receipts = await svc.ReceiptsAsync(InstitutionId);
+            Assert.Equal(3, receipts.Count);
+            Assert.Equal(new[] { LicenseReceiptKinds.Renewal, LicenseReceiptKinds.Seats, LicenseReceiptKinds.Purchase }.OrderBy(x => x),
+                receipts.Select(r => r.Kind).OrderBy(x => x));
+            var purchase = receipts.Single(r => r.Kind == LicenseReceiptKinds.Purchase);
+            Assert.Equal(20 * Math.Round(6000m * 3 / 11), purchase.AmountTtc);
+            Assert.Equal(start.Date, purchase.PeriodStart.Date);
+            Assert.Equal(start.Date.AddMonths(3), purchase.PeriodEnd.Date);
+            var renewal = receipts.Single(r => r.Kind == LicenseReceiptKinds.Renewal);
+            Assert.Equal(end.Date, renewal.PeriodStart.Date);
+            Assert.Equal(end.AddMonths(3).Date, renewal.PeriodEnd.Date);
+            Assert.All(receipts, r => Assert.StartsWith("WP-LIC-", r.Number));
+            Assert.Empty(await svc.ReceiptsAsync(InstitutionId + 1));
+        }
+
+        [Fact]
+        public async Task FinDAffiliation_LibereLeSiegeEnseignant()
+        {
+            using var db = Db();
+            Subscriptions97bTestGrid.Seed(db);
+            var (svc, wallet, _) = Services(db);
+            await Credit(wallet, 200_000);
+            var l = await svc.PurchaseAsync(InstUser, InstitutionId, 20, "year", null, false);
+            Assert.Equal(1, await svc.ReleaseUserSeatsAsync(InstitutionId, SeatKinds.Teacher, Teacher));
+            Assert.Equal(0, await svc.ReleaseUserSeatsAsync(InstitutionId, SeatKinds.Teacher, Teacher));
+            db.ChangeTracker.Clear();
+            Assert.False(db.InstitutionSeats.Any(s => s.LicenseId == l.Id && s.UserId == Teacher && s.ReleasedAt == null));
+            Assert.True(db.InstitutionSeats.Any(s => s.LicenseId == l.Id && s.UserId == Student && s.ReleasedAt == null));
+        }
     }
 }

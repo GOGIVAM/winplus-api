@@ -160,6 +160,24 @@ public sealed record LicenseQuote(
     int StudentSeats, int TeacherSeats, string Tier, string Term, decimal PricePerSeatTtc, decimal ListPriceTtc,
     decimal DiscountTtc, decimal AmountDueTtc, DateTime StartsAt, DateTime EndsAt, int? PromoCodeId, string? PromoError);
 
+/// <summary>
+/// Devis d'un ajout de sièges en cours de licence (lot 5, étape 17) : prix par siège de la licence, au prorata des
+/// jours restants sur la période payée.
+/// </summary>
+public sealed record SeatsQuote(int AddedSeats, int StudentSeats, int TeacherSeats, decimal PricePerSeatTtc,
+    int DaysLeft, int TermDays, decimal AmountDueTtc, DateTime EndsAt);
+
+/// <summary>Reçu d'un paiement de licence (achat, renouvellement ou ajout de sièges), tiré du portefeuille.</summary>
+public sealed record LicenseReceipt(long Id, string Number, DateTime PaidAt, decimal AmountTtc, string Kind, string Description,
+    int LicenseId, Guid LicensePublicId, DateTime PeriodStart, DateTime PeriodEnd, string Status);
+
+public static class LicenseReceiptKinds
+{
+    public const string Purchase = "purchase";
+    public const string Renewal = "renewal";
+    public const string Seats = "seats";
+}
+
 public sealed class LicenseException : Exception
 {
     public int StatusCode { get; }
@@ -435,6 +453,156 @@ public class InstitutionLicenseService
             .Where(l => l.InstitutionId == license.InstitutionId && l.Status == "accepted")
             .OrderBy(l => l.UpdatedAt).Select(l => l.TeacherId).ToListAsync(ct);
         foreach (var id in teachers) await TryAutoAssignAsync(license.InstitutionId, SeatKinds.Teacher, id, ct);
+    }
+
+    // ── Ajout de sièges, résiliation, reçus (lot 5, étape 17) ──────────────
+
+    /// <summary>Clé d'idempotence d'un ajout de sièges ; son préfixe range le reçu parmi les ajouts.</summary>
+    public const string SeatsKeyPrefix = "institution_license_seats:";
+
+    private async Task<InstitutionLicense> PaidLicenseAsync(int institutionId, DateTime now, CancellationToken ct)
+    {
+        var l = await CurrentAsync(institutionId, now, ct) ?? throw new LicenseException("Aucune licence en cours.", 404);
+        if (l.Status == LicenseStatuses.Trialing)
+            throw new LicenseException("Pendant l'essai, souscrivez une licence : elle reprend les sièges déjà attribués.", 409);
+        if (l.Status == LicenseStatuses.PastDue)
+            throw new LicenseException("Le renouvellement est en attente : rechargez d'abord le portefeuille de l'établissement.", 409);
+        return l;
+    }
+
+    private static SeatsQuote SeatsQuoteFor(InstitutionLicense l, int extra, DateTime now)
+    {
+        if (extra < 1 || extra > 5000) throw new LicenseException("Indiquez le nombre de sièges élèves à ajouter (1 à 5000).");
+        var termDays = Math.Max(1, (int)Math.Ceiling((l.EndDate - l.StartDate).TotalDays));
+        var daysLeft = Math.Clamp((int)Math.Ceiling((l.EndDate - now).TotalDays), 1, termDays);
+        var amount = Math.Round(l.PricePerSeatTtc * extra * daysLeft / termDays, 0, MidpointRounding.AwayFromZero);
+        var students = l.StudentSeats + extra;
+        return new SeatsQuote(extra, students, Math.Max(l.TeacherSeats, LicensePolicy.TeacherSeatsFor(students)),
+            l.PricePerSeatTtc, daysLeft, termDays, amount, l.EndDate);
+    }
+
+    /// <summary>Devis d'un ajout de <paramref name="extra"/> sièges élèves à la licence payée en cours.</summary>
+    public async Task<SeatsQuote> QuoteSeatsAsync(int institutionId, int extra, CancellationToken ct = default)
+    {
+        var now = DateTime.UtcNow;
+        return SeatsQuoteFor(await PaidLicenseAsync(institutionId, now, ct), extra, now);
+    }
+
+    /// <summary>
+    /// Ajoute des sièges élèves à la licence payée en cours, payés au prorata par le portefeuille de l'établissement ;
+    /// les sièges enseignants suivent (un pour 15 élèves) ; la fin de licence ne change pas ; les élèves et enseignants
+    /// en attente d'un siège en reçoivent un.
+    /// </summary>
+    public async Task<(InstitutionLicense License, SeatsQuote Quote)> AddSeatsAsync(int actingUserId, int institutionId, int extra, CancellationToken ct = default)
+    {
+        var now = DateTime.UtcNow;
+        var l = await PaidLicenseAsync(institutionId, now, ct);
+        var q = SeatsQuoteFor(l, extra, now);
+        var holder = await HolderAsync(institutionId, actingUserId);
+        try
+        {
+            await _wallet.RunLockedAsync(holder, async () =>
+            {
+                if (q.AmountDueTtc > 0)
+                    await _wallet.DebitAsync(new WalletEntry(holder, WalletEntryTypes.InstitutionLicensePayment, q.AmountDueTtc,
+                        $"{SeatsKeyPrefix}{l.Id}:{now:yyyyMMddHHmmssfff}", $"Ajout de {extra} sièges à la licence WinPlus",
+                        "InstitutionLicense", l.Id, CreatedByUserId: actingUserId, OwnerType: WalletOwnerTypes.Institution));
+                l.StudentSeats = q.StudentSeats;
+                l.TeacherSeats = q.TeacherSeats;
+                if (!l.IsNegotiated) l.Tier = LicensePolicy.TierFor(l.StudentSeats);
+                l.TotalPriceTtc += q.AmountDueTtc;
+                l.AiBudgetTokens += AiBudget(extra, l.Term) * q.DaysLeft / q.TermDays;
+                l.UpdatedAt = now;
+                await _db.SaveChangesAsync(ct);
+                return true;
+            });
+        }
+        catch (InsufficientWalletBalanceException ex)
+        {
+            throw new LicenseException(ex.Message, 402);
+        }
+        await AutoAssignAllAsync(l, ct);
+        _entitlements.Invalidate();
+        return (l, q);
+    }
+
+    /// <summary>
+    /// Résiliation (ou reprise) de la licence payée en cours : résiliée, elle va jusqu'à sa date de fin, sièges compris,
+    /// puis prend fin sans renouvellement ni débit (voir <see cref="RenewDueAsync"/>).
+    /// </summary>
+    public async Task<InstitutionLicense> SetCancelAtPeriodEndAsync(int institutionId, bool cancel, CancellationToken ct = default)
+    {
+        var now = DateTime.UtcNow;
+        var l = await CurrentAsync(institutionId, now, ct) ?? throw new LicenseException("Aucune licence en cours.", 404);
+        if (l.Status == LicenseStatuses.Trialing)
+            throw new LicenseException("Une licence d'essai prend fin d'elle-même : rien à résilier.", 409);
+        l.CancelAtPeriodEnd = cancel;
+        l.UpdatedAt = now;
+        await _db.SaveChangesAsync(ct);
+        return l;
+    }
+
+    /// <summary>
+    /// Libère les sièges d'un utilisateur dans les licences de l'établissement (fin d'affiliation d'un enseignant,
+    /// refus du rattachement d'un élève) : la place revient à l'établissement.
+    /// </summary>
+    public async Task<int> ReleaseUserSeatsAsync(int institutionId, string kind, int userId, CancellationToken ct = default)
+    {
+        var seats = await _db.Set<InstitutionSeat>()
+            .Where(s => s.UserId == userId && s.Kind == kind && s.ReleasedAt == null && s.License!.InstitutionId == institutionId)
+            .ToListAsync(ct);
+        if (seats.Count == 0) return 0;
+        var now = DateTime.UtcNow;
+        foreach (var seat in seats) seat.ReleasedAt = now;
+        await _db.SaveChangesAsync(ct);
+        _entitlements.Invalidate();
+        return seats.Count;
+    }
+
+    /// <summary>Reçus des paiements de licence de l'établissement (achats, renouvellements, ajouts de sièges), du plus récent.</summary>
+    public async Task<List<LicenseReceipt>> ReceiptsAsync(int institutionId, CancellationToken ct = default)
+    {
+        var licenses = await _db.Set<InstitutionLicense>().AsNoTracking().Where(l => l.InstitutionId == institutionId)
+            .Select(l => new { l.Id, l.PublicId, l.StartDate, l.EndDate, l.Term }).ToListAsync(ct);
+        if (licenses.Count == 0) return new List<LicenseReceipt>();
+        var ids = licenses.Select(l => l.Id).ToList();
+        var byId = licenses.ToDictionary(l => l.Id);
+        var rows = await _db.WalletTransactions.AsNoTracking()
+            .Where(t => t.EntryType == WalletEntryTypes.InstitutionLicensePayment && t.SourceType == "InstitutionLicense"
+                        && t.SourceId != null && ids.Contains(t.SourceId.Value))
+            .OrderByDescending(t => t.OccurredAt).ThenByDescending(t => t.Id)
+            .ToListAsync(ct);
+        return rows.Select(t =>
+        {
+            var l = byId[t.SourceId!.Value];
+            string kind;
+            DateTime start, end;
+            if (t.IdempotencyKey.StartsWith(SeatsKeyPrefix))
+            {
+                // Ajout de sièges : du paiement à la fin de la période en cours à ce moment-là.
+                kind = LicenseReceiptKinds.Seats;
+                start = t.OccurredAt;
+                end = t.OccurredAt <= l.EndDate && t.OccurredAt >= l.StartDate ? l.EndDate
+                    : l.Term == LicenseTerms.Quarter ? t.OccurredAt.AddMonths(3) : LicensePolicy.EndFor(LicenseTerms.SchoolYear, t.OccurredAt);
+            }
+            else
+            {
+                // Achat (clé « institution_license:{id}:{début} ») ou renouvellement (clé « …:{fin précédente} ») :
+                // la date de la clé est le début de la période payée.
+                var renewal = t.Description.StartsWith("Renouvellement");
+                kind = renewal ? LicenseReceiptKinds.Renewal : LicenseReceiptKinds.Purchase;
+                var tail = t.IdempotencyKey.Split(':').LastOrDefault() ?? "";
+                start = DateTime.TryParseExact(tail, "yyyyMMdd", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var d)
+                    ? d : t.OccurredAt;
+                // Période en cours (licence négociée comprise) : sa vraie date de fin ; périodes passées : recalculées.
+                end = start.Date == l.StartDate.Date ? l.EndDate
+                    : l.Term == LicenseTerms.Quarter ? start.AddMonths(3)
+                    : LicensePolicy.EndFor(LicenseTerms.SchoolYear, renewal ? start.AddDays(1) : start);
+            }
+            return new LicenseReceipt(t.Id, $"WP-LIC-{t.OccurredAt:yyyy}-{t.Id:D6}", t.OccurredAt, Math.Abs(t.Amount), kind,
+                t.Description, l.Id, l.PublicId, start, end, t.Status);
+        }).ToList();
     }
 
     // ── Budget WinAI de l'établissement ─────────────────────────────────────

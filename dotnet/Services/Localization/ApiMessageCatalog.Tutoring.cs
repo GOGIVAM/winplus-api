@@ -223,6 +223,7 @@ public static partial class ApiMessageCatalog
         Add("visio.not_configured", "La visio n'est pas configurée.", "Video calls are not configured.");
         Add("visio.file_not_received", "Le fichier n'est pas arrivé dans le stockage. Recommencez le dépôt.", "The file did not reach storage. Upload it again.");
         Add("visio.presence_invalid", "Signal de présence invalide.", "Invalid presence signal.");
+        Add("visio.presence_closed", "La salle est fermée : présence non comptée.", "The room is closed: presence not counted.");
         Add("visio.storage_unavailable", "Stockage indisponible pour l'instant. Réessayez dans quelques minutes.", "Storage is unavailable right now. Try again in a few minutes.");
     }
 }
