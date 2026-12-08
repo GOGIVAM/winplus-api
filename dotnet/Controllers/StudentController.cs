@@ -754,6 +754,12 @@ public class StudentController : ControllerBase
         link.UpdatedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync();
         entitlements.Invalidate();
+        // 08/12/2026 : le parent apprend que son enfant a accepté (avant, rien ne le lui disait).
+        await Backend.Services.LinkNotifications.NotifyAsync(HttpContext, _db, _logger, me, link.ParentId,
+            _ => new("Liaison acceptée", "Link accepted"),
+            n => new($"{(n.Length > 0 ? n : "Votre enfant")} a accepté votre demande : vous suivez maintenant sa progression.",
+                     $"{(n.Length > 0 ? n : "Your child")} accepted your request: you can now follow their progress."),
+            "parent_link", "ParentStudentLink", link.Id);
         return Ok(new { success = true });
     }
 
