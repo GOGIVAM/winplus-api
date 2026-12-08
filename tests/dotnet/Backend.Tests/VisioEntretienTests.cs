@@ -84,7 +84,7 @@ namespace Backend.Tests
         public async Task Le_repetiteur_convoque_entre_comme_participant_dans_une_salle_imprevisible_sans_enregistrement()
         {
             var (db, id) = await SeedAsync(DateTime.UtcNow.AddMinutes(5));
-            var d = Data(await Controller(db, Tutor, "teacher").Jeton("entretien", id));
+            var d = Data(await Controller(db, Tutor, "teacher").Jeton("entretien", (id).ToString()));
             Assert.Equal($"winplus-entretien-{id}-0123456789abcdef0123456789abcdef", d.GetProperty("salle").GetString());
             Assert.False(d.GetProperty("moderateur").GetBoolean());
             Assert.False(d.GetProperty("enregistrable").GetBoolean());
@@ -98,7 +98,7 @@ namespace Backend.Tests
         {
             var debut = DateTime.UtcNow.AddMinutes(5);
             var (db, id) = await SeedAsync(debut, duration: 60);
-            var d = Data(await Controller(db, Tutor, "teacher").Jeton("entretien", id));
+            var d = Data(await Controller(db, Tutor, "teacher").Jeton("entretien", (id).ToString()));
             var exp = DateTimeOffset.FromUnixTimeSeconds(JwtPayload(d.GetProperty("jeton").GetString()!).GetProperty("exp").GetInt64()).UtcDateTime;
             Assert.InRange(exp, debut.AddMinutes(90).AddSeconds(-2), debut.AddMinutes(90).AddSeconds(2));
         }
@@ -108,18 +108,18 @@ namespace Backend.Tests
         {
             // Lot B de la visio (08/12/2026) : plus de « tout administrateur » ; voie de secours : superadministrateur.
             var (db, id) = await SeedAsync(DateTime.UtcNow.AddMinutes(5));
-            Assert.True(Data(await Controller(db, Agent, "admin").Jeton("entretien", id)).GetProperty("moderateur").GetBoolean());
-            Assert.IsType<NotFoundObjectResult>(await Controller(db, OtherAdmin, "admin").Jeton("entretien", id));
-            Assert.True(Data(await Controller(db, OtherAdmin, "admin", superAdmin: true).Jeton("entretien", id)).GetProperty("moderateur").GetBoolean());
+            Assert.True(Data(await Controller(db, Agent, "admin").Jeton("entretien", (id).ToString())).GetProperty("moderateur").GetBoolean());
+            Assert.IsType<NotFoundObjectResult>(await Controller(db, OtherAdmin, "admin").Jeton("entretien", (id).ToString()));
+            Assert.True(Data(await Controller(db, OtherAdmin, "admin", superAdmin: true).Jeton("entretien", (id).ToString())).GetProperty("moderateur").GetBoolean());
         }
 
         [Fact]
         public async Task Personne_d_autre_n_entre_et_l_existence_n_est_pas_revelee()
         {
             var (db, id) = await SeedAsync(DateTime.UtcNow.AddMinutes(5));
-            Assert.IsType<NotFoundObjectResult>(await Controller(db, Stranger, "student").Jeton("entretien", id));
-            Assert.IsType<NotFoundObjectResult>(await Controller(db, OtherTeacher, "teacher").Jeton("entretien", id));
-            Assert.IsType<NotFoundObjectResult>(await Controller(db, Tutor, "teacher").Jeton("entretien", id + 1000));
+            Assert.IsType<NotFoundObjectResult>(await Controller(db, Stranger, "student").Jeton("entretien", (id).ToString()));
+            Assert.IsType<NotFoundObjectResult>(await Controller(db, OtherTeacher, "teacher").Jeton("entretien", (id).ToString()));
+            Assert.IsType<NotFoundObjectResult>(await Controller(db, Tutor, "teacher").Jeton("entretien", (id + 1000).ToString()));
         }
 
         [Theory]
@@ -131,22 +131,22 @@ namespace Backend.Tests
         public async Task Entretien_annule_termine_non_planifie_en_presentiel_ou_sans_cle_pas_de_salle(string status, string format, bool withKey)
         {
             var (db, id) = await SeedAsync(DateTime.UtcNow.AddMinutes(5), status, format, withKey ? "0123456789abcdef0123456789abcdef" : null);
-            Assert.IsType<NotFoundObjectResult>(await Controller(db, Tutor, "teacher").Jeton("entretien", id));
-            Assert.IsType<NotFoundObjectResult>(await Controller(db, Agent, "admin").Jeton("entretien", id));
+            Assert.IsType<NotFoundObjectResult>(await Controller(db, Tutor, "teacher").Jeton("entretien", (id).ToString()));
+            Assert.IsType<NotFoundObjectResult>(await Controller(db, Agent, "admin").Jeton("entretien", (id).ToString()));
         }
 
         [Fact]
         public async Task La_salle_ouvre_quinze_minutes_avant_et_ferme_trente_minutes_apres_la_fin()
         {
             var (tot, idTot) = await SeedAsync(DateTime.UtcNow.AddMinutes(20));
-            var tropTot = Assert.IsType<ConflictObjectResult>(await Controller(tot, Tutor, "teacher").Jeton("entretien", idTot));
+            var tropTot = Assert.IsType<ConflictObjectResult>(await Controller(tot, Tutor, "teacher").Jeton("entretien", (idTot).ToString()));
             Assert.Contains("pas_encore", JsonSerializer.Serialize(tropTot.Value));
 
             var (juste, idJuste) = await SeedAsync(DateTime.UtcNow.AddMinutes(14));
-            Assert.IsType<OkObjectResult>(await Controller(juste, Tutor, "teacher").Jeton("entretien", idJuste));
+            Assert.IsType<OkObjectResult>(await Controller(juste, Tutor, "teacher").Jeton("entretien", (idJuste).ToString()));
 
             var (fini, idFini) = await SeedAsync(DateTime.UtcNow.AddMinutes(-80), duration: 45);
-            var tard = Assert.IsType<ConflictObjectResult>(await Controller(fini, Tutor, "teacher").Jeton("entretien", idFini));
+            var tard = Assert.IsType<ConflictObjectResult>(await Controller(fini, Tutor, "teacher").Jeton("entretien", (idFini).ToString()));
             Assert.Contains("terminee", JsonSerializer.Serialize(tard.Value));
         }
 
@@ -192,7 +192,7 @@ namespace Backend.Tests
             var dto = await Service(db).ScheduleInterviewAsync(Agent, id,
                 new ScheduleInterviewDto { ScheduledAt = DateTime.UtcNow.AddDays(1), MeetingUrl = "https://meet.example/ignore" });
             Assert.Null(dto.MeetingUrl);
-            Assert.Equal($"/visio/entretien/{id}", dto.VisioPath);
+            Assert.Equal($"/visio/entretien/{db.TutorVerificationInterviews.Single(x => x.Id == id).PublicId}", dto.VisioPath);
             Assert.Equal(TutorVerificationService.DefaultInterviewMinutes, dto.DurationMinutes);
             var cle1 = (await db.TutorVerificationInterviews.AsNoTracking().SingleAsync(x => x.Id == id)).RoomKey;
             Assert.Matches("^[0-9a-f]{32}$", cle1!);
@@ -223,7 +223,7 @@ namespace Backend.Tests
             var (db2, id2) = await SeedAsync(DateTime.UtcNow.AddMinutes(5));
             await Service(db2).CompleteInterviewAsync(Agent, id2, new CompleteInterviewDto { Outcome = "no_show", Reason = "Absent à l'heure prévue." });
             Assert.Null((await db2.TutorVerificationInterviews.AsNoTracking().SingleAsync(x => x.Id == id2)).RoomKey);
-            Assert.IsType<NotFoundObjectResult>(await Controller(db2, Tutor, "teacher").Jeton("entretien", id2));
+            Assert.IsType<NotFoundObjectResult>(await Controller(db2, Tutor, "teacher").Jeton("entretien", (id2).ToString()));
         }
 
         [Fact]
@@ -232,7 +232,7 @@ namespace Backend.Tests
             var (db, id) = await SeedAsync(DateTime.UtcNow, status: "requested", roomKey: null);
             await Service(db).ScheduleInterviewAsync(Agent, id, new ScheduleInterviewDto { ScheduledAt = DateTime.UtcNow.AddDays(1) });
             var statut = await Service(db).GetStatusForTutorAsync(Tutor);
-            Assert.Equal($"/visio/entretien/{id}", statut.LatestInterview!.VisioPath);
+            Assert.Equal($"/visio/entretien/{db.TutorVerificationInterviews.Single(x => x.Id == id).PublicId}", statut.LatestInterview!.VisioPath);
             Assert.Null(statut.LatestInterview.MeetingUrl);
         }
     }

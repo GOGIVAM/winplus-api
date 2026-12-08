@@ -236,7 +236,7 @@ public class ParentTeacherMeetingsController : ControllerBase
                 m.Id, startsAt = m.Slot!.StartsAt, m.Slot.DurationMinutes, m.Slot.Mode, m.Slot.Location, m.Topic,
                 teacher = Name(m.Teacher), parent = Name(m.Parent), child = Name(m.Child), asTeacher = m.TeacherUserId == me,
                 // Visio WinPlus (30/11/2026) : salle privée de l'enseignant et du parent, ouverte 15 min avant.
-                visioPath = m.Slot.Mode == "visio" ? $"/visio/rdv/{m.Id}" : null,
+                visioPath = m.Slot.Mode == "visio" ? $"/visio/rdv/{m.PublicId}" : null,
             }),
             success = true,
         });

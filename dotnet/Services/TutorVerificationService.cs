@@ -296,7 +296,7 @@ public class TutorVerificationService : ITutorVerificationService
     /// <summary>Chemin de la salle de visio WinPlus d'un entretien planifié en visio, sinon null.</summary>
     public static string? VisioPathOf(TutorVerificationInterview i) =>
         i.Format == TutorInterviewFormats.Video && i.Status == TutorInterviewStatuses.Scheduled && i.RoomKey != null
-            ? $"/visio/entretien/{i.Id}" : null;
+            ? $"/visio/entretien/{i.PublicId}" : null;
 
     private static TutorInterviewSummaryDto InterviewSummary(TutorVerificationInterview i, bool hasIdentity) => new()
     {
