@@ -106,6 +106,25 @@ namespace Backend.Tests
         }
 
         [Fact]
+        public async Task Depart_apres_la_fermeture_accepte_et_date_a_la_fermeture_presence_toujours_refusee()
+        {
+            var db = Base();
+            var s = Seance(db, 13, DateTime.UtcNow.AddHours(-4));  // terminée depuis 3 h
+            var arrivee = s.StartDate.AddMinutes(5);
+            var p = new VisioPresence { Type = "seance", RefId = 13, UserId = Eleve, JoinedAt = arrivee, LastSeenAt = arrivee };
+            db.VisioPresences.Add(p);
+            db.SaveChanges();
+
+            Assert.IsType<ConflictObjectResult>(await Ctl(db, Eleve).Presence(new VisioController.PresenceRequest { Type = "seance", Id = 13, Evenement = "present", PresenceId = p.Id }));
+
+            Data(await Ctl(db, Eleve).Presence(new VisioController.PresenceRequest { Type = "seance", Id = 13, Evenement = "depart", PresenceId = p.Id }));
+            var apres = db.VisioPresences.Single(x => x.Id == p.Id);
+            Assert.NotNull(apres.LeftAt);
+            Assert.True(apres.LeftAt >= s.EndDate && apres.LeftAt < DateTime.UtcNow.AddHours(-1)); // fermeture, pas l'heure du signal
+            Assert.Equal(apres.LeftAt, apres.LastSeenAt);
+        }
+
+        [Fact]
         public async Task Seul_l_animateur_d_une_seance_enregistrable_peut_enregistrer_d_apres_son_jeton()
         {
             var db = Base();

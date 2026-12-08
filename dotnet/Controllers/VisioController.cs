@@ -265,8 +265,12 @@ public class VisioController : ControllerBase
         if (seance == null) return Introuvable();
         var now = DateTime.UtcNow;
         // Hors de la fenêtre où la salle est ouverte (et où un jeton peut être délivré), rien n'est compté.
-        if (now < seance.Debut - (seance.Ouverture ?? OuvertureAvant) || now > seance.Fin + (seance.Marge ?? MargeApres))
+        // Seule exception : le départ d'une présence déjà ouverte, daté au plus tard à la fermeture de la salle.
+        var fermeture = seance.Fin + (seance.Marge ?? MargeApres);
+        var ouverte = now >= seance.Debut - (seance.Ouverture ?? OuvertureAvant) && now <= fermeture;
+        if (!ouverte && !(req.Evenement == "depart" && req.PresenceId is int && now > fermeture))
             return Conflict(new { success = false, code = "hors_fenetre", error = "La salle est fermée : présence non comptée." });
+        if (now > fermeture) now = fermeture;
 
         VisioPresence? p = null;
         if (req.PresenceId is int pid)
