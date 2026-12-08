@@ -115,6 +115,7 @@ public partial class ApplicationDbContext : DbContext
     public DbSet<TutorPackage> TutorPackages => Set<TutorPackage>();
     public DbSet<TutorAvailabilitySlot> TutorAvailabilitySlots => Set<TutorAvailabilitySlot>();
     public DbSet<TutorVerificationDocument> TutorVerificationDocuments => Set<TutorVerificationDocument>();
+    public DbSet<TutorCvEntry> TutorCvEntries => Set<TutorCvEntry>();
 
     // Mode Répétiteur (Module 6  réservation de séances)
     public DbSet<TutorBooking> TutorBookings => Set<TutorBooking>();
@@ -305,6 +306,20 @@ public partial class ApplicationDbContext : DbContext
             entity.HasIndex(e => new { e.TutorProfileId, e.Level }).IsUnique();
             entity.HasOne(e => e.TutorProfile)
                   .WithMany(t => t.Levels)
+                  .HasForeignKey(e => e.TutorProfileId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<TutorCvEntry>(entity =>
+        {
+            entity.HasIndex(e => new { e.TutorProfileId, e.SortOrder });
+            entity.Property(e => e.Kind).HasMaxLength(20);
+            entity.Property(e => e.Title).HasMaxLength(150);
+            entity.Property(e => e.Organization).HasMaxLength(150);
+            entity.Property(e => e.Location).HasMaxLength(100);
+            entity.Property(e => e.Description).HasMaxLength(600);
+            entity.HasOne(e => e.TutorProfile)
+                  .WithMany(t => t.CvEntries)
                   .HasForeignKey(e => e.TutorProfileId)
                   .OnDelete(DeleteBehavior.Cascade);
         });
@@ -2061,6 +2076,11 @@ modelBuilder.Entity<Exam>(entity =>
         // ── Espace institution, phase 2 : examens blancs (voir ApplicationDbContext.InstitutionMockExams.cs) ──
         OnModelCreatingInstitutionMockExams(modelBuilder);
 
+        // ── Prépa, lot 3 : concours blancs (étape 10), résultats réels (étape 11) et frais de session (étape 12), voir ApplicationDbContext.PrepaMockContests.cs, .PrepaRealResults.cs et .PrepaFees.cs ──
+        OnModelCreatingPrepaMockContests(modelBuilder);
+        OnModelCreatingPrepaRealResults(modelBuilder);
+        OnModelCreatingPrepaFees(modelBuilder);
+
         // ── Cahier de textes des classes (voir ApplicationDbContext.ClassLogbook.cs) ──
         OnModelCreatingClassLogbook(modelBuilder);
 
@@ -2080,5 +2100,11 @@ modelBuilder.Entity<Exam>(entity =>
 
         // ── Écritures « une seule fois » du mobile hors ligne (voir ApplicationDbContext.ClientRequestKeys.cs) ──
         OnModelCreatingClientRequestKeys(modelBuilder);
+
+        // ── Notes du mode École : périodes, coefficients, notes (voir ApplicationDbContext.SchoolGrades.cs) ──
+        OnModelCreatingSchoolGrades(modelBuilder);
+
+        // ── Années scolaires des établissements (voir ApplicationDbContext.SchoolYears.cs) ──
+        OnModelCreatingSchoolYears(modelBuilder);
     }
 }

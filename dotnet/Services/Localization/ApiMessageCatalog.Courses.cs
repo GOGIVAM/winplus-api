@@ -87,6 +87,45 @@ public static partial class ApiMessageCatalog
         Add("class.not_found", "Classe introuvable.", "Class not found.");
         // Sessions de prépa : examen visé (lot 3, étape 9).
         Add("session.exam_unknown", "Examen inconnu.", "Unknown exam.");
+        // Concours blancs de prépa (lot 3, étape 10).
+        Add("contest.title_required", "Donnez un titre au concours blanc.", "Give the mock competitive exam a title.");
+        Add("contest.group_required", "Choisissez au moins une session.", "Choose at least one session.");
+        Add("contest.group_not_found", "Session introuvable.", "Session not found.");
+        Add("contest.paper_required", "Ajoutez au moins une épreuve.", "Add at least one paper.");
+        Add("contest.too_many_papers", "Douze épreuves au plus.", "Twelve papers at most.");
+        Add("contest.paper_subject", "Choisissez la matière de chaque épreuve.", "Choose the subject of each paper.");
+        Add("contest.coefficient", "Coefficient entre 0,5 et 20.", "Coefficient between 0.5 and 20.");
+        Add("contest.max_mark", "Barème entre 1 et 200.", "Marking scale between 1 and 200.");
+        Add("contest.places", "Nombre de places invalide.", "Invalid number of places.");
+        Add("contest.marks_on_20", "Les notes se donnent sur 20.", "Marks are out of 20.");
+        Add("contest.not_found", "Concours blanc introuvable.", "Mock competitive exam not found.");
+        Add("contest.candidate_not_found", "Candidat introuvable.", "Candidate not found.");
+        Add("contest.mark_out_of_scale", "Note hors du barème de l'épreuve.", "Mark outside the paper's scale.");
+        Add("prepa.result_exam_required", "Choisissez d'abord l'examen visé par la session.", "First choose the exam the session prepares for.");
+        Add("prepa.result_outcome_unknown", "Résultat inconnu.", "Unknown result.");
+        Add("prepa.result_mention_too_long", "Mention trop longue (60 caractères au plus).", "Distinction too long (60 characters at most).");
+        Add("prepa.result_public_scope", "Précisez un concours ou un établissement.", "Specify a competitive exam or an institution.");
+        // Frais de session de prépa (lot 3, étape 12).
+        AddPattern("prepa.fee_too_many_tranches", "{0} tranches au plus.", "{0} instalments at most.");
+        Add("prepa.fee_tranche_label", "Chaque tranche a un libellé (100 caractères au plus).", "Each instalment needs a label (100 characters at most).");
+        Add("prepa.fee_tranche_amount", "Chaque tranche a un montant entier en FCFA, de 1 à 10 000 000.", "Each instalment needs a whole FCFA amount, from 1 to 10,000,000.");
+        Add("prepa.fee_tranche_due_date", "Chaque tranche a une date limite.", "Each instalment needs a due date.");
+        Add("prepa.fee_schedule_has_payments", "Des paiements existent déjà : modifiez les tranches au lieu de supprimer les frais.", "Payments already exist: change the instalments instead of removing the fees.");
+        Add("prepa.fee_schedule_required", "Fixez d'abord les frais de la session.", "First set the session fees.");
+        Add("prepa.fee_method_unknown", "Mode de paiement inconnu.", "Unknown payment method.");
+        AddPattern("prepa.fee_over_remaining", "Le montant dépasse le reste à payer ({0} FCFA).", "The amount is more than what is left to pay ({0} FCFA).");
+        Add("prepa.fee_note_too_long", "Note trop longue (300 caractères au plus).", "Note too long (300 characters at most).");
+        Add("prepa.fee_online_not_removable", "Un paiement en ligne ne se retire pas : remboursez-le.", "An online payment cannot be removed: refund it.");
+        Add("prepa.fee_none", "Aucun frais n'est fixé pour cette session.", "No fees are set for this session.");
+        Add("prepa.fee_online_minimum", "Le paiement en ligne est d'au moins 100 FCFA.", "Online payments are at least 100 FCFA.");
+        Add("prepa.fee_nothing_left", "Il ne reste rien à payer (un paiement est peut-être en attente de confirmation).", "Nothing is left to pay (a payment may be awaiting confirmation).");
+        Add("prepa.fee_initiate_failed", "Impossible d'initier le paiement Mobile Money. Réessayez.", "Could not start the Mobile Money payment. Try again.");
+        Add("prepa.fee_refund_online_only", "Seul un paiement en ligne se rembourse ici ; un paiement noté se retire de la liste.", "Only online payments are refunded here; a recorded payment is removed from the list.");
+        Add("prepa.fee_already_refunded", "Paiement déjà remboursé.", "Payment already refunded.");
+        Add("prepa.fee_refund_paid_only", "Seul un paiement confirmé se rembourse.", "Only a confirmed payment can be refunded.");
+        Add("prepa.fee_refund_reason", "Indiquez le motif du remboursement.", "Give the reason for the refund.");
+        AddPattern("prepa.fee_withdrawable_insufficient", "Frais encaissés disponibles insuffisants : {0} FCFA, {1} FCFA demandés.", "Not enough collected fees available: {0} FCFA, {1} FCFA requested.");
+        Add("prepa.fee_refund_phone_unknown", "Numéro du paiement inconnu : remboursez hors WinPlus.", "The paying number is unknown: refund outside WinPlus.");
         Add("session.concours_not_found", "Concours introuvable.", "Competitive exam not found.");
         Add("session.exam_date_required", "Indiquez la date de l'examen.", "Enter the exam date.");
         Add("session.exam_date_invalid", "Date d'examen invalide.", "Invalid exam date.");

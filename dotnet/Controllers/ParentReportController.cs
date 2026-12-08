@@ -102,10 +102,10 @@ public class ParentReportController : ControllerBase
             .Select(r => new { id = r.Id, capsuleText = r.CapsuleText, createdAt = r.CreatedAt })
             .FirstOrDefaultAsync();
 
-        // 404 volontaire plutôt qu'un objet vide : le frontend doit pouvoir
-        // distinguer "pas encore de capsule" (premier lundi pas encore passé)
-        // d'une vraie erreur, sans avoir à inspecter le corps de la réponse.
-        if (capsule == null) return NotFound();
+        // Pas encore de capsule (premier lundi pas encore passé) : 204 sans contenu. Avant, un 404
+        // volontaire, que le navigateur affichait en rouge dans la console à chaque ouverture de
+        // l'espace parent alors que tout allait bien (07/12/2026).
+        if (capsule == null) return NoContent();
 
         return Ok(capsule);
     }

@@ -145,6 +145,13 @@ public class TutorProfile : IHasPublicId
     public ICollection<TutorRate> Rates { get; set; } = new List<TutorRate>();
     public ICollection<TutorRateModifier> RateModifiers { get; set; } = new List<TutorRateModifier>();
     public ICollection<TutorDurationDiscount> DurationDiscounts { get; set; } = new List<TutorDurationDiscount>();
+
+    /// <summary>CV du tuteur (07/12/2026) : parcours affiché sur sa fiche publique.</summary>
+    public ICollection<TutorCvEntry> CvEntries { get; set; } = new List<TutorCvEntry>();
+
+    /// <summary>CV complet en PDF (facultatif), téléchargeable depuis la fiche publique.</summary>
+    public string? CvFileUrl { get; set; }
+    public DateTime? CvUpdatedAt { get; set; }
 }
 
 /// <summary>Matière enseignée en cours particulier (multiselect, US-PRO-02).</summary>

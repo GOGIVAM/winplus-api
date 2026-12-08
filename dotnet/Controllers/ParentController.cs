@@ -590,8 +590,16 @@ public class ParentController : ControllerBase
         try
         {
             var parentId = User.GetUserId();
-            var student = await _db.Users.FirstOrDefaultAsync(u => u.Email == req.Email && u.Role == "student");
+            // 07/12/2026 : l'adresse est comparée sans espaces ni majuscules. Avant, « Junior@Gmail.com »
+            // ou une espace copiée avec l'adresse ne trouvait pas le compte « junior@gmail.com ».
+            var email = (req.Email ?? "").Trim().ToLower();
+            if (email.Length == 0) return BadRequest(new { error = "Aucun élève trouvé avec cet email" });
+            var account = await _db.Users.FirstOrDefaultAsync(u => u.Email.ToLower() == email && !u.IsDeleted);
+            if (account != null && account.Role != "student")
+                return BadRequest(new { error = "Ce compte n'est pas un compte élève : votre enfant doit avoir son propre compte élève.", code = "not_a_student" });
+            var student = account;
             if (student == null) return NotFound(new { error = "Aucun élève trouvé avec cet email" });
+            if (student.Id == parentId) return BadRequest(new { error = "Ce compte n'est pas un compte élève : votre enfant doit avoir son propre compte élève.", code = "not_a_student" });
 
             // Le champ InitiatedBy est obligatoire (FK vers Users)  jamais
             // renseigné auparavant, ce qui plantait sur la contrainte de clé
@@ -637,7 +645,30 @@ public class ParentController : ControllerBase
             }
 
             await _db.SaveChangesAsync();
-            return Ok(new { success = true, studentId = student.Id, status = "pending" });
+
+            // 07/12/2026 : l'élève est prévenu (notification et cloche). Avant, rien ne lui disait
+            // qu'une demande l'attendait dans « Mon réseau » : la liaison restait en attente.
+            try
+            {
+                var ntfy = HttpContext.RequestServices.GetService(typeof(Backend.Services.INtfyService)) as Backend.Services.INtfyService;
+                var parent = await _db.Users.AsNoTracking().Where(u => u.Id == parentId)
+                    .Select(u => new { u.FirstName, u.LastName }).FirstOrDefaultAsync();
+                var parentName = $"{parent?.FirstName} {parent?.LastName}".Trim();
+                if (ntfy != null)
+                    await ntfy.PublishLocalizedAsync(_db, $"winplus-user-{student.Id}",
+                        new("Demande de liaison parent", "Parent link request"),
+                        new($"{(parentName.Length > 0 ? parentName : "Un parent")} souhaite suivre ta progression. Accepte ou refuse la demande depuis ton espace.",
+                            $"{(parentName.Length > 0 ? parentName : "A parent")} would like to follow your progress. Accept or decline the request from your space."),
+                        priority: "high", userId: student.Id, type: "parent_link",
+                        relatedEntityType: "ParentStudentLink", relatedEntityId: existing?.Id);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Notification de demande de liaison parent non envoyée à l'élève {Student}", student.Id);
+            }
+
+            var name = $"{student.FirstName} {student.LastName}".Trim();
+            return Ok(new { success = true, studentId = student.Id, status = "pending", studentName = name });
         }
         catch (Exception ex)
         {

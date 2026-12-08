@@ -48,6 +48,17 @@ public interface IWithdrawalService
 {
     Task<WithdrawalRequestResult> RequestAsync(int userId, string? operatorCode, string? phone, decimal amount, string? clientRequestId);
 
+    /// <summary>
+    /// Lot 3 étape 12 (règle 17.14 assouplie le 07/12/2026) : sortie des frais de prépa encaissés en ligne, depuis le
+    /// portefeuille d'un établissement (retrait vers son Mobile Money, ou remboursement d'un paiement vers le numéro
+    /// qui a payé). Même circuit qu'un retrait (réservation, transfert NotchPay, suivi, restitution en cas d'échec),
+    /// sans la règle du type de portefeuille, mais plafonné, sous le verrou du portefeuille, par les frais encore
+    /// disponibles (<see cref="PrepaFeeLedger.AvailableAsync"/>). <paramref name="link"/> décrit la sortie
+    /// (établissement, retrait ou remboursement, paiement) ; elle est enregistrée avec la réservation.
+    /// </summary>
+    Task<WithdrawalRequestResult> RequestPrepaFeeOutflowAsync(int holderUserId, string? operatorCode, string? phone, decimal amount,
+        string? clientRequestId, PrepaFeePayout link, string? note);
+
     /// <summary>Relit le statut réel chez NotchPay et applique l'issue. Sans effet sur une demande déjà terminée (hors détection d'anomalie).</summary>
     Task<Withdrawal?> SyncAsync(int withdrawalId);
 
@@ -111,9 +122,20 @@ public class WithdrawalService : IWithdrawalService
         return result with { Withdrawal = fresh };
     }
 
+    public async Task<WithdrawalRequestResult> RequestPrepaFeeOutflowAsync(int holderUserId, string? operatorCode, string? phone, decimal amount,
+        string? clientRequestId, PrepaFeePayout link, string? note)
+    {
+        var result = await CreateReservedAsync(holderUserId, operatorCode, phone, amount, clientRequestId, retryOf: null, actionBy: null,
+            note: note == null ? null : Trim300(note), prepaFee: link);
+        if (!result.Duplicate)
+            await StartTransferAsync(result.Withdrawal.Id);
+        var fresh = await _db.Withdrawals.AsNoTracking().FirstAsync(w => w.Id == result.Withdrawal.Id);
+        return result with { Withdrawal = fresh };
+    }
+
     private async Task<WithdrawalRequestResult> CreateReservedAsync(
         int userId, string? operatorCode, string? phone, decimal amount, string? clientRequestId,
-        int? retryOf, int? actionBy, string? note)
+        int? retryOf, int? actionBy, string? note, PrepaFeePayout? prepaFee = null)
     {
         var op = (operatorCode ?? string.Empty).Trim().ToLowerInvariant();
         if (!Operators.Contains(op))
@@ -138,9 +160,14 @@ public class WithdrawalService : IWithdrawalService
         // de dépense ; le type est déduit du portefeuille (titulaire d'une
         // institution, écritures parent ou institution), pas du seul rôle.
         // Ce contrôle couvre aussi le rejeu administrateur (RetryAsync).
-        var eligibility = await WalletWithdrawalPolicy.CheckAsync(_db, userId);
-        if (!eligibility.CanWithdraw)
-            throw new WithdrawalRejectedException(403, "not_eligible", eligibility.Reason!);
+        // Lot 3 étape 12 : une sortie de frais de prépa ne passe pas par la règle du type de portefeuille ; elle
+        // est plafonnée plus bas, sous le verrou, par les frais encaissés encore disponibles.
+        if (prepaFee == null)
+        {
+            var eligibility = await WalletWithdrawalPolicy.CheckAsync(_db, userId);
+            if (!eligibility.CanWithdraw)
+                throw new WithdrawalRejectedException(403, "not_eligible", eligibility.Reason!);
+        }
 
         var requestId = string.IsNullOrWhiteSpace(clientRequestId) ? null : clientRequestId.Trim();
         if (requestId != null && requestId.Length > 64) requestId = requestId[..64];
@@ -151,6 +178,15 @@ public class WithdrawalService : IWithdrawalService
             // sans identifiant) même demande en cours dans la minute.
             var duplicate = await FindDuplicateAsync(userId, requestId, op, normalizedPhone, amount);
             if (duplicate != null) return new WithdrawalRequestResult(duplicate, true);
+
+            if (prepaFee != null)
+            {
+                var fees = await PrepaFeeLedger.AvailableAsync(_db, prepaFee.InstitutionId);
+                if (fees < amount)
+                    throw new WithdrawalRejectedException(402, "fees_insufficient",
+                        $"Frais encaissés disponibles insuffisants : {fees:0} FCFA, {amount:0} FCFA demandés.")
+                    { AvailableXaf = fees };
+            }
 
             var available = await _wallet.GetAvailableAsync(userId);
             if (available < amount)
@@ -180,6 +216,8 @@ public class WithdrawalService : IWithdrawalService
             await _wallet.DebitAsync(new WalletEntry(userId, WalletEntryTypes.WithdrawalRequested, amount,
                 WalletService.WithdrawalRequestedKey(withdrawal.Id), WithdrawalLabels.Requested(withdrawal),
                 "Withdrawal", withdrawal.Id, CreatedByUserId: actionBy));
+
+            if (prepaFee != null) await PrepaFeeLedger.LinkAsync(_db, withdrawal, prepaFee);
 
             return new WithdrawalRequestResult(withdrawal, false);
         });
@@ -448,8 +486,10 @@ public class WithdrawalService : IWithdrawalService
         var existing = await _db.Withdrawals.AsNoTracking().FirstOrDefaultAsync(x => x.RetryOfWithdrawalId == withdrawalId);
         if (existing != null) return existing;
 
+        // Lot 3 étape 12 : le rejeu d'une sortie de frais de prépa garde son lien (et son plafond).
+        var prepaFee = await PrepaFeeLedger.OfWithdrawalAsync(_db, w.Id);
         var result = await CreateReservedAsync(w.UserId, w.Operator, w.Phone, w.AmountXaf, $"retry-of-{w.Id}",
-            retryOf: w.Id, actionBy: adminUserId, note: Trim300(reason));
+            retryOf: w.Id, actionBy: adminUserId, note: Trim300(reason), prepaFee: prepaFee);
         if (!result.Duplicate)
             await StartTransferAsync(result.Withdrawal.Id);
 

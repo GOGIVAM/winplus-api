@@ -216,6 +216,7 @@ namespace Backend.Tests
                 StartTime = new TimeSpan(start.Hour, start.Minute, 0),
                 EndTime = new TimeSpan(start.Hour, start.Minute, 0) + TimeSpan.FromMinutes(30),
                 PriceXaf = Price,
+                Mode = "in_person",
                 Status = "pending_tutor_approval",
                 PaymentStatus = "completed",
                 PaymentMethod = method,

@@ -67,6 +67,16 @@ public class ClassAttendance
     /// <summary>Parents prévenus de l'absence (une seule fois par séance).</summary>
     public DateTime? ParentsNotifiedAt { get; set; }
 
+    /// <summary>Absence justifiée a posteriori (lot 4, étape 14) ; null = non justifiée.</summary>
+    public DateTime? JustifiedAt { get; set; }
+
+    /// <summary>Motif de la justification, saisi par l'établissement (facultatif).</summary>
+    [MaxLength(300)]
+    public string? JustificationReason { get; set; }
+
+    /// <summary>Auteur de la justification.</summary>
+    public int? JustifiedByUserId { get; set; }
+
     public ClassSession? Session { get; set; }
 }
 

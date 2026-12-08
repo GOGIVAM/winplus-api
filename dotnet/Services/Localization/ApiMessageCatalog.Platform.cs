@@ -191,6 +191,8 @@ public static partial class ApiMessageCatalog
         // Messagerie
         Add("message.self", "Impossible de se contacter soi-même.", "You cannot message yourself.");
         Add("message.contacts_only", "Vous ne pouvez envoyer un message qu'à vos contacts liés.", "You can only message your linked contacts.");
+        Add("message.too_many_new_conversations", "Trop de nouvelles conversations aujourd'hui. Attendez qu'on vous réponde ou réessayez demain.",
+            "Too many new conversations today. Wait for a reply or try again tomorrow.");
         Add("message.attachment_type_invalid", "Type de pièce jointe invalide (image, pdf, voice ou video).", "Invalid attachment type (image, pdf, voice or video).");
         AddPattern("message.file_too_large", "Fichier trop volumineux (max {0} Mo).", "The file is too large ({0} MB at most).");
         // Copie de devoir téléversée (07/12/2026).
@@ -253,6 +255,8 @@ public static partial class ApiMessageCatalog
         Add("parent.not_found", "Parent introuvable.", "Parent not found.");
         Add("parent.settings_updated", "Réglages enregistrés.", "Settings updated.");
         Add("parent.no_student_with_email", "Aucun élève trouvé avec cet email.", "No student found with this email.");
+        Add("parent.not_a_student_account", "Ce compte n'est pas un compte élève : votre enfant doit avoir son propre compte élève.",
+            "This is not a student account: your child needs their own student account.");
         Add("parent.child_already_linked", "Cet enfant est déjà lié à votre compte.", "This child is already linked to your account.");
         Add("parent.request_pending", "Demande déjà envoyée, en attente de réponse de l'élève.", "Request already sent, waiting for the student's answer.");
         Add("parent.link_not_found", "Lien non trouvé.", "Link not found.");

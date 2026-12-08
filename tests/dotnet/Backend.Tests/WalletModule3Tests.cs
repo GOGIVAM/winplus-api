@@ -209,7 +209,7 @@ namespace Backend.Tests
             using var db = Fresh();
             var wallet = Wallet(db);
             db.TutorProfiles.Add(new TutorProfile { Id = 631, UserId = Prof });
-            db.TutorBookings.Add(new TutorBooking { Id = 632, TutorProfileId = 631, StudentUserId = Student, PriceXaf = 10000,
+            db.TutorBookings.Add(new TutorBooking { Id = 632, TutorProfileId = 631, StudentUserId = Student, PriceXaf = 10000, Mode = "in_person",
                 Status = "completed", PaymentStatus = "completed", EscrowReleasedAt = DateTime.UtcNow, SessionDate = new DateOnly(2026, 9, 30) });
             await db.SaveChangesAsync();
             await wallet.SyncTutorBookingAsync(632);

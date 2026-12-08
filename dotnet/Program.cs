@@ -526,6 +526,8 @@ builder.Services.AddScoped<ITutorProfileService, TutorProfileService>();
 builder.Services.AddScoped<ITutorRecommendationService, TutorRecommendationService>();
 builder.Services.AddScoped<IAssignmentService, AssignmentService>();
 builder.Services.AddScoped<ITeachingSessionService, TeachingSessionService>();
+// Lot 3 étape 12 : frais de session de prépa.
+builder.Services.AddScoped<IPrepaFeeService, PrepaFeeService>();
 builder.Services.AddScoped<ITutorRefundService, TutorRefundService>();
 builder.Services.AddScoped<ITutorBookingService, TutorBookingService>();
 // Lot 9.3 : attribution d'un tuteur par un parent ou une institution.
@@ -680,6 +682,7 @@ builder.Services.AddHostedService<PaymentReconciliationService>();
 builder.Services.AddHostedService<PaymentExpirationService>();
 builder.Services.AddHostedService<TutorBookingLifecycleService>();
 builder.Services.AddHostedService<TutorEngagementLifecycleService>();
+builder.Services.AddHostedService<PrepaFeeMaintenanceService>();
 builder.Services.AddHostedService<TutorVerificationMaintenanceService>();
 builder.Services.AddHostedService<ScheduledMessageDeliveryService>();
 
