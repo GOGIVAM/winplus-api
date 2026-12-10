@@ -64,6 +64,14 @@ public static class AiUsagePolicy
     public const int WeekDays = 7;
     public const int ReplayWindowMinutes = 15;
     public const int ProvisionalTokensPerMessage = 1_000;
+    /// <summary>Coût moyen observé d'un quiz WinAI (consigne + 10 questions
+    /// corrigées). Sert seulement à traduire le budget en « nombre de quiz »
+    /// pour l'élève ; le décompte réel reste au jeton près.</summary>
+    public const int TokensPerQuizEstimate = 4_000;
+
+    /// <summary>Nombre de quiz qu'un budget permet (null si la fenêtre n'a pas de limite).</summary>
+    public static int? QuizzesFor(long tokens, bool hasLimit) =>
+        hasLimit ? (int)Math.Max(0, tokens / TokensPerQuizEstimate) : null;
     public const int CharsPerTokenEstimate = 4;
     // END POLICY_CONSTANTS
 
