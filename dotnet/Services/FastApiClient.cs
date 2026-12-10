@@ -381,8 +381,16 @@ public class FastApiClient : IFastApiClient
     /// <summary>
     /// POST request avec retry + circuit breaker
     /// </summary>
+    /// <summary>
+    /// Raison du dernier échec de PostAsync dans cette requête (service scoped) :
+    /// « circuit », « timeout », « http:422 », « network »  null si réussi.
+    /// Sert à dire à l'utilisateur POURQUOI la génération n'a pas abouti.
+    /// </summary>
+    private string? _lastPostFailure;
+
     public async Task<T?> PostAsync<T>(string endpoint, object data, JsonSerializerOptions? jsonOptions = null) where T : class
     {
+        _lastPostFailure = null;
         try
         {
             return await _circuitBreakerPolicy.ExecuteAsync(async () =>
@@ -411,15 +419,39 @@ public class FastApiClient : IFastApiClient
         }
         catch (BrokenCircuitException ex)
         {
+            _lastPostFailure = "circuit";
             _logger.LogError(ex, " Circuit ouvert: FastApi API indisponible pour {Endpoint}", endpoint);
             return null;
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, " Erreur POST FastApi API {Endpoint}", endpoint);
+            _lastPostFailure = ex switch
+            {
+                TaskCanceledException or TimeoutException or Polly.Timeout.TimeoutRejectedException => "timeout",
+                HttpRequestException { StatusCode: { } code } => $"http:{(int)code}",
+                HttpRequestException => "network",
+                _ => "other",
+            };
+            _logger.LogError(ex, " Erreur POST FastApi API {Endpoint} ({Failure})", endpoint, _lastPostFailure);
             return null;
         }
     }
+
+    /// <summary>
+    /// Phrase à montrer à l'élève quand la génération d'un quiz n'aboutit pas,
+    /// selon la raison réelle de l'échec (jamais un message générique).
+    /// </summary>
+    private static string QuizFailureMessage(string? failure) => failure switch
+    {
+        "circuit" => "WinAI est surchargé en ce moment, après plusieurs échecs d'affilée. Réessaie dans une minute.",
+        "timeout" => "WinAI a mis trop de temps à écrire ton quiz. Réessaie, ou choisis un sujet plus précis.",
+        "network" => "Le service WinAI ne répond pas (connexion impossible). Réessaie dans un instant.",
+        "http:401" or "http:403" => "Le service WinAI a refusé la demande (problème de configuration de notre côté). Réessaie plus tard ; l'équipe est prévenue par les journaux.",
+        "http:422" or "empty" => "WinAI n'a pas réussi à écrire des questions valides sur ce sujet. Réessaie, ou change de sujet ou de matière.",
+        "http:429" => "WinAI reçoit trop de demandes en ce moment. Réessaie dans une minute.",
+        { } f when f.StartsWith("http:5") => "Le service WinAI a rencontré une erreur en écrivant ton quiz. Réessaie dans un instant.",
+        _ => "La génération du quiz a échoué pour une raison inattendue. Réessaie dans un instant.",
+    };
 
     /// <summary>
     /// Vérifier si FastApi API est disponible
@@ -526,6 +558,7 @@ public class FastApiClient : IFastApiClient
 
     public async Task<SubjectQuizGenerationResult?> GenerateSubjectQuizAsync(int userId, string? subject, string? topic, string? level, string? contextHint, string? difficulty = null, List<string>? recentQuestionTexts = null, GenerationSources? sources = null)
     {
+        string failure;
         try
         {
             _logger.LogInformation("Génération d'un quiz d'entraînement IA pour l'utilisateur {UserId} en {Subject}", userId, subject ?? "(matière à choisir par l'IA)");
@@ -537,17 +570,19 @@ public class FastApiClient : IFastApiClient
 
             if (result == null || !result.Success || result.Data?.Questions == null || result.Data.Questions.Count == 0)
             {
-                _logger.LogWarning("Génération de quiz d'entraînement échouée pour l'utilisateur {UserId} : {Error}", userId, result?.Error);
-                return null;
+                failure = result == null ? (_lastPostFailure ?? "other") : "empty";
+                _logger.LogWarning("Génération de quiz d'entraînement échouée pour l'utilisateur {UserId} : {Failure} {Error}", userId, failure, result?.Error);
             }
-
-            return new SubjectQuizGenerationResult { Subject = result.Data.Subject, Difficulty = result.Data.Difficulty, Questions = result.Data.Questions };
+            else
+                return new SubjectQuizGenerationResult { Subject = result.Data.Subject, Difficulty = result.Data.Difficulty, Questions = result.Data.Questions };
         }
         catch (Exception ex)
         {
+            failure = "other";
             _logger.LogError(ex, "Erreur lors de la génération du quiz d'entraînement pour l'utilisateur {UserId}", userId);
-            return null;
         }
+        // Le contrôleur renvoie ce message tel quel (503) : l'élève lit la vraie raison.
+        throw new InvalidOperationException(QuizFailureMessage(failure));
     }
 
     public async Task<GeneratedRevisionContentDto?> GenerateRevisionContentAsync(int userId, string? subject, string? topic, string? level = null, string? contextHint = null, string? difficulty = null, GenerationSources? sources = null)

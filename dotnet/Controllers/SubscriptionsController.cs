@@ -133,6 +133,20 @@ public class SubscriptionsController : ControllerBase
                 aiLimitResetsAt = limitResetsAt,
                 aiUsageResetAt = limitResetsAt,
                 aiLimitMessage = limitReached is AiLimitKind kind ? AiUsagePolicy.LimitMessage(kind, limitResetsAt) : null,
+                // Quiz WinAI exprimés en nombre (estimation à partir du budget,
+                // jamais de jetons montrés) : par session de 5 h, par semaine,
+                // et ce qu'il reste maintenant (la plus petite des deux fenêtres).
+                aiQuizzes = ai is null || ai.UsageUnavailable ? null : new
+                {
+                    perSession = AiUsagePolicy.QuizzesFor(ai.Session.Limit, ai.Session.Limit > 0),
+                    perWeek = AiUsagePolicy.QuizzesFor(ai.Week.Limit, ai.Week.Limit > 0),
+                    left = ai.Week.Limit > 0 || ai.Session.Limit > 0
+                        ? AiUsagePolicy.QuizzesFor(Math.Min(
+                            ai.Session.Limit > 0 ? ai.Session.Limit - ai.Session.Used : long.MaxValue,
+                            ai.Week.Limit > 0 ? ai.Week.Limit - ai.Week.Used : long.MaxValue), true)
+                        : null,
+                    resetsAt = limitResetsAt,
+                },
             });
         }
         catch (Exception ex)

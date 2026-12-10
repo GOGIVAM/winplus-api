@@ -144,6 +144,15 @@ public class AiFeatureGate : IAiFeatureGate
     {
         if (!ticket.Allowed) return;
         var observed = Math.Max(observedTokens, 0) + _fastApi.ConsumeWinAiTokens();
+        // Rien n'a été rendu à l'utilisateur (génération échouée, réponse vide,
+        // erreur du service) : on ne lui décompte rien, même si le modèle a
+        // consommé des jetons. Sans cela, un quiz raté (503) épuisait le quota
+        // et l'essai suivant était refusé en 402 « limite atteinte ».
+        if (!served)
+        {
+            await _quota.ReleaseReservationAsync(ticket.UserId, ticket.Decision.ReservationId, ticket.Decision.AttemptId, CancellationToken.None);
+            return;
+        }
         if (observed > 0)
             await _quota.FinalizeUsageAsync(ticket.UserId, ticket.Decision.ReservationId, observed, CancellationToken.None);
         else if (served && estimatedTokens > 0)
