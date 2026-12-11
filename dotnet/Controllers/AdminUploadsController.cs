@@ -54,8 +54,11 @@ public class AdminUploadsController : ControllerBase
     private static readonly string[] AllowedExtensions =
     {
         ".pdf", ".doc", ".docx", ".ppt", ".pptx", ".zip",
+        // Livres : l'écran de mise en ligne propose EPUB et MOBI, refusés ici jusqu'au 11/12/2026.
+        ".epub", ".mobi",
         ".jpg", ".jpeg", ".png", ".webp",
-        ".mp4", ".webm", ".mov", ".m4v", ".mp3", ".m4a",
+        // Vidéos : AVI et MKV sont proposés par l'écran de mise en ligne.
+        ".mp4", ".webm", ".mov", ".m4v", ".avi", ".mkv", ".mp3", ".m4a",
     };
 
     public AdminUploadsController(IStorageService storage, ILogger<AdminUploadsController> logger)
