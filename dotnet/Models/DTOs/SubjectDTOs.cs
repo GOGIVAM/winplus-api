@@ -52,6 +52,21 @@ public class SubjectCreateRequest
     /// </summary>
     [Range(0, 100_000_000)]
     public decimal Price { get; set; }
+
+    /// <summary>
+    /// Type choisi dans le parcours de publication du professeur (« epreuve », « correction »,
+    /// « livre », « pack »). 11/12/2026 : il était envoyé mais ignoré, si bien qu'une épreuve de
+    /// professeur n'avait pas d'Exam et ne se distinguait pas d'un livre dans le catalogue.
+    /// </summary>
+    [StringLength(30)]
+    public string? Type { get; set; }
+
+    /// <summary>Année, en texte : le parcours professeur l'envoie sous forme de chaîne (« 2026 », parfois vide).</summary>
+    [StringLength(10)]
+    public string? Year { get; set; }
+
+    [StringLength(30)]
+    public string? Difficulty { get; set; }
 }
 
 /// <summary>

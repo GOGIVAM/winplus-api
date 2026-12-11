@@ -630,6 +630,9 @@ public class AdminController : ControllerBase
             // à vie même après publication.
             await _db.CourseContents.Where(cc => cc.SubjectId == id)
                 .ExecuteUpdateAsync(s => s.SetProperty(cc => cc.Status, "published").SetProperty(cc => cc.UpdatedAt, DateTime.UtcNow));
+            // L'épreuve créée avec un contenu de professeur reste masquée jusqu'à cette validation.
+            await _db.Exams.Where(e => e.SubjectId == id && !e.IsDeleted && !e.IsPublished)
+                .ExecuteUpdateAsync(s => s.SetProperty(e => e.IsPublished, true).SetProperty(e => e.UpdatedAt, DateTime.UtcNow));
             this.AuditAdd(_audit, Backend.Models.Entities.AdminAuditActions.ContentApproved, "Subject", id, subject.Title,
                 new { isPublished = false }, new { isPublished = true });
             await _db.SaveChangesAsync();
@@ -709,6 +712,8 @@ public class AdminController : ControllerBase
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.IsPublished, true).SetProperty(x => x.UpdatedAt, now));
             await _db.CourseContents.Where(cc => stillPendingIds.Contains(cc.SubjectId))
                 .ExecuteUpdateAsync(s => s.SetProperty(cc => cc.Status, "published").SetProperty(cc => cc.UpdatedAt, now));
+            await _db.Exams.Where(e => e.SubjectId != null && stillPendingIds.Contains(e.SubjectId.Value) && !e.IsDeleted && !e.IsPublished)
+                .ExecuteUpdateAsync(s => s.SetProperty(e => e.IsPublished, true).SetProperty(e => e.UpdatedAt, DateTime.UtcNow));
 
             var skipped = request.Ids.Except(stillPendingIds).ToList();
             if (stillPendingIds.Count > 0)
