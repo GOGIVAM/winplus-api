@@ -565,6 +565,19 @@ public class AdminController : ControllerBase
                 .Select(g => new { SubjectId = g.Key, Url = g.First().DocumentUrl })
                 .ToDictionaryAsync(x => x.SubjectId, x => x.Url);
 
+            // Type réel (11/12/2026) : il était codé en dur à "epreuve", si bien qu'un livre ou une
+            // vidéo enregistré depuis la mise en ligne apparaissait comme « Épreuve » au moment de le
+            // publier. Même règle que le catalogue admin : épreuve s'il a un Exam, sinon vidéo, sinon livre.
+            var examSubjectIds = (await _db.Exams.AsNoTracking()
+                .Where(e => e.SubjectId != null && subjectIds.Contains(e.SubjectId.Value) && !e.IsDeleted)
+                .Select(e => e.SubjectId!.Value).Distinct().ToListAsync()).ToHashSet();
+            var videoSubjectIds = (await _db.CourseContents.AsNoTracking()
+                .Where(cc => subjectIds.Contains(cc.SubjectId) && cc.VideoUrl != null)
+                .Select(cc => cc.SubjectId).Distinct().ToListAsync()).ToHashSet();
+            string KindOf(int sid) => examSubjectIds.Contains(sid) ? "epreuve"
+                : videoSubjectIds.Contains(sid) ? "video"
+                : docUrls.ContainsKey(sid) ? "livre" : "epreuve";
+
             var authorIds = subjectList.Where(s => s.AuthorUserId.HasValue).Select(s => s.AuthorUserId!.Value).Distinct().ToList();
             var authorNames = await _db.Users.AsNoTracking()
                 .Where(u => authorIds.Contains(u.Id))
@@ -574,7 +587,7 @@ public class AdminController : ControllerBase
             {
                 id           = s.Id,
                 title        = s.Title,
-                type         = "epreuve",
+                type         = KindOf(s.Id),
                 subject      = s.Category,
                 // Était codé en dur à "Admin" pour tout le monde, quel que
                 // soit l'auteur réel (AuthorUserId) : l'admin ne pouvait pas
