@@ -1277,6 +1277,43 @@ public class AdminController : ControllerBase
         }
     }
 
+    public record SubjectPdfUrlRequest(string Url);
+
+    /// <summary>
+    /// POST /admin/subjects/{id}/pdf-url : remplace le PDF d'un sujet par un fichier
+    /// déjà envoyé sur S3 (envoi en plusieurs parties, /admin/uploads/*). Les gros
+    /// PDF ne passent plus par l'API, plafonnée à 32 Mo par requête (11/12/2026 :
+    /// les admins ne pouvaient pas remplacer un PDF de plus de 32 Mo).
+    /// </summary>
+    [HttpPost("subjects/{id}/pdf-url")]
+    public async Task<IActionResult> SetSubjectPdfUrl(int id, [FromBody] SubjectPdfUrlRequest body)
+    {
+        var url = body?.Url?.Trim();
+        if (string.IsNullOrEmpty(url))
+            return BadRequest(new { error = "URL du fichier requise" });
+        // Seulement un fichier de notre propre stockage, jamais une adresse extérieure.
+        if (!url.StartsWith(_storage.PublicUrl(""), StringComparison.OrdinalIgnoreCase)
+            || !url.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
+            return BadRequest(new { error = "Le fichier doit être un PDF envoyé sur le stockage WinPlus" });
+
+        var exam = await _db.Exams.FirstOrDefaultAsync(e => e.SubjectId == id && !e.IsDeleted);
+        if (exam == null)
+            return NotFound(new { error = "Aucun examen trouvé pour ce sujet" });
+
+        exam.DocumentUrl = url;
+        await _db.SaveChangesAsync();
+        _fastApi.QueueRagIngestion(
+            docId: $"examdoc_{exam.Id}",
+            title: exam.Title,
+            fileUrl: url,
+            authorizationHeader: Request.Headers["Authorization"].ToString(),
+            category: exam.Category,
+            subjectId: exam.SubjectId);
+        await this.AuditAsync(_audit, Backend.Models.Entities.AdminAuditActions.ExamPdfReplaced, "Subject", id, exam.Title,
+            after: new { examId = exam.Id });
+        return Ok(new { data = new { examId = exam.Id, documentUrl = url }, success = true });
+    }
+
     // ── WinAI proxy endpoints ─────────────────────────────────────────────────
 
     [HttpPost("winai/anomaly-detection")]
