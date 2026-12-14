@@ -225,5 +225,16 @@ public static partial class ApiMessageCatalog
         Add("visio.presence_invalid", "Signal de présence invalide.", "Invalid presence signal.");
         Add("visio.presence_closed", "La salle est fermée : présence non comptée.", "The room is closed: presence not counted.");
         Add("visio.storage_unavailable", "Stockage indisponible pour l'instant. Réessayez dans quelques minutes.", "Storage is unavailable right now. Try again in a few minutes.");
+
+        // Suivi de l'enfant par le parent : demandes de rapport au tuteur (14/12/2026)
+        Add("parent_follow.tutor_not_found", "Tuteur introuvable.", "Tutor not found.");
+        Add("parent_follow.tutor_not_following", "Ce tuteur ne suit pas votre enfant.", "This tutor does not follow your child.");
+        Add("parent_follow.message_too_long", "Message trop long (1000 caractères au plus).", "Message too long (1000 characters at most).");
+        Add("parent_follow.already_pending", "Une demande de rapport est déjà en attente auprès de ce tuteur.", "A report request is already pending with this tutor.");
+        Add("parent_follow.request_not_found", "Demande introuvable.", "Request not found.");
+        Add("parent_follow.already_answered", "Cette demande a déjà reçu une réponse.", "This request has already been answered.");
+        Add("parent_follow.report_too_short", "Le rapport doit faire au moins 30 caractères.", "The report must be at least 30 characters long.");
+        Add("parent_follow.report_too_long", "Rapport trop long (8000 caractères au plus).", "Report too long (8000 characters at most).");
+        Add("parent_follow.decline_reason_required", "Indiquez au parent pourquoi vous ne pouvez pas faire ce rapport.", "Tell the parent why you cannot write this report.");
     }
 }
