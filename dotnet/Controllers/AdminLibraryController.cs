@@ -98,6 +98,8 @@ public class AdminLibraryController : ControllerBase
         public string? DocumentUrl { get; set; }
         public string? VideoUrl { get; set; }
         public string? ThumbnailUrl { get; set; }
+        /// <summary>Classe(s) visée(s), ex. « 3ème » ou « Terminale C » (11/12/2026 : n'était pas enregistrée).</summary>
+        public string? Level { get; set; }
         public int? DurationMinutes { get; set; }
         public bool? IsPublished { get; set; }
     }
@@ -120,6 +122,7 @@ public class AdminLibraryController : ControllerBase
                 Title        = Backend.Utils.ContentTitles.Clean(dto.Title!),
                 Description  = dto.Description?.Trim(),
                 Category     = dto.Category?.Trim(),
+                Level        = string.IsNullOrWhiteSpace(dto.Level) ? null : dto.Level.Trim(),
                 Language     = ContentSourceLanguage.Normalize(dto.Language),
                 Price        = dto.Price ?? 0m,
                 ThumbnailUrl = dto.ThumbnailUrl?.Trim(),
@@ -183,6 +186,7 @@ public class AdminLibraryController : ControllerBase
         if (dto.Title        != null) subject.Title        = dto.Title.Trim();
         if (dto.Description  != null) subject.Description  = dto.Description.Trim();
         if (dto.Category     != null) subject.Category     = dto.Category.Trim();
+        if (dto.Level        != null) subject.Level        = string.IsNullOrWhiteSpace(dto.Level) ? null : dto.Level.Trim();
         if (dto.Price        != null) subject.Price        = dto.Price.Value;
         if (dto.ThumbnailUrl != null) subject.ThumbnailUrl = dto.ThumbnailUrl.Trim();
         if (dto.IsPublished  != null) subject.IsPublished  = dto.IsPublished.Value;

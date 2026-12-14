@@ -30,6 +30,8 @@ public static partial class ApiMessageCatalog
         Add("admin.file_max_50mb", "Le fichier dépasse la limite de 50 Mo.", "The file exceeds the 50 MB limit.");
         Add("admin.pdf_only", "Seuls les fichiers PDF sont acceptés.", "Only PDF files are accepted.");
         Add("admin.no_exam_for_subject", "Aucun examen trouvé pour ce sujet.", "No exam found for this subject.");
+        Add("admin.file_url_required", "URL du fichier requise.", "File URL is required.");
+        Add("admin.pdf_from_storage_only", "Le fichier doit être un PDF envoyé sur le stockage WinPlus.", "The file must be a PDF uploaded to WinPlus storage.");
         Add("admin.insights_timeout", "La génération d'insights a pris trop de temps. Réessayez dans quelques instants.",
             "Generating insights took too long. Try again in a few moments.");
         Add("admin.title_empty", "Le titre ne peut pas être vide.", "The title cannot be empty.");

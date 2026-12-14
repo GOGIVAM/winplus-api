@@ -90,7 +90,23 @@ public class SubjectsController : ControllerBase
             .ToDictionary(e => e.SubjectId!.Value);
     }
 
-    private static object ProjectSubject(Subject s, Exam? exam, bool isAuthorVerified = false) => new
+    /// <summary>
+    /// Matières qui portent une vidéo (contenus de la bibliothèque) : sert à donner le
+    /// type réel d'un contenu sans épreuve (livre ou vidéo), voir <see cref="KindOf"/>.
+    /// </summary>
+    private async Task<HashSet<int>> GetVideoSubjectIdsAsync(IEnumerable<int> subjectIds)
+    {
+        var ids = subjectIds.Distinct().ToList();
+        if (ids.Count == 0) return new HashSet<int>();
+        return (await _context.CourseContents.AsNoTracking()
+            .Where(cc => ids.Contains(cc.SubjectId) && cc.VideoUrl != null)
+            .Select(cc => cc.SubjectId).Distinct().ToListAsync()).ToHashSet();
+    }
+
+    /// <summary>Type du contenu (11/12/2026) : épreuve s'il a un Exam, sinon vidéo, sinon livre.</summary>
+    private static string KindOf(Exam? exam, bool hasVideo) => exam != null ? "epreuve" : hasVideo ? "video" : "livre";
+
+    private static object ProjectSubject(Subject s, Exam? exam, bool isAuthorVerified = false, bool hasVideo = false) => new
     {
         id = s.Id,
         publicId = s.PublicId, // plan UUID, lot 1 : identifiant à utiliser dans les liens
@@ -118,7 +134,10 @@ public class SubjectsController : ControllerBase
         // précise évaluer derrière ce Subject.
         examId = exam?.Id,
         examType = exam?.ExamType,
-        level = exam?.Level,
+        // Livre ou vidéo : pas d'épreuve, la classe vient de la matière (avant : null, et le
+        // catalogue affichait « BEPC » sur tous les livres).
+        contentKind = KindOf(exam, hasVideo),
+        level = exam?.Level ?? s.Level,
         // Niveau(x) de classe ciblé(s) par LA MATIÈRE elle-même (Subject.Level,
         // taggée en admin), distinct de `level` ci-dessus qui vient de l'Exam
         // (ex: "Terminale C" pour cette épreuve précise). Sert au sélecteur
@@ -199,6 +218,7 @@ public class SubjectsController : ControllerBase
         [FromQuery] string? contentLanguage = null,
         [FromQuery] string? country = null,
         [FromQuery] string? level = null,
+        [FromQuery] string? kind = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         [FromQuery] string sortBy = "createdAt",
@@ -270,6 +290,23 @@ public class SubjectsController : ControllerBase
                 query = query.Where(s => s.Country == wantedCountry);
             }
 
+            // Type de contenu (11/12/2026) : « epreuve », « livre » ou « video » (même règle que KindOf).
+            switch (kind?.Trim().ToLowerInvariant())
+            {
+                case "epreuve":
+                    query = query.Where(s => _context.Exams.Any(e => e.SubjectId == s.Id && !e.IsDeleted));
+                    break;
+                case "video":
+                    query = query.Where(s => !_context.Exams.Any(e => e.SubjectId == s.Id && !e.IsDeleted)
+                        && _context.CourseContents.Any(c => c.SubjectId == s.Id && c.VideoUrl != null));
+                    break;
+                case "livre":
+                    query = query.Where(s => !_context.Exams.Any(e => e.SubjectId == s.Id && !e.IsDeleted)
+                        && !_context.CourseContents.Any(c => c.SubjectId == s.Id && c.VideoUrl != null)
+                        && _context.CourseContents.Any(c => c.SubjectId == s.Id && c.DocumentUrl != null));
+                    break;
+            }
+
             var totalCount = await query.CountAsync();
 
             var isAscending = sortOrder.ToLower() != "desc";
@@ -289,8 +326,9 @@ public class SubjectsController : ControllerBase
             var subjects = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
             var examMap = await GetPrimaryExamsAsync(subjects.Select(s => s.Id));
             var verifiedAuthorIds = await GetVerifiedAuthorIdsAsync(subjects.Select(s => s.AuthorUserId));
+            var videoIds = await GetVideoSubjectIdsAsync(subjects.Select(s => s.Id));
             var projected = subjects.Select(s => ProjectSubject(s, examMap.GetValueOrDefault(s.Id),
-                s.AuthorUserId.HasValue && verifiedAuthorIds.Contains(s.AuthorUserId.Value))).ToList();
+                s.AuthorUserId.HasValue && verifiedAuthorIds.Contains(s.AuthorUserId.Value), videoIds.Contains(s.Id))).ToList();
             var response = new PaginationResponse<object>(projected, totalCount, page, pageSize);
             return Ok(response);
         }
@@ -369,7 +407,7 @@ public class SubjectsController : ControllerBase
             ).Distinct().CountAsync();
 
             var projected = System.Text.Json.Nodes.JsonNode.Parse(
-                System.Text.Json.JsonSerializer.Serialize(ProjectSubject(subject, examMap.GetValueOrDefault(id), isAuthorVerified)))!.AsObject();
+                System.Text.Json.JsonSerializer.Serialize(ProjectSubject(subject, examMap.GetValueOrDefault(id), isAuthorVerified, (await GetVideoSubjectIdsAsync(new[] { id })).Contains(id))))!.AsObject();
             projected["usedByTeachersCount"] = usedByTeachersCount;
 
             // "Assigné par [Nom]" (US-CLA-04) : affiché uniquement si l'élève
@@ -455,6 +493,32 @@ public class SubjectsController : ControllerBase
             }
 
             var created = await _subjectService.CreateSubjectAsync(subject);
+
+            // Épreuve ou corrigé publié par un professeur : on crée l'Exam rattaché, comme le fait
+            // la mise en ligne admin. C'est lui qui fait d'un contenu une épreuve dans le catalogue
+            // (contentKind) ; sans lui, l'épreuve passait pour un livre. Non publié tant que
+            // l'administrateur n'a pas validé le contenu (ApproveSubject le publie).
+            var kind = request.Type?.Trim().ToLowerInvariant();
+            if (kind is "epreuve" or "correction")
+            {
+                _context.Exams.Add(new Exam
+                {
+                    Title = created.Title,
+                    Description = created.Description,
+                    ExamType = string.Empty,
+                    Category = created.Category ?? string.Empty,
+                    Year = int.TryParse(request.Year, out var y) && y is >= 1900 and <= 2100 ? y : 0,
+                    Level = created.Level,
+                    Difficulty = request.Difficulty,
+                    DocumentUrl = kind == "epreuve" ? created.DocumentUrl : null,
+                    CorrectionUrl = kind == "correction" ? created.DocumentUrl : null,
+                    Language = created.Language,
+                    SubjectId = created.Id,
+                    IsPublished = false,
+                    CreatedAt = DateTime.UtcNow,
+                });
+                await _context.SaveChangesAsync();
+            }
 
             // Pont manquant trouvé en production : "Mes contenus" côté
             // professeur (TeacherContentController.GetMine/GetStats) lit

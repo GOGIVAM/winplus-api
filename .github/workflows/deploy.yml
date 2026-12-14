@@ -59,7 +59,13 @@ jobs:
         run: |
           install -m 700 -d ~/.ssh
           printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
-          ssh-keyscan -T 15 56.228.79.206 >> ~/.ssh/known_hosts 2>/dev/null
+          # Empreinte du serveur, avec 3 essais : un serveur lent a repondre faisait echouer
+          # l'etape sans aucun message (« exit code 1 » seul, 14/12/2026).
+          for i in 1 2 3; do
+            if ssh-keyscan -T 30 56.228.79.206 >> ~/.ssh/known_hosts 2>/dev/null && [ -s ~/.ssh/known_hosts ]; then break; fi
+            if [ "$i" = 3 ]; then echo "::error::Le serveur 56.228.79.206 ne repond pas en SSH (ssh-keyscan, 3 essais). Reessayez dans quelques minutes."; exit 1; fi
+            echo "ssh-keyscan sans reponse, nouvel essai dans 10 s ($i/3)"; sleep 10
+          done
           S="/tmp/winplus-deploy-${GITHUB_RUN_ID}-${GITHUB_JOB}.sh"
           ssh -i ~/.ssh/deploy -o BatchMode=yes ubuntu@56.228.79.206 "cat > $S" <<'REMOTE'
             set -e
