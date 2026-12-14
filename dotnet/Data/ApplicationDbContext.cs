@@ -2088,6 +2088,7 @@ modelBuilder.Entity<Exam>(entity =>
         OnModelCreatingClassTimetable(modelBuilder);
         OnModelCreatingCurriculum(modelBuilder);
         OnModelCreatingVisio(modelBuilder);
+        OnModelCreatingParentFollow(modelBuilder);
         OnModelCreatingWinAiSources(modelBuilder);
         OnModelCreatingContactMessages(modelBuilder);
         OnModelCreatingWinAiProductions(modelBuilder);
