@@ -136,6 +136,7 @@ public static partial class ApiMessageCatalog
         Add("subject.login_required", "Veuillez vous connecter pour accéder à ce document.", "Please log in to open this document.");
         Add("subject.answer_key_not_ready", "Le corrigé n'est pas encore disponible pour cette épreuve.", "The answer key is not available yet for this exam paper.");
         Add("subject.file_not_ready", "Le fichier n'est pas encore disponible pour ce contenu.", "The file is not available yet for this content.");
+        Add("subject.file_missing", "Ce document n'est pas disponible pour le moment.", "This document is not available at the moment.");
         Add("subject.too_short_for_preview", "Ce document est trop court pour un aperçu. Achetez-le ou abonnez-vous pour le lire.",
             "This document is too short for a preview. Buy it or subscribe to read it.");
         Add("subject.download_closed", "Le téléchargement des épreuves, corrigés et livres n'est plus disponible. Ouvrez le document dans la visionneuse de l'application.",
