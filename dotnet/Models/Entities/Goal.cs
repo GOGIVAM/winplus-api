@@ -46,6 +46,12 @@ public class Goal
     public int? ProposedByUserId { get; set; }
 
     public DateTime TargetDate { get; set; }
+
+    /// <summary>Objectif lié à une formation en ligne (14/12/2026) : progression calculée sur ses leçons.</summary>
+    public int? CourseId { get; set; }
+    /// <summary>Chapitre visé dans la formation ; null = toute la formation.</summary>
+    public int? CourseSectionId { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? CompletedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
