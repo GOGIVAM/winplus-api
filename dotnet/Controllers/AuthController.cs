@@ -529,7 +529,8 @@ public class AuthController : ControllerBase
                 Message = result.Message,
                 IsVerified = true,
                 AccessToken = result.AccessToken,
-                RefreshToken = HandOverRefreshToken(result.RefreshToken, request.UseCookie, persistent: false),
+                // Comme les meilleures applications : un compte qui vient d'être créé reste connecté (session renouvelée à chaque visite).
+                RefreshToken = HandOverRefreshToken(result.RefreshToken, request.UseCookie, persistent: true),
                 User = result.User
             });
         }
