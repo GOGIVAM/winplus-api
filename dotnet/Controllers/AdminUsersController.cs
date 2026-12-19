@@ -1677,6 +1677,87 @@ public class AdminUsersController : ControllerBase
         return Ok(payments);
     }
 
+    // ── Achats ──────────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Achats du compte, article par article (19/12/2026) : chaque commande, payée ou non, avec
+    /// le titre exact et le numéro de fiche de chaque épreuve ou formation, même si la fiche a
+    /// été supprimée depuis, et si le compte y a accès aujourd'hui. L'onglet Paiements ne montrait
+    /// qu'un libellé de paiement, sans dire quelle épreuve avait été achetée.
+    /// </summary>
+    [HttpGet("{id:entityref}/purchases")]
+    public async Task<IActionResult> Purchases([FromRoute(Name = "id")] string idRef)
+    {
+        if (!EntityRef.TryParse(idRef, out var reference)
+            || await _db.Users.IgnoreQueryFilters().ResolveIdAsync(reference) is not { } id)
+            return NotFound();
+
+        var orders = await _db.Orders.IgnoreQueryFilters().AsNoTracking()
+            .Where(o => o.UserId == id && !o.IsDeleted)
+            .OrderByDescending(o => o.CreatedAt)
+            .Take(200)
+            .Select(o => new
+            {
+                id = o.Id,
+                orderNumber = o.OrderNumber,
+                status = o.Status.ToLower(),
+                totalAmount = o.TotalAmount,
+                paymentMethod = o.PaymentMethod,
+                createdAt = o.CreatedAt,
+                completedAt = o.CompletedDate,
+                paymentStatus = o.Payments.OrderByDescending(p => p.CreatedAt).Select(p => p.Status).FirstOrDefault(),
+                paymentError = o.Payments.OrderByDescending(p => p.CreatedAt).Select(p => p.ErrorMessage).FirstOrDefault(),
+                items = o.Items.Select(i => new { i.Id, i.SubjectId, i.CourseId, i.Title, i.PriceAtPurchase }).ToList(),
+            })
+            .ToListAsync();
+
+        var subjectIds = orders.SelectMany(o => o.items).Where(i => i.CourseId == null && i.SubjectId != null)
+            .Select(i => i.SubjectId!.Value).Distinct().ToList();
+        var courseIds = orders.SelectMany(o => o.items).Where(i => i.CourseId != null)
+            .Select(i => i.CourseId!.Value).Distinct().ToList();
+        var subjects = await _db.Subjects.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => subjectIds.Contains(s.Id))
+            .Select(s => new { s.Id, s.Title, s.IsDeleted, s.IsPublished, s.Category, s.Level })
+            .ToDictionaryAsync(s => s.Id);
+        var courses = await _db.Courses.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => courseIds.Contains(c.Id))
+            .Select(c => new { c.Id, c.Title })
+            .ToDictionaryAsync(c => c.Id);
+        // Accès réel aujourd'hui : une commande payée (ou un accès remis) sur la fiche.
+        var ownedSubjects = (await _db.OrderItems.AsNoTracking()
+            .Where(oi => oi.SubjectId != null && subjectIds.Contains(oi.SubjectId.Value)
+                && oi.Order.UserId == id && PaidOrderStatus.All.Contains(oi.Order.Status.ToLower()))
+            .Select(oi => oi.SubjectId!.Value).Distinct().ToListAsync()).ToHashSet();
+
+        var data = orders.Select(o => new
+        {
+            o.id, o.orderNumber, o.status, paid = PaidOrderStatus.IsPaid(o.status), o.totalAmount, o.paymentMethod,
+            o.createdAt, o.completedAt, o.paymentStatus, o.paymentError,
+            items = o.items.Select(i =>
+            {
+                var isCourse = i.CourseId != null;
+                var s = !isCourse && i.SubjectId is { } sid && subjects.TryGetValue(sid, out var fs) ? fs : null;
+                var c = isCourse && courses.TryGetValue(i.CourseId!.Value, out var fc) ? fc : null;
+                return new
+                {
+                    id = i.Id,
+                    subjectId = isCourse ? null : i.SubjectId,
+                    courseId = i.CourseId,
+                    kind = isCourse ? "formation" : "contenu",
+                    category = s?.Category,
+                    level = s?.Level,
+                    title = (isCourse ? c?.Title : s?.Title) ?? i.Title,
+                    price = i.PriceAtPurchase,
+                    subjectDeleted = s?.IsDeleted ?? false,
+                    subjectPublished = s?.IsPublished ?? false,
+                    hasAccess = !isCourse && i.SubjectId is { } sid2 && ownedSubjects.Contains(sid2),
+                };
+            }).ToList(),
+        }).ToList();
+
+        return Ok(new { success = true, data });
+    }
+
     // ── Activité ────────────────────────────────────────────────────────────
 
     /// <summary>Journal condensé : connexions, commandes, paiements.</summary>
