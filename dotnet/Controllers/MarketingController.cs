@@ -31,6 +31,21 @@ public class AttributionController : ControllerBase
         await _attribution.RecordForUserAsync(User.GetUserId(), dto, HttpContext.RequestAborted);
         return NoContent();
     }
+
+    /// <summary>
+    /// Choix sur les cookies gardé sur le compte (19/12/2026) : le web le reprend quand le
+    /// navigateur a oublié le sien, pour ne pas redemander. 204 si le compte n'a rien choisi.
+    /// </summary>
+    [HttpGet("consent")]
+    public async Task<IActionResult> Consent([FromServices] Backend.Data.ApplicationDbContext db)
+    {
+        var id = User.GetUserId();
+        var c = await db.Users.AsNoTracking().Where(u => u.Id == id)
+            .Select(u => new { u.CookieConsentAnalytics, u.CookieConsentAds, u.CookieConsentAt })
+            .FirstOrDefaultAsync(HttpContext.RequestAborted);
+        if (c?.CookieConsentAt == null) return NoContent();
+        return Ok(new { analytics = c.CookieConsentAnalytics == true, ads = c.CookieConsentAds == true, decidedAt = c.CookieConsentAt });
+    }
 }
 
 /// <summary>
