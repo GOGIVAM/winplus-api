@@ -1303,6 +1303,14 @@ public class SubjectsController : ControllerBase
         {
             return StatusCode(403, new { error = "Ce document est trop court pour un aperçu. Achetez-le ou abonnez-vous pour le lire.", code = "preview_unavailable" });
         }
+        catch (Amazon.S3.AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            // 19/12/2026 : fichier absent du stockage (envois de septembre perdus avec l'ancien bucket).
+            // Avant : 500, et la visionneuse disait « vérifiez votre connexion », ce qui était faux.
+            // Maintenant : 404 explicite, et l'équipe le voit dans le journal pour renvoyer le PDF ou masquer la fiche.
+            _logger.LogWarning("Fichier absent du stockage : document {Kind} du sujet {SubjectId} ({Url})", docKind, id, doc?.StorageUrl);
+            return NotFound(new { error = "Ce document n'est pas disponible pour le moment.", code = "file_missing" });
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Erreur lors de la préparation du document {Kind} du sujet {SubjectId}", docKind, id);
