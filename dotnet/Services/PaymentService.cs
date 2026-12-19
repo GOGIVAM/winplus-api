@@ -289,7 +289,7 @@ public class PaymentService : IPaymentService
             // Lot 10.6 : dans la langue du compte (User.Locale).
             await _ntfy.PublishLocalizedAsync(_db,
                 topic: $"winplus-user-{payment.UserId}",
-                title: new("Paiement reçu ✓", "Payment received ✓"),
+                title: new("Paiement reçu", "Payment received"),
                 message: new($"Votre paiement de {payment.Amount} XAF a été confirmé.",
                              $"Your payment of {payment.Amount} XAF has been confirmed."),
                 priority: "high",
