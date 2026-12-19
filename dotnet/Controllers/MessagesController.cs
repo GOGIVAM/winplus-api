@@ -287,6 +287,19 @@ public class MessagesController : ControllerBase
             (b.TutorProfile!.UserId == userId2 && b.StudentUserId == userId1)))
             return true;
 
+        // 9. Parent ↔ tuteur de son enfant (suivi de l'enfant, 14/12/2026 : bouton « Message » de la
+        // carte du tuteur). Vaut dans les deux sens tant que le tuteur a une séance ou un accompagnement
+        // avec un enfant lié au parent, même si son profil a été désactivé depuis.
+        var childrenOf1 = _db.ParentStudentLinks.Where(l => l.ParentId == userId1 && l.Status == "accepted").Select(l => l.StudentId);
+        var childrenOf2 = _db.ParentStudentLinks.Where(l => l.ParentId == userId2 && l.Status == "accepted").Select(l => l.StudentId);
+        if (await _db.TutorBookings.AnyAsync(b =>
+                (b.TutorProfile!.UserId == userId2 && childrenOf1.Contains(b.StudentUserId)) ||
+                (b.TutorProfile!.UserId == userId1 && childrenOf2.Contains(b.StudentUserId))) ||
+            await _db.TutorEngagements.AnyAsync(e =>
+                (e.TutorProfile!.UserId == userId2 && childrenOf1.Contains(e.StudentUserId)) ||
+                (e.TutorProfile!.UserId == userId1 && childrenOf2.Contains(e.StudentUserId))))
+            return true;
+
         return false;
     }
 

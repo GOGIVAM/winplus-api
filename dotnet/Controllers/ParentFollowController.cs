@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Backend.Data;
 using Backend.Extensions;
 using Backend.Models.Entities;
+using Backend.Services;
 using Backend.Utils;
 
 namespace Backend.Controllers;
@@ -11,6 +12,8 @@ namespace Backend.Controllers;
 public record ParentReportRequestCreate(string TutorId, string? Message);
 public record ParentReportRequestAnswer(string? Content);
 public record ParentReportRequestDecline(string? Reason);
+public record ParentReportScheduleUpdate(string TutorId, int FrequencyDays);
+public record ParentCourseGoalCreate(int CourseId, int? SectionId, DateTime Deadline, string? Title);
 internal sealed record SessionData(Guid PublicId, int TutorProfileId, string? Subject, DateOnly SessionDate, TimeSpan StartTime,
     TimeSpan EndTime, string Mode, string Status, string? SummaryText);
 
@@ -31,11 +34,13 @@ public class ParentFollowController : ControllerBase
         { TutorEngagementStatuses.Active, TutorEngagementStatuses.Completed, TutorEngagementStatuses.PendingTutorApproval };
 
     private readonly ApplicationDbContext _db;
+    private readonly INtfyService _ntfy;
     private readonly ILogger<ParentFollowController> _logger;
 
-    public ParentFollowController(ApplicationDbContext db, ILogger<ParentFollowController> logger)
+    public ParentFollowController(ApplicationDbContext db, INtfyService ntfy, ILogger<ParentFollowController> logger)
     {
         _db = db;
+        _ntfy = ntfy;
         _logger = logger;
     }
 
@@ -103,6 +108,14 @@ public class ParentFollowController : ControllerBase
             .Select(a => new { a.QuizId, a.Score, a.Passed, a.CompletedAt, a.TimeSpentSeconds })
             .ToListAsync();
 
+        // Objectifs liés aux formations : progression recalculée (et objectif atteint clôturé) à la lecture.
+        var goals = await _db.Goals
+            .Where(g => g.UserId == child && g.CourseId != null && courseIds.Contains(g.CourseId.Value) && g.Status != GoalStatus.Cancelled)
+            .OrderByDescending(g => g.CreatedAt)
+            .ToListAsync();
+        var goalProgress = await CourseGoalProgress.SyncAsync(_db, goals);
+        var sectionTitles = lessons.GroupBy(l => l.SectionId).ToDictionary(g => g.Key, g => g.First().SectionTitle);
+
         var byLesson = progress.GroupBy(p => p.LessonId).ToDictionary(g => g.Key, g => g.OrderByDescending(p => p.UpdatedAt).First());
         var byQuiz = attempts.GroupBy(a => a.QuizId).ToDictionary(g => g.Key, g => g.ToList());
 
@@ -152,6 +165,21 @@ public class ParentFollowController : ControllerBase
                 quizzesPassed = quizRows.Count(l => l.quiz!.passed),
                 quizAverage = quizRows.Count > 0 ? Math.Round(quizRows.Average(l => (double)l.quiz!.bestScore)) : (double?)null,
                 nextLesson = next == null ? null : new { next.Id, next.Title, next.type },
+                // Quiz ratés au moins deux fois et jamais réussis : l'enfant bloque sur ces leçons.
+                struggling = quizRows.Where(l => !l.quiz!.passed && l.quiz.attempts >= 2)
+                    .Select(l => new { lessonId = l.Id, l.Title, l.quiz!.attempts, l.quiz.bestScore }).ToList(),
+                goals = goals.Where(g => g.CourseId == e.CourseId).Select(g =>
+                {
+                    goalProgress.TryGetValue(g.Id, out var gp);
+                    return new
+                    {
+                        g.Id, g.Title, g.Status, targetDate = g.TargetDate, g.CompletedAt,
+                        sectionId = g.CourseSectionId,
+                        sectionTitle = g.CourseSectionId is { } sid && sectionTitles.TryGetValue(sid, out var st) ? st : null,
+                        progressPercent = gp?.Percent ?? 0, lessonsDone = gp?.LessonsDone ?? 0, lessonsTotal = gp?.LessonsTotal ?? 0,
+                        proposedByParent = g.ProposedByUserId != null,
+                    };
+                }).ToList(),
                 sections = ls.GroupBy(l => new { l.SectionId, l.SectionTitle, l.SectionPosition })
                     .OrderBy(g => g.Key.SectionPosition)
                     .Select(g => new
@@ -181,7 +209,7 @@ public class ParentFollowController : ControllerBase
 
         var profiles = await _db.TutorProfiles.AsNoTracking()
             .Where(p => profileIds.Contains(p.Id))
-            .Select(p => new { p.Id, p.PublicId, p.UserId, p.Title, p.User!.FirstName, p.User.LastName, p.User.AvatarUrl })
+            .Select(p => new { p.Id, p.PublicId, p.UserId, UserRef = p.User!.PublicId, p.Title, p.User.FirstName, p.User.LastName, p.User.AvatarUrl })
             .ToListAsync();
 
         var sessions = await _db.TutorBookings.AsNoTracking()
@@ -198,6 +226,9 @@ public class ParentFollowController : ControllerBase
             .OrderByDescending(r => r.CreatedAt)
             .Select(r => new { r.Id, r.TutorUserId, r.Message, r.Status, r.CreatedAt, r.AnsweredAt, r.DeclineReason, r.ReportId })
             .ToListAsync();
+        var schedules = await _db.ParentReportSchedules.AsNoTracking()
+            .Where(s => s.ParentId == parentId && s.ChildId == child && tutorUserIds.Contains(s.TutorUserId))
+            .ToDictionaryAsync(s => s.TutorUserId, s => new { frequencyDays = s.FrequencyDays, nextRunAt = s.NextRunAt });
         var reportIds = requests.Where(r => r.ReportId != null).Select(r => r.ReportId!.Value).ToList();
         var reports = reportIds.Count == 0 ? new Dictionary<int, string?>() : await _db.ParentReports.AsNoTracking()
             .Where(r => reportIds.Contains(r.Id)).ToDictionaryAsync(r => r.Id, r => r.Content);
@@ -218,7 +249,7 @@ public class ParentFollowController : ControllerBase
             var hours = past.Where(s => s.Status == "completed").Sum(s => (s.EndTime - s.StartTime).TotalHours);
             return new
             {
-                id = p.PublicId, userId = p.UserId,
+                id = p.PublicId, userId = p.UserRef,
                 name = $"{p.FirstName} {p.LastName}".Trim(), avatarUrl = p.AvatarUrl, title = p.Title,
                 subjects = mine.Select(s => s.Subject).Concat(engagements.Where(e => e.TutorProfileId == p.Id).Select(e => e.Subject))
                     .Where(s => !string.IsNullOrWhiteSpace(s)).Distinct().ToList(),
@@ -229,6 +260,7 @@ public class ParentFollowController : ControllerBase
                 recent = past.Take(10).Select(s => Row(s)).ToList(),
                 engagements = engagements.Where(e => e.TutorProfileId == p.Id)
                     .Select(e => new { e.Subject, e.StartDate, e.EndDate, e.Weeks, e.Status, e.Mode }).ToList(),
+                schedule = schedules.TryGetValue(p.UserId, out var sch) ? sch : null,
                 requests = requests.Where(r => r.TutorUserId == p.UserId).Take(10).Select(r => new
                 {
                     r.Id, r.Message, r.Status, r.CreatedAt, r.AnsweredAt, r.DeclineReason,
@@ -290,6 +322,152 @@ public class ParentFollowController : ControllerBase
             request.Id, parentId, tutorUserId, child);
 
         return Ok(new { request.Id, request.Status, request.CreatedAt });
+    }
+
+    // ── Rapport régulier (parent) ───────────────────────────────────────────
+
+    /// <summary>Le parent choisit un rapport toutes les 2 semaines (14) ou chaque mois (30) ; 0 arrête.
+    /// La première demande part tout de suite si aucune n'est en attente.</summary>
+    [HttpPut("api/parent/children/{childId:entityref}/follow/report-schedule")]
+    [Authorize(Policy = "ParentOnly")]
+    public async Task<IActionResult> SetReportSchedule([FromRoute] string childId, [FromBody] ParentReportScheduleUpdate req)
+    {
+        if (await LinkedChildAsync(childId) is not { } child) return Forbid();
+        var parentId = User.GetUserId();
+        if (req.FrequencyDays != 0 && !ParentReportScheduleFrequencies.Allowed.Contains(req.FrequencyDays))
+            return BadRequest(new { error = "Fréquence non prise en charge (toutes les 2 semaines ou chaque mois)." });
+
+        if (await HttpContext.ResolveRefAsync(req.TutorId, db => db.TutorProfiles) is not { } profileId)
+            return NotFound(new { error = "Tuteur introuvable." });
+        if (!(await TutorProfileIdsForChildAsync(child)).Contains(profileId))
+            return StatusCode(403, new { error = "Ce tuteur ne suit pas votre enfant." });
+        var tutorUserId = await _db.TutorProfiles.Where(p => p.Id == profileId).Select(p => p.UserId).FirstAsync();
+
+        var schedule = await _db.ParentReportSchedules.FirstOrDefaultAsync(s =>
+            s.ParentId == parentId && s.ChildId == child && s.TutorUserId == tutorUserId);
+        if (req.FrequencyDays == 0)
+        {
+            if (schedule != null) { _db.ParentReportSchedules.Remove(schedule); await _db.SaveChangesAsync(); }
+            return Ok(new { schedule = (object?)null });
+        }
+
+        var now = DateTime.UtcNow;
+        if (schedule == null)
+        {
+            schedule = new ParentReportSchedule { ParentId = parentId, ChildId = child, TutorUserId = tutorUserId, FrequencyDays = req.FrequencyDays, NextRunAt = now };
+            _db.ParentReportSchedules.Add(schedule);
+        }
+        else
+        {
+            // Changer de fréquence recale la prochaine échéance sur la dernière demande envoyée.
+            schedule.NextRunAt = (schedule.LastRunAt ?? now).AddDays(req.FrequencyDays);
+            schedule.FrequencyDays = req.FrequencyDays;
+        }
+        await _db.SaveChangesAsync();
+        if (schedule.NextRunAt <= now)
+            await ParentCourseFollowService.RunScheduleAsync(_db, schedule, now, HttpContext.RequestAborted);
+
+        return Ok(new { schedule = new { frequencyDays = schedule.FrequencyDays, nextRunAt = schedule.NextRunAt } });
+    }
+
+    // ── Objectif lié à une formation (parent) ───────────────────────────────
+
+    /// <summary>Le parent propose un objectif sur une formation (ou un de ses chapitres) avec une échéance.
+    /// Même circuit que les autres objectifs proposés : l'enfant accepte, modifie ou refuse.</summary>
+    [HttpPost("api/parent/children/{childId:entityref}/follow/course-goals")]
+    [Authorize(Policy = "ParentOnly")]
+    public async Task<IActionResult> ProposeCourseGoal([FromRoute] string childId, [FromBody] ParentCourseGoalCreate req)
+    {
+        if (await LinkedChildAsync(childId) is not { } child) return Forbid();
+        var parentId = User.GetUserId();
+
+        var course = await _db.CourseEnrollments.AsNoTracking()
+            .Where(e => e.UserId == child && e.IsActive && e.CourseId == req.CourseId)
+            .Select(e => new { e.CourseId, e.Course.Title }).FirstOrDefaultAsync();
+        if (course == null) return NotFound(new { error = "Votre enfant ne suit pas cette formation." });
+        string? sectionTitle = null;
+        if (req.SectionId is { } sid)
+        {
+            sectionTitle = await _db.CourseSections.AsNoTracking().Where(s => s.Id == sid && s.CourseId == req.CourseId)
+                .Select(s => s.Title).FirstOrDefaultAsync();
+            if (sectionTitle == null) return NotFound(new { error = "Chapitre introuvable dans cette formation." });
+        }
+        if (req.Deadline.Date < DateTime.UtcNow.Date)
+            return BadRequest(new { error = "L'échéance doit être aujourd'hui ou plus tard." });
+
+        var title = string.IsNullOrWhiteSpace(req.Title)
+            ? (sectionTitle != null ? $"Finir le chapitre « {sectionTitle} »" : $"Finir la formation « {course.Title} »")
+            : req.Title.Trim();
+        if (title.Length > 200) title = title[..200];
+
+        var goal = new Goal
+        {
+            UserId = child,
+            Title = title,
+            Description = sectionTitle != null ? $"{course.Title} · {sectionTitle}" : course.Title,
+            Type = "course",
+            TargetDate = DateTime.SpecifyKind(req.Deadline.Date, DateTimeKind.Utc),
+            Status = GoalStatus.Pending,
+            ProposedByUserId = parentId,
+            CourseId = req.CourseId,
+            CourseSectionId = req.SectionId,
+        };
+        _db.Goals.Add(goal);
+        await _db.SaveChangesAsync();
+
+        var parentName = FullName(await _db.Users.FindAsync(parentId));
+        await _ntfy.PublishLocalizedAsync(_db,
+            topic: $"winplus-user-{child}",
+            title: new("Nouvel objectif proposé", "New goal suggested"),
+            message: new($"{parentName} vous propose un objectif : « {goal.Title} » avant le {goal.TargetDate:dd/MM}. Acceptez, modifiez ou refusez-le.",
+                         $"{parentName} suggests a goal: \"{goal.Title}\" by {goal.TargetDate:MM/dd}. Accept, edit or decline it."),
+            userId: child, type: "goal", relatedEntityType: "Goal", relatedEntityId: goal.Id);
+
+        return Ok(new { goal.Id, goal.Title, goal.Status, targetDate = goal.TargetDate });
+    }
+
+    // ── Temps d'étude par jour (parent) ─────────────────────────────────────
+
+    /// <summary>
+    /// Minutes d'étude par jour sur les derniers jours (7 par défaut, 30 au plus), par activité :
+    /// leçons de formation (temps regardé, compté le jour de la dernière reprise de la leçon), quiz,
+    /// révisions et séances de tutorat terminées. Les jours sont en heure UTC.
+    /// </summary>
+    [HttpGet("api/parent/children/{childId:entityref}/follow/study-time")]
+    [Authorize(Policy = "ParentOnly")]
+    public async Task<IActionResult> GetStudyTime([FromRoute] string childId, [FromQuery] int days = 7)
+    {
+        if (await LinkedChildAsync(childId) is not { } child) return Forbid();
+        days = Math.Clamp(days, 1, 30);
+        var today = DateTime.UtcNow.Date;
+        var from = today.AddDays(-(days - 1));
+
+        var lessons = await _db.LessonProgress.AsNoTracking()
+            .Where(p => p.UserId == child && p.UpdatedAt >= from && p.WatchTimeSec > 0)
+            .Select(p => new { Day = p.UpdatedAt.Date, p.WatchTimeSec }).ToListAsync();
+        var quizzes = await _db.QuizAttempts.AsNoTracking()
+            .Where(a => a.UserId == child && a.CompletedAt >= from)
+            .Select(a => new { a.CompletedAt, a.TimeSpentSeconds }).ToListAsync();
+        var revisions = await _db.StudySessions.AsNoTracking()
+            .Where(s => s.UserId == child && (s.CompletedAt ?? s.CreatedAt) >= from)
+            .Select(s => new { Day = (s.CompletedAt ?? s.CreatedAt).Date, s.Duration }).ToListAsync();
+        var fromDate = DateOnly.FromDateTime(from);
+        var sessions = await _db.TutorBookings.AsNoTracking()
+            .Where(b => b.StudentUserId == child && b.Status == "completed" && b.SessionDate >= fromDate)
+            .Select(b => new { b.SessionDate, b.StartTime, b.EndTime }).ToListAsync();
+
+        var rows = Enumerable.Range(0, days).Select(i =>
+        {
+            var d = from.AddDays(i);
+            var dd = DateOnly.FromDateTime(d);
+            var courses = (int)Math.Round(lessons.Where(l => l.Day == d).Sum(l => l.WatchTimeSec) / 60.0);
+            var quiz = (int)Math.Round(quizzes.Where(q => q.CompletedAt.Date == d).Sum(q => q.TimeSpentSeconds ?? 0) / 60.0);
+            var rev = revisions.Where(r => r.Day == d).Sum(r => r.Duration);
+            var tut = (int)Math.Round(sessions.Where(s => s.SessionDate == dd).Sum(s => (s.EndTime - s.StartTime).TotalMinutes));
+            return new { date = dd, courses, quizzes = quiz, revisions = rev, tutoring = tut, total = courses + quiz + rev + tut };
+        }).ToList();
+
+        return Ok(new { days = rows, totalMinutes = rows.Sum(r => r.total), activeDays = rows.Count(r => r.total > 0) });
     }
 
     // ── Demandes reçues (tuteur) ────────────────────────────────────────────

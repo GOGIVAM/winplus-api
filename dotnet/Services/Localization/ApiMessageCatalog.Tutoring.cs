@@ -236,5 +236,10 @@ public static partial class ApiMessageCatalog
         Add("parent_follow.report_too_short", "Le rapport doit faire au moins 30 caractères.", "The report must be at least 30 characters long.");
         Add("parent_follow.report_too_long", "Rapport trop long (8000 caractères au plus).", "Report too long (8000 characters at most).");
         Add("parent_follow.decline_reason_required", "Indiquez au parent pourquoi vous ne pouvez pas faire ce rapport.", "Tell the parent why you cannot write this report.");
+        Add("parent_follow.bad_frequency", "Fréquence non prise en charge (toutes les 2 semaines ou chaque mois).", "Unsupported frequency (every 2 weeks or every month).");
+        Add("parent_follow.course_not_followed", "Votre enfant ne suit pas cette formation.", "Your child is not enrolled in this course.");
+        Add("parent_follow.section_not_found", "Chapitre introuvable dans cette formation.", "Chapter not found in this course.");
+        Add("parent_follow.deadline_past", "L'échéance doit être aujourd'hui ou plus tard.", "The deadline must be today or later.");
+        Add("admin_catalog.same_subject", "Choisissez une autre fiche que celle achetée.", "Pick a different item from the one purchased.");
     }
 }

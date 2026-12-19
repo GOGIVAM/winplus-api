@@ -726,6 +726,8 @@ builder.Services.AddHostedService<BadgeBacklogUnlockService>();
 
 // Partie 14.1 (2026-10-08) : proactivité du conseiller parent par alertes ciblées sur seuils.
 builder.Services.AddHostedService<ParentAdvisorThresholdService>();
+// Suivi de l'enfant (14/12/2026) : rapports réguliers du tuteur, alertes de formation, objectifs de formation.
+builder.Services.AddHostedService<ParentCourseFollowService>();
 // Alertes de décrochage (inactivité, devoirs d'établissement, examens blancs manqués).
 builder.Services.AddHostedService<InstitutionDropoutAlertService>();
 // Rappels de cours (emploi du temps des classes).
