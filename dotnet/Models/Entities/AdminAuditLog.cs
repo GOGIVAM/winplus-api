@@ -85,6 +85,8 @@ public static class AdminAuditActions
     public const string CatalogCommissionChanged = "catalog.commission_changed";
     public const string CatalogItemUpdated = "catalog.item_updated";
     public const string CatalogItemDeleted = "catalog.item_deleted";
+    /// <summary>Accès d'acheteurs remis sur une autre fiche, ou accès offert à un compte (19/12/2026).</summary>
+    public const string CatalogAccessGranted = "catalog.access_granted";
 
     public const string PromoCodeCreated = "promo.created";
     public const string PromoCodeUpdated = "promo.updated";
