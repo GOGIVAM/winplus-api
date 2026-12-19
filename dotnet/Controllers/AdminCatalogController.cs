@@ -262,7 +262,9 @@ public class AdminCatalogController : ControllerBase
     [HttpGet("{id:int}/buyers")]
     public async Task<IActionResult> Buyers(int id)
     {
-        if (!await _db.Subjects.AnyAsync(s => s.Id == id && !s.IsDeleted))
+        // Une fiche supprimée garde ses acheteurs : c'est justement le cas à réparer
+        // (épreuve au fichier cassé, remise en ligne sous une nouvelle fiche).
+        if (!await _db.Subjects.IgnoreQueryFilters().AnyAsync(s => s.Id == id))
             return NotFound(new { success = false, error = "Contenu introuvable." });
         var rows = await PaidItems(id).AsNoTracking()
             .Select(oi => new
@@ -287,7 +289,7 @@ public class AdminCatalogController : ControllerBase
             return BadRequest(new { success = false, code = "reason_required", error = $"Un motif d'au moins {AdminUsersController.MinReasonLength} caractères est obligatoire." });
         if (request.TargetId == id)
             return BadRequest(new { success = false, error = "Choisissez une autre fiche que celle achetée." });
-        var source = await _db.Subjects.AsNoTracking().Where(s => s.Id == id).Select(s => new { s.Id, s.Title }).FirstOrDefaultAsync();
+        var source = await _db.Subjects.IgnoreQueryFilters().AsNoTracking().Where(s => s.Id == id).Select(s => new { s.Id, s.Title }).FirstOrDefaultAsync();
         var target = await _db.Subjects.AsNoTracking().Where(s => s.Id == request.TargetId && !s.IsDeleted)
             .Select(s => new { s.Id, s.Title, s.IsPublished }).FirstOrDefaultAsync();
         if (source == null || target == null) return NotFound(new { success = false, error = "Contenu introuvable." });
