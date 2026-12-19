@@ -133,13 +133,38 @@ public class AdminOrdersController : ControllerBase
             .FirstOrDefaultAsync();
         if (order == null) return NotFound(new { success = false, error = "Commande introuvable." });
 
+        // Une épreuve achetée puis supprimée (fichier cassé, remise en ligne sous une nouvelle fiche)
+        // disparaît du filtre global : sans ceci, l'article s'affichait « — » et l'admin ne
+        // retrouvait ni son nom ni son numéro de fiche pour remettre l'accès à l'acheteur.
+        var subjectIds = order.items.Where(i => i.subjectId != null).Select(i => i.subjectId!.Value).Distinct().ToList();
+        var subjects = await _db.Subjects.IgnoreQueryFilters().AsNoTracking()
+            .Where(s => subjectIds.Contains(s.Id))
+            .Select(s => new { s.Id, s.Title, s.IsDeleted, s.IsPublished })
+            .ToDictionaryAsync(s => s.Id);
+        var items = order.items.Select(i =>
+        {
+            var s = i.subjectId is { } sid && subjects.TryGetValue(sid, out var found) ? found : null;
+            return new
+            {
+                i.id, i.subjectId, i.courseId, i.kind, i.price,
+                title = i.title ?? s?.Title,
+                subjectDeleted = s?.IsDeleted ?? false,
+                subjectPublished = s?.IsPublished ?? false,
+            };
+        }).ToList();
+
         var refund = await _db.CatalogRefundDecisions.AsNoTracking().FirstOrDefaultAsync(d => d.OrderId == id);
         return Ok(new
         {
             success = true,
             data = new
             {
-                order,
+                order = new
+                {
+                    order.id, order.publicId, order.orderNumber, order.status, order.totalAmount, order.discountAmount,
+                    order.promoCode, order.referralCode, order.paymentMethod, order.notes, order.createdAt,
+                    order.completedAt, order.updatedAt, order.customer, items, order.payments,
+                },
                 refund = refund == null ? null : new { refund.RefundXaf, refund.FeeXaf, refund.BalancePartXaf, refund.PaymentKind, refund.DecidedAt },
             },
         });
