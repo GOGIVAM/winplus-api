@@ -181,6 +181,19 @@ public class User : IHasPublicId
     [System.Text.Json.Serialization.JsonIgnore]
     public MarketingAttribution? LastTouch { get; set; }
 
+    /// <summary>
+    /// Choix sur les cookies (19/12/2026), refus compris : gardé sur le compte pour ne plus
+    /// redemander à chaque visite quand le navigateur a effacé sa mémoire (Safari, navigateurs
+    /// intégrés, autre appareil). Null tant que le compte n'a rien choisi.
+    /// Migrations/SQL_UserCookieConsent.sql.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool? CookieConsentAnalytics { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool? CookieConsentAds { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DateTime? CookieConsentAt { get; set; }
+
     // Navigation properties
     public ICollection<Enrollment> Enrollments { get; set; } = new List<Enrollment>();
     

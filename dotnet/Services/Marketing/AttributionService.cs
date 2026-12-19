@@ -253,11 +253,14 @@ public sealed class AttributionService : IAttributionService
             if (user == null) return;
 
             var now = DateTime.UtcNow;
+            // Le choix lui-même (refus compris) est gardé sur le compte, sans aucune source.
+            user.CookieConsentAnalytics = dto.ConsentAnalytics;
+            user.CookieConsentAds = dto.ConsentAds;
+            user.CookieConsentAt = now;
             var a = AttributionRules.Sanitize(dto, now);
             if (a == null)
             {
-                // Consentement retiré : on ne garde rien.
-                if (user.FirstTouch == null && user.LastTouch == null) return;
+                // Consentement retiré : on ne garde aucune source (le choix, lui, est enregistré).
                 user.FirstTouch = null;
                 user.LastTouch = null;
             }
