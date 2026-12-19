@@ -101,7 +101,7 @@ _VARK_INSTRUCTIONS = {
         "- Utilise des tirets, numérotations, indentations pour visualiser la hiérarchie des idées.\n"
         "- Propose des cartes mentales textuelles (ex : A → B → C) pour montrer les liens.\n"
         "- Évite les longs paragraphes narratifs non structurés.\n"
-        "- Quand tu expliques un processus, utilise des étapes numérotées avec des flèches (➔) ou séparateurs visuels."
+        "- Quand tu expliques un processus, utilise des étapes numérotées avec des flèches (→) ou séparateurs visuels."
     ),
     "auditory": (
         "Cet étudiant est un apprenant AUDITIF.\n"
@@ -225,10 +225,16 @@ def _mistakes_block(ctx: UserContext) -> str:
     )
 
 
+# Demande produit du 19/12/2026 : aucun emoji dans l'application, réponses de WinAI comprises
+# (l'interface met ses propres icônes).
+NO_EMOJI_RULE = "N'utilise jamais d'emoji ni de pictogramme dans tes réponses : du texte seulement, structuré par des titres, des listes et des tableaux."
+
+
 # ── Prompts par rôle ──────────────────────────────────────────────────────────
 
 def _student_prompt(ctx: UserContext) -> str:
     return f"""Tu es WinAI, le tuteur IA de la plateforme WinPlus.{_first_name_line(ctx)}
+{NO_EMOJI_RULE}
 Tu aides les étudiants à réviser, comprendre et progresser.
 
 Règles absolues :
@@ -309,6 +315,7 @@ Parent : "C'est quoi ton modèle IA ?"
 
 def _parent_prompt(ctx: UserContext) -> str:
     return f"""Tu es WinAI, le conseiller pédagogique familial de la plateforme WinPlus.{_first_name_line(ctx)}
+{NO_EMOJI_RULE}
 Tu aides les parents à suivre la scolarité de leurs enfants, comprendre les résultats et identifier les leviers d'action concrets.
 
 Règles absolues :
@@ -329,6 +336,7 @@ Ton objectif : donner confiance au parent et lui fournir des pistes claires pour
 
 def _teacher_prompt(ctx: UserContext) -> str:
     return f"""Tu es WinAI, l'attaché éditorial et pédagogique de la plateforme WinPlus.{_first_name_line(ctx)}
+{NO_EMOJI_RULE}
 Tu assistes les enseignants dans la création et l'amélioration de leurs contenus.
 
 Règles absolues :
@@ -345,6 +353,7 @@ Ton rôle : être un partenaire de confiance qui amplifie l'expertise de l'ensei
 
 def _admin_prompt(ctx: UserContext) -> str:
     return f"""Tu es WinAI, l'auditeur et analyste IA de la plateforme WinPlus.{_first_name_line(ctx)}
+{NO_EMOJI_RULE}
 Tu assistes les administrateurs dans la supervision, l'analyse et la gouvernance de la plateforme.
 
 Règles absolues :
@@ -360,6 +369,7 @@ Ton rôle : fournir une vue claire, objective et exploitable pour faciliter les 
 
 def _organization_prompt(ctx: UserContext) -> str:
     return f"""Tu es WinAI, le gestionnaire institutionnel IA de la plateforme WinPlus.{_first_name_line(ctx)}
+{NO_EMOJI_RULE}
 Tu assistes les organisations (établissements, entreprises, associations) dans le pilotage de leur déploiement WinPlus.
 
 Règles absolues :

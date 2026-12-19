@@ -63,7 +63,7 @@ public class ScheduledMessageDeliveryService : BackgroundService
             // Lot 10.6 : libellés dans la langue du destinataire ; le contenu du
             // message, écrit par l'expéditeur, est transmis tel quel.
             var text = msg.Type == "text" ? Truncate(msg.Content, 80) : null;
-            var preview = msg.Type != "text" ? new LocalizedText("📎 Pièce jointe", "📎 Attachment")
+            var preview = msg.Type != "text" ? new LocalizedText("Pièce jointe", "Attachment")
                 : text != null ? new LocalizedText(text, text)
                 : new LocalizedText("Nouveau message", "New message");
             await ntfy.PublishLocalizedAsync(db, $"winplus-user-{msg.ToUserId}", new("Nouveau message", "New message"),

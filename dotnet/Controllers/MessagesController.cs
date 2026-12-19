@@ -490,7 +490,7 @@ public class MessagesController : ControllerBase
                     participantName = $"{p.FirstName} {p.LastName}".Trim(),
                     participantRole = p.Role,
                     avatarUrl = p.AvatarUrl,
-                    lastMessage = lastMsg?.Content ?? (lastMsg != null ? (lastMsg.Type == "text" ? null : "📎 Pièce jointe") : null),
+                    lastMessage = lastMsg?.Content ?? (lastMsg != null ? (lastMsg.Type == "text" ? null : "Pièce jointe") : null),
                     lastMessageAt = lastMsg?.CreatedAt,
                     unreadCount = unread,
                     isLinkedChild = linkedFamilyIds.Contains(pid),

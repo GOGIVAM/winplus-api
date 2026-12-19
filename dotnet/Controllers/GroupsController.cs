@@ -181,7 +181,7 @@ public class GroupsController : ControllerBase
                 isAnnouncementOnly = g.IsAnnouncementOnly,
                 isAdmin = adminOf.Contains(g.Id),
                 memberCount = memberCounts.GetValueOrDefault(g.Id),
-                lastMessage = lastMsg?.Content ?? (lastMsg != null ? "📎 Pièce jointe" : null),
+                lastMessage = lastMsg?.Content ?? (lastMsg != null ? "Pièce jointe" : null),
                 lastMessageAt = lastMsg?.CreatedAt,
             });
         }
