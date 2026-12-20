@@ -44,3 +44,20 @@ public class VisioEnregistrement : IHasPublicId
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public bool IsDeleted { get; set; }
 }
+
+/// <summary>
+/// Rappel envoyé 15 minutes avant une séance en visio (lot C.1 de la visio, 20/12/2026) : une ligne par séance,
+/// destinataire et heure de début. Garde l'envoi unique même après un redémarrage du serveur ; une séance déplacée
+/// (autre heure de début) est rappelée de nouveau. Schéma posé par Migrations/SQL_VisioReminders.sql.
+/// </summary>
+public class VisioReminder
+{
+    public int Id { get; set; }
+    /// <summary>seance | tutorat | rdv | entretien</summary>
+    public string Type { get; set; } = "tutorat";
+    public int RefId { get; set; }
+    public int UserId { get; set; }
+    /// <summary>Heure de début rappelée (UTC).</summary>
+    public DateTime StartsAt { get; set; }
+    public DateTime SentAt { get; set; } = DateTime.UtcNow;
+}

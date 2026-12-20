@@ -77,6 +77,7 @@ public static class NotificationPolicy
             ["CourseSection"] = NotificationCategory.LearningReminders,
             ["CourseGamification"] = NotificationCategory.LearningReminders,
             ["revision"] = NotificationCategory.LearningReminders,
+            ["VisioReminder"] = NotificationCategory.LearningReminders,
         };
 
     public static NotificationCategory CategoryOf(string? type) =>
