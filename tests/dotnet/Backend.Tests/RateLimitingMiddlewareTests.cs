@@ -117,7 +117,7 @@ namespace Backend.Tests
         private static readonly string[] SensitivePaths =
         {
             "/auth/reset-password", "/auth/verify-reset-token", "/auth/verify-email", "/auth/resend-verification",
-            "/auth/refresh", "/auth/send-confirmation-code", "/auth/verify-confirmation",
+            "/auth/send-confirmation-code", "/auth/verify-confirmation",
         };
 
         [Theory]
@@ -125,7 +125,6 @@ namespace Backend.Tests
         [InlineData("/auth/verify-reset-token")]
         [InlineData("/auth/verify-email")]
         [InlineData("/auth/resend-verification")]
-        [InlineData("/auth/refresh")]
         [InlineData("/auth/send-confirmation-code")]
         [InlineData("/auth/verify-confirmation")]
         public async Task Les_routes_sensibles_sont_limitees_a_douze_tentatives_sur_un_compteur_commun(string path)
@@ -143,11 +142,24 @@ namespace Backend.Tests
         }
 
         [Fact]
+        public async Task Le_rafraichissement_de_jeton_a_son_propre_quota_large_pour_une_classe_sur_le_meme_wifi()
+        {
+            var h = new Harness();
+            const string ip = "10.201.0.9";
+            Assert.Equal(200, await h.CallMany("/auth/refresh", ip, 300));
+            var over = await h.Call("/auth/refresh", ip);
+            Assert.Equal(StatusCodes.Status429TooManyRequests, over.Response.StatusCode);
+            Assert.Equal("Too many token refresh attempts. Please try again later.", Body(over).GetProperty("error").GetString());
+            // Le rafraichissement ne consomme pas le quota des routes de verification.
+            Assert.Equal(200, await h.CallMany("/auth/verify-email", ip, 12));
+        }
+
+        [Fact]
         public async Task Les_routes_sensibles_partagent_un_meme_compteur_entre_elles()
         {
             var h = new Harness();
             const string ip = "10.201.0.6";
-            Assert.Equal(200, await h.CallMany("/auth/refresh", ip, 7));
+            Assert.Equal(200, await h.CallMany("/auth/resend-verification", ip, 7));
             Assert.Equal(200, await h.CallMany("/auth/verify-email", ip, 5));
             Assert.Equal(StatusCodes.Status429TooManyRequests, (await h.Call("/auth/reset-password", ip)).Response.StatusCode);
         }
@@ -157,7 +169,7 @@ namespace Backend.Tests
         {
             var h = new Harness();
             const string ip = "10.201.0.7";
-            await h.CallMany("/auth/refresh", ip, 13);   // compteur « authentication » epuise
+            await h.CallMany("/auth/refresh", ip, 301);   // compteur « token refresh » epuise
             Assert.Equal(StatusCodes.Status429TooManyRequests, (await h.Call("/auth/refresh", ip)).Response.StatusCode);
 
             // La connexion garde son propre quota (rafraichir un jeton ne doit pas bloquer la connexion).

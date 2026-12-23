@@ -9,6 +9,8 @@ namespace Backend.Controllers;
 
 [ApiController]
 [Route("api/favorites")]
+// Sans compte, la lecture de l'identifiant levait une exception : 500 au lieu de 401 (audit du 23/12/2026).
+[Authorize]
 public class FavoritesController : ControllerBase
 {
     private readonly IFavoriteService _favoriteService;

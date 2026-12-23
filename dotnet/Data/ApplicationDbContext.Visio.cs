@@ -8,6 +8,7 @@ public partial class ApplicationDbContext
 {
     public DbSet<VisioPresence> VisioPresences => Set<VisioPresence>();
     public DbSet<VisioEnregistrement> VisioEnregistrements => Set<VisioEnregistrement>();
+    public DbSet<VisioReminder> VisioReminders => Set<VisioReminder>();
 
     private void OnModelCreatingVisio(ModelBuilder modelBuilder)
     {
@@ -29,6 +30,14 @@ public partial class ApplicationDbContext
             entity.Property(e => e.FileName).HasMaxLength(200);
             entity.Property(e => e.ContentType).HasMaxLength(100);
             entity.HasIndex(e => new { e.Type, e.RefId });
+        });
+
+        modelBuilder.Entity<VisioReminder>(entity =>
+        {
+            entity.ToTable("VisioReminders");
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Type).HasMaxLength(10);
+            entity.HasIndex(e => new { e.Type, e.RefId, e.UserId, e.StartsAt }).IsUnique();
         });
     }
 }

@@ -732,6 +732,8 @@ builder.Services.AddHostedService<ParentCourseFollowService>();
 builder.Services.AddHostedService<InstitutionDropoutAlertService>();
 // Rappels de cours (emploi du temps des classes).
 builder.Services.AddHostedService<ClassTimetableReminderService>();
+// Lot C.1 de la visio : rappel 15 minutes avant une séance en visio (tutorat, séance en direct, rendez-vous, entretien).
+builder.Services.AddHostedService<VisioReminderService>();
 
 // Add health checks
 builder.Services.AddHealthChecks();
