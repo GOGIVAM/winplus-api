@@ -55,6 +55,16 @@ public class RateLimitingMiddleware
     /// </summary>
     private const int SensitiveAttempts = 12;
     private const int SensitiveWindowMinutes = 15;
+    /// <summary>
+    /// Rafraîchissement de jeton (23/12/2026) : il partageait la limite de 12
+    /// par quart d'heure des routes de vérification. Une classe entière
+    /// derrière le même Wi-Fi (même adresse) l'épuisait en quelques minutes et
+    /// chaque élève était renvoyé vers la connexion. Le refresh exige un jeton
+    /// secret valide : il ne se devine pas, la limite ne sert qu'à freiner un
+    /// client qui boucle.
+    /// </summary>
+    private const int RefreshAttempts = 300;
+    private const int RefreshWindowMinutes = 15;
     private const int ContactAttempts = 5;
     private const int ContactWindowMinutes = 60;
     private const int GroupJoinAttempts = 60;
@@ -113,10 +123,12 @@ public class RateLimitingMiddleware
         (new[]
             {
                 "/auth/reset-password", "/auth/verify-reset-token",
-                "/auth/verify-email", "/auth/resend-verification", "/auth/refresh",
+                "/auth/verify-email", "/auth/resend-verification",
                 "/auth/send-confirmation-code", "/auth/verify-confirmation"
             },
             SensitiveAttempts, SensitiveWindowMinutes, "authentication", SensitiveWindowMinutes),
+        (new[] { "/auth/refresh" },
+            RefreshAttempts, RefreshWindowMinutes, "token refresh", RefreshWindowMinutes),
         // Formulaire de contact (25/11/2026) : ouvert sans compte, donc limité contre les envois en masse.
         (new[] { "/support/contact" },
             ContactAttempts, ContactWindowMinutes, "contact", ContactWindowMinutes),
