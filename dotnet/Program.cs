@@ -600,10 +600,20 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IFastApiClient, FastApiClient>();
 builder.Services.AddScoped<IAIService, AIService>();
 
+// Amazon SES en premier fournisseur d'e-mails, seulement si Ses__Enabled=true (EmailDelivery)
+builder.Services.AddSesEmail(builder.Configuration);
+
 // Resend email client
 builder.Services.AddHttpClient("ResendClient", client =>
 {
     client.BaseAddress = new Uri("https://api.resend.com");
+    client.DefaultRequestHeaders.Add("Accept", "application/json");
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
+
+// Secours de Resend, utilisé seulement si Smtp2Go__ApiKey est renseignée (EmailDelivery)
+builder.Services.AddHttpClient("Smtp2GoClient", client =>
+{
     client.DefaultRequestHeaders.Add("Accept", "application/json");
     client.Timeout = TimeSpan.FromSeconds(15);
 });
@@ -678,6 +688,7 @@ builder.Services.AddSignalR(o => { o.KeepAliveInterval = TimeSpan.FromSeconds(15
 builder.Services.AddScoped<Backend.Services.TempsReel.ITempsReel, Backend.Services.TempsReel.TempsReelService>();
 
 // Background services for payment lifecycle
+builder.Services.AddSingleton<PaymentStartupGate>();
 builder.Services.AddHostedService<PaymentReconciliationService>();
 builder.Services.AddHostedService<PaymentExpirationService>();
 builder.Services.AddHostedService<TutorBookingLifecycleService>();

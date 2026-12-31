@@ -47,6 +47,8 @@
     
     <!-- AWS Services -->
     <PackageReference Include="AWSSDK.S3" Version="3.7.305" />
+    <!-- Même AWSSDK.Core (3.7.300.25) que AWSSDK.S3 3.7.305 : ne pas monter l'un sans l'autre. -->
+    <PackageReference Include="AWSSDK.SimpleEmailV2" Version="3.7.300.25" />
     
     <!-- HTTP Client -->
     <PackageReference Include="Microsoft.Extensions.Http" Version="8.0.1" />

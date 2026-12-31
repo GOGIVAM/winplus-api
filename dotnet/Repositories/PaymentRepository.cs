@@ -19,9 +19,12 @@ public interface IPaymentRepository
     Task<Payment> UpdateAsync(Payment payment);
     Task<bool> DeleteAsync(int id);
     Task<List<Payment>> GetPendingPaymentsAsync();
+    Task<List<int>> GetIdsToReconcileAsync();
+    Task<bool> IsPaidButUnopenedAsync(int paymentId);
+    Task<List<int>> GetRecentlyExpiredIdsAsync(DateTime since);
     Task<List<Payment>> GetFailedPaymentsAsync();
     Task<List<Payment>> GetRetryablePaymentsAsync();
-    Task<List<Payment>> GetExpiredPendingPaymentsAsync(DateTime expiryThreshold);
+    Task<List<int>> GetOverduePendingIdsAsync(DateTime now);
     Task<bool> IsWebhookEventProcessedAsync(string eventId, string provider);
     Task MarkWebhookEventProcessedAsync(string eventId, string provider, string? eventType);
 }
@@ -112,6 +115,44 @@ public class PaymentRepository : IPaymentRepository
             .OrderByDescending(p => p.CreatedAt)
             .ToListAsync();
 
+    /// <summary>
+    /// Paiements confirmés dont la commande n'a jamais été ouverte : restée en attente, ou passée en échec
+    /// parce qu'une autre tentative de paiement a échoué ou expiré. Jamais une commande annulée ou
+    /// remboursée, ni un écart de montant déjà signalé (vérification manuelle).
+    /// </summary>
+    private IQueryable<Payment> PaidButUnopened()
+        => _context.Payments.AsNoTracking()
+            .Where(p => p.Status == "completed" && p.ErrorCode != Services.PaymentService.AmountMismatchCode
+                && _context.Orders.Any(o => o.Id == p.OrderId && !o.IsDeleted
+                    && (o.Status.ToLower() == "pending"
+                        || (o.Status.ToLower() == "failed" && _context.Payments.Any(q => q.OrderId == p.OrderId && q.Id != p.Id
+                            && (q.Status == "expired" || q.Status == "failed"))))));
+
+    public Task<bool> IsPaidButUnopenedAsync(int paymentId)
+        => PaidButUnopened().AnyAsync(p => p.Id == paymentId);
+
+    /// <summary>
+    /// Paiements à rapprocher avec NotchPay : en attente, ou confirmés sans que la commande ait été ouverte.
+    /// Sans référence NotchPay, rien ne peut être vérifié.
+    /// </summary>
+    public async Task<List<int>> GetIdsToReconcileAsync()
+    {
+        var pending = await _context.Payments.AsNoTracking()
+            .Where(p => p.Status == "pending" && p.NotchpayReference != null && p.NotchpayReference != "")
+            .OrderByDescending(p => p.CreatedAt).Select(p => p.Id).ToListAsync();
+        var unopened = await PaidButUnopened()
+            .Where(p => p.NotchpayReference != null && p.NotchpayReference != "")
+            .OrderByDescending(p => p.CreatedAt).Select(p => p.Id).ToListAsync();
+        return unopened.Concat(pending).ToList();
+    }
+
+    /// <summary>Paiements expirés dont l'échéance est postérieure à <paramref name="since"/>, à vérifier encore.</summary>
+    public async Task<List<int>> GetRecentlyExpiredIdsAsync(DateTime since)
+        => await _context.Payments.AsNoTracking()
+            .Where(p => p.Status == "expired" && p.NotchpayReference != null && p.NotchpayReference != ""
+                && p.ErrorCode != Services.PaymentService.AmountMismatchCode && (p.ExpiresAt ?? p.InitiatedAt) >= since)
+            .OrderBy(p => p.Id).Select(p => p.Id).ToListAsync();
+
     public async Task<List<Payment>> GetFailedPaymentsAsync()
         => await _context.Payments
             .Where(p => p.Status == "failed")
@@ -126,10 +167,17 @@ public class PaymentRepository : IPaymentRepository
             .OrderByDescending(p => p.CreatedAt)
             .ToListAsync();
 
-    public async Task<List<Payment>> GetExpiredPendingPaymentsAsync(DateTime expiryThreshold)
-        => await _context.Payments
-            .Where(p => p.Status == "pending" && p.InitiatedAt < expiryThreshold)
-            .ToListAsync();
+    /// <summary>
+    /// Paiements en attente depuis plus d'une heure et dont l'échéance est passée. Une relance repousse
+    /// l'échéance (ExpiresAt) sans changer InitiatedAt : elle garde son heure complète.
+    /// </summary>
+    public async Task<List<int>> GetOverduePendingIdsAsync(DateTime now)
+    {
+        var threshold = now.AddHours(-1);
+        return await _context.Payments.AsNoTracking()
+            .Where(p => p.Status == "pending" && p.InitiatedAt < threshold && (p.ExpiresAt == null || p.ExpiresAt < now))
+            .OrderBy(p => p.Id).Select(p => p.Id).ToListAsync();
+    }
 
     public async Task<bool> IsWebhookEventProcessedAsync(string eventId, string provider)
         => await _context.WebhookIdempotencyKeys
