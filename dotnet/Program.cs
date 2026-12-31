@@ -608,6 +608,13 @@ builder.Services.AddHttpClient("ResendClient", client =>
     client.Timeout = TimeSpan.FromSeconds(15);
 });
 
+// Secours de Resend, utilisé seulement si Smtp2Go__ApiKey est renseignée (EmailDelivery)
+builder.Services.AddHttpClient("Smtp2GoClient", client =>
+{
+    client.DefaultRequestHeaders.Add("Accept", "application/json");
+    client.Timeout = TimeSpan.FromSeconds(15);
+});
+
 // ============ NOTCHPAY PAYMENT SERVICE ============
 builder.Services.AddHttpClient();
 
