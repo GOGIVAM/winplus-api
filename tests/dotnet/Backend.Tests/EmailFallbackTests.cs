@@ -20,7 +20,7 @@ namespace Backend.Tests
     /// Secours SMTP2GO de Resend. Les deux fournisseurs sont de faux serveurs HTTP
     /// sur 127.0.0.1 : les vraies adresses sont réécrites, rien ne sort du poste.
     /// </summary>
-    public class EmailFallbackTests
+    public partial class EmailFallbackTests
     {
         private const string Smtp2GoOk = "{\"request_id\":\"r\",\"data\":{\"succeeded\":1,\"failed\":0,\"failures\":[],\"email_id\":\"x\"}}";
 
@@ -35,6 +35,8 @@ namespace Backend.Tests
             private readonly List<TcpClient> _hanging = new();
             public readonly List<Received> Requests = new();
             public int Port { get; }
+            /// <summary>En-tête x-amzn-ErrorType des erreurs AWS.</summary>
+            public string? AmznErrorType { get; init; }
 
             public FakeServer(bool cut, params (int, string)?[] replies)
             {
@@ -81,7 +83,7 @@ namespace Backend.Tests
                     return;
                 }
                 var body = Encoding.UTF8.GetBytes(reply.Value.Body);
-                await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {reply.Value.Status} X\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"));
+                await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 {reply.Value.Status} X\r\n{(AmznErrorType == null ? "" : $"x-amzn-ErrorType: {AmznErrorType}\r\n")}Content-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"));
                 await stream.WriteAsync(body);
                 client.Dispose();
             }
@@ -305,7 +307,7 @@ namespace Backend.Tests
         private void AssertLogsArePrivate()
         {
             Assert.NotEmpty(_log.Lines);
-            foreach (var secret in new[] { "eleve@", "parent@", "secret", "re_test", "api-test" })
+            foreach (var secret in new[] { "eleve@", "parent@", "secret", "re_test", "api-test", "AKIATEST", "cle-aws-test" })
                 Assert.DoesNotContain(_log.Lines, l => l.Contains(secret));
         }
     }

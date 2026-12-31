@@ -600,6 +600,9 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IFastApiClient, FastApiClient>();
 builder.Services.AddScoped<IAIService, AIService>();
 
+// Amazon SES en premier fournisseur d'e-mails, seulement si Ses__Enabled=true (EmailDelivery)
+builder.Services.AddSesEmail(builder.Configuration);
+
 // Resend email client
 builder.Services.AddHttpClient("ResendClient", client =>
 {

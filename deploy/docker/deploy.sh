@@ -53,7 +53,7 @@ configure_stack() {
   [ -r "$DOTNET_ENV_FILE" ] || die "fichier d'environnement absent : $DOTNET_ENV_FILE"
   [ -r "$PYTHON_ENV_FILE" ] || die "fichier d'environnement absent : $PYTHON_ENV_FILE"
   # Identifiants S3 du .NET : le code crée ses clients AWS avec la chaîne par
-  # défaut du SDK (AWS__AccessKeyId n'est lu nulle part). Sous systemd, il
+  # défaut du SDK (AWS__AccessKeyId n'est lu que par l'envoi SES). Sous systemd, il
   # trouvait les clés winplus-app dans ~/.aws ; en conteneur, ~/.aws n'existe
   # pas et le rôle de l'instance (ECR seulement) prenait le relais : S3 refusé.
   # On passe donc les mêmes clés au conteneur sous les noms standard du SDK.

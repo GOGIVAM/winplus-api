@@ -5,8 +5,13 @@ using System.Text.RegularExpressions;
 namespace Backend.Services;
 
 /// <summary>
-/// Remise d'un e-mail au fournisseur : Resend d'abord, SMTP2GO en secours si
-/// Smtp2Go:ApiKey est renseignée. Sans cette clé : un seul essai Resend.
+/// Remise d'un e-mail au fournisseur : Amazon SES d'abord si Ses:Enabled=true,
+/// puis Resend, puis SMTP2GO en secours si Smtp2Go:ApiKey est renseignée. Sans
+/// cette clé : un seul essai Resend.
+///
+/// Passage de SES au suivant : règles dans <see cref="SesEmailSender"/>. SES n'a
+/// pas de clé d'idempotence : requête partie sans réponse = ni nouvel essai, ni
+/// bascule, pour ne jamais envoyer deux fois.
 ///
 /// Bascule vers SMTP2GO seulement si Resend n'a certainement pas pris le message :
 ///  - requête jamais partie (DNS, connexion, TLS, délai de connexion) ;
@@ -23,24 +28,44 @@ internal sealed class EmailDelivery
     private const string ResendUrl = "https://api.resend.com/emails";
     private const string Smtp2GoUrl = "https://api.smtp2go.com/v3/email/send";
 
-    private readonly HttpClient _resend;
+    private readonly SesEmailSender? _ses;
+    private readonly HttpClient? _resend;
     private readonly HttpClient? _smtp2Go;
     private readonly ILogger _logger;
 
+    /// <param name="ses">Null si SES n'est pas activé : Resend est alors le premier fournisseur.</param>
+    /// <param name="resend">Client portant déjà la clé Resend, ou null si Resend est désactivé.</param>
     /// <param name="smtp2Go">Client portant déjà la clé SMTP2GO, ou null si le secours n'est pas configuré.</param>
-    public EmailDelivery(HttpClient resend, HttpClient? smtp2Go, ILogger logger)
+    public EmailDelivery(SesEmailSender? ses, HttpClient? resend, HttpClient? smtp2Go, ILogger logger)
     {
+        _ses = ses;
         _resend = resend;
         _smtp2Go = smtp2Go;
         _logger = logger;
     }
 
-    private enum Outcome { Sent, Refused, Unavailable, Unknown }
+    internal enum Outcome { Sent, Refused, Unavailable, Unknown }
 
     public async Task<bool> SendAsync(string from, string to, string subject, string html, string? replyTo)
     {
         replyTo = string.IsNullOrWhiteSpace(replyTo) ? null : replyTo.Trim();
         var recipient = MaskAddress(to);
+
+        if (_ses != null)
+        {
+            var sesOutcome = await _ses.TrySendAsync(from, to, subject, html, replyTo, recipient, _logger);
+            if (sesOutcome != Outcome.Unavailable)
+                return sesOutcome == Outcome.Sent;
+            _logger.LogWarning("SES indisponible pour {Recipient} : passage au fournisseur suivant", recipient);
+        }
+
+        if (_resend == null)
+        {
+            if (_smtp2Go != null)
+                return await TrySmtp2GoAsync(_smtp2Go, from, to, subject, html, replyTo, recipient);
+            _logger.LogError("Email non envoyé à {Recipient} : aucun fournisseur de secours configuré", recipient);
+            return false;
+        }
 
         // Clés telles que l'API Resend les attend (reply_to en snake_case).
         var payload = new Dictionary<string, object>
@@ -55,14 +80,14 @@ internal sealed class EmailDelivery
         var body = JsonSerializer.SerializeToUtf8Bytes(payload);
 
         if (_smtp2Go == null)
-            return await TryResendAsync(body, null, recipient) == Outcome.Sent;
+            return await TryResendAsync(_resend, body, null, recipient) == Outcome.Sent;
 
         var idempotencyKey = Guid.NewGuid().ToString();
-        var outcome = await TryResendAsync(body, idempotencyKey, recipient);
+        var outcome = await TryResendAsync(_resend, body, idempotencyKey, recipient);
         if (outcome == Outcome.Unknown)
         {
             _logger.LogWarning("Resend sans réponse pour {Recipient} : nouvel essai avec la même clé d'idempotence", recipient);
-            return await TryResendAsync(body, idempotencyKey, recipient) == Outcome.Sent;
+            return await TryResendAsync(_resend, body, idempotencyKey, recipient) == Outcome.Sent;
         }
         if (outcome != Outcome.Unavailable)
             return outcome == Outcome.Sent;
@@ -71,7 +96,7 @@ internal sealed class EmailDelivery
         return await TrySmtp2GoAsync(_smtp2Go, from, to, subject, html, replyTo, recipient);
     }
 
-    private async Task<Outcome> TryResendAsync(byte[] body, string? idempotencyKey, string recipient)
+    private async Task<Outcome> TryResendAsync(HttpClient client, byte[] body, string? idempotencyKey, string recipient)
     {
         using var content = new TrackedJsonContent(body);
         try
@@ -80,7 +105,7 @@ internal sealed class EmailDelivery
             if (idempotencyKey != null)
                 request.Headers.Add("Idempotency-Key", idempotencyKey);
 
-            using var response = await _resend.SendAsync(request);
+            using var response = await client.SendAsync(request);
             if (response.IsSuccessStatusCode)
             {
                 _logger.LogInformation("Email envoyé via Resend à {Recipient}", recipient);

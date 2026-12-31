@@ -42,7 +42,7 @@ public class EmailService : IEmailService
     private readonly ILogger<EmailService> _logger;
     private readonly INotificationPreferenceService _preferences;
 
-    public EmailService(IHttpClientFactory httpClientFactory, IConfiguration configuration, ILogger<EmailService> logger, INotificationPreferenceService preferences)
+    public EmailService(IHttpClientFactory httpClientFactory, IConfiguration configuration, ILogger<EmailService> logger, INotificationPreferenceService preferences, SesEmailSender? ses = null)
     {
         _logger = logger;
         _preferences = preferences;
@@ -57,12 +57,18 @@ public class EmailService : IEmailService
         _routing = EmailRouting.From(configuration);
         // Intégration : une clé Resend distincte (ou aucune, si rien ne doit partir).
         var apiKey = configuration["Resend:ApiKey"];
-        if (string.IsNullOrWhiteSpace(apiKey) && !_routing.IsIntegration)
+        if (string.IsNullOrWhiteSpace(apiKey) && !_routing.IsIntegration && ses == null)
             throw new InvalidOperationException("Resend:ApiKey non configuré");
 
-        var resend = httpClientFactory.CreateClient("ResendClient");
-        if (!string.IsNullOrWhiteSpace(apiKey))
-            resend.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        // SES actif : Resend n'est qu'un secours, sauté si sa clé est vide ou vaut
+        // « desactive ». SES inactif : Resend est toujours appelé, comme avant.
+        HttpClient? resend = null;
+        if (ses == null || !IsResendDisabled(apiKey))
+        {
+            resend = httpClientFactory.CreateClient("ResendClient");
+            if (!string.IsNullOrWhiteSpace(apiKey))
+                resend.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        }
 
         // Secours facultatif (variable Smtp2Go__ApiKey) : règle de bascule dans EmailDelivery.
         HttpClient? smtp2Go = null;
@@ -73,8 +79,11 @@ public class EmailService : IEmailService
             // Sans validation : une clé mal copiée ne doit pas empêcher Resend de fonctionner.
             smtp2Go.DefaultRequestHeaders.TryAddWithoutValidation("X-Smtp2go-Api-Key", smtp2GoKey.Trim());
         }
-        _delivery = new EmailDelivery(resend, smtp2Go, logger);
+        _delivery = new EmailDelivery(ses, resend, smtp2Go, logger);
     }
+
+    private static bool IsResendDisabled(string? apiKey) =>
+        string.IsNullOrWhiteSpace(apiKey) || apiKey.Trim().Equals("desactive", StringComparison.OrdinalIgnoreCase);
 
     private readonly EmailRouting _routing;
 
