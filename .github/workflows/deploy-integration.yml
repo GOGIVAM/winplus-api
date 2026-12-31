@@ -1,125 +1,42 @@
 name: Deploy backend integration
 
-# Environnement d'intégration (api.integration.winplus.cm), même serveur que la
-# production (56.228.79.206) mais clone, publication, services et base séparés :
-#   clone        ~/winplus-integration-repo (branche develop)
-#   publication  ~/winplus-integration/dotnet/publish
-#   services     winplus-backend-integration (127.0.0.1:5002)
-#                winplus-fastapi-integration (127.0.0.1:8001)
-#   base         winplus_integration (même serveur PostgreSQL que la production)
-# Préparation unique du serveur : infrastructure/integration/PROCEDURE.md.
+# Action manuelle sur l'integration (api.integration.winplus.cm), depuis develop :
+# redeployer un commit deja construit, revenir en arriere ou lire l'etat.
+# Un push sur develop est construit puis deploye par « Images Docker backend »
+# (build-images.yml) ; ce workflow ne reconstruit rien.
 
 on:
-  push:
-    branches: [develop]
   workflow_dispatch:
+    inputs:
+      action:
+        type: choice
+        options: [deploy, rollback, status]
+        default: deploy
+
+permissions:
+  contents: read
+  id-token: write
 
 concurrency:
-  group: deploy-backend-integration
-  # Un déploiement en cours n'est jamais interrompu (publication à moitié
-  # copiée) ; le suivant attend son tour.
+  group: docker-deploy-integration
+  # Un deploiement en cours n'est jamais interrompu ; le suivant attend son tour.
   cancel-in-progress: false
 
 jobs:
-  # Depuis la mise en conteneurs (variable DOCKER_DEPLOY_INTEGRATION = true),
-  # l'intégration est déployée par build-images.yml (deploy/docker/deploy.sh).
-  # Ce workflow ne fait plus que tenir à jour le clone ~/winplus-integration-repo,
-  # dont winplus-tests se sert pour ses tests (compilation .NET, analyse).
-  sync-repo:
-    if: vars.DOCKER_DEPLOY_INTEGRATION == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Mise a jour du clone (winplus-tests)
-        env:
-          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-        # Sans action tierce (appleboy/ssh-action bloquée par la politique des
-        # actions du compte) : même méthode que build-images.yml.
-        run: |
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
-          # Empreinte du serveur, avec 3 essais : un serveur lent a repondre faisait echouer
-          # l'etape sans aucun message (« exit code 1 » seul, 14/12/2026).
-          for i in 1 2 3; do
-            if ssh-keyscan -T 30 56.228.79.206 >> ~/.ssh/known_hosts 2>/dev/null && [ -s ~/.ssh/known_hosts ]; then break; fi
-            if [ "$i" = 3 ]; then echo "::error::Le serveur 56.228.79.206 ne repond pas en SSH (ssh-keyscan, 3 essais). Reessayez dans quelques minutes."; exit 1; fi
-            echo "ssh-keyscan sans reponse, nouvel essai dans 10 s ($i/3)"; sleep 10
-          done
-          S="/tmp/winplus-deploy-${GITHUB_RUN_ID}-${GITHUB_JOB}.sh"
-          ssh -i ~/.ssh/deploy -o BatchMode=yes ubuntu@56.228.79.206 "cat > $S" <<'REMOTE'
-            set -e
-            cd ~/winplus-integration-repo
-            git fetch -q origin develop
-            git checkout -q develop
-            git reset -q --hard origin/develop
-            git log --oneline -1
-          REMOTE
-          ssh -i ~/.ssh/deploy -o BatchMode=yes -o ServerAliveInterval=30 ubuntu@56.228.79.206 "bash -e $S < /dev/null; rc=\$?; rm -f $S; exit \$rc"
-
   deploy:
-    if: vars.DOCKER_DEPLOY_INTEGRATION != 'true'
+    if: github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
-      - name: Deploy via SSH (integration)
+      - uses: actions/checkout@v4
+
+      - name: Identifiants AWS (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::363762533818:role/winplus-github-serveur-integration
+          aws-region: eu-north-1
+
+      - name: Action sur l'integration
         env:
-          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-        # Sans action tierce (appleboy/ssh-action bloquée par la politique des
-        # actions du compte) : même méthode que build-images.yml.
-        run: |
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
-          # Empreinte du serveur, avec 3 essais : un serveur lent a repondre faisait echouer
-          # l'etape sans aucun message (« exit code 1 » seul, 14/12/2026).
-          for i in 1 2 3; do
-            if ssh-keyscan -T 30 56.228.79.206 >> ~/.ssh/known_hosts 2>/dev/null && [ -s ~/.ssh/known_hosts ]; then break; fi
-            if [ "$i" = 3 ]; then echo "::error::Le serveur 56.228.79.206 ne repond pas en SSH (ssh-keyscan, 3 essais). Reessayez dans quelques minutes."; exit 1; fi
-            echo "ssh-keyscan sans reponse, nouvel essai dans 10 s ($i/3)"; sleep 10
-          done
-          S="/tmp/winplus-deploy-${GITHUB_RUN_ID}-${GITHUB_JOB}.sh"
-          ssh -i ~/.ssh/deploy -o BatchMode=yes ubuntu@56.228.79.206 "cat > $S" <<'REMOTE'
-            set -e
-            cd ~/winplus-integration-repo
-            git fetch origin develop
-            OLD_HEAD=$(git rev-parse HEAD)
-            git checkout -q develop
-            git reset -q --hard origin/develop
-
-            echo "--- Migrations SQL nouvelles ou modifiees (winplus_integration) ---"
-            source ~/winplus/backup.env
-            export PGPASSWORD="$DB_PASSWORD"
-            for f in $(git diff --name-only --diff-filter=AM "$OLD_HEAD" HEAD -- 'dotnet/Migrations/SQL_*.sql' | grep -v Validation_Check); do
-              echo "Application de $f"
-              psql -h 172.31.2.201 -U cademi -d winplus_integration -v ON_ERROR_STOP=1 -1 -q -f "$f"
-            done
-            unset PGPASSWORD
-
-            echo "--- Build .NET ---"
-            cd dotnet
-            dotnet publish -c Release -o ~/winplus-integration/dotnet/publish
-            cd ..
-
-            echo "--- Dependances Python ---"
-            cd python
-            [ -d venv ] || python3 -m venv venv
-            source venv/bin/activate
-            pip install -r requirements.txt -q
-            deactivate
-            cd ..
-
-            sudo systemctl daemon-reload
-            sudo systemctl restart winplus-fastapi-integration
-            sleep 2
-            sudo systemctl restart winplus-backend-integration
-            sleep 3
-            sudo systemctl is-active winplus-fastapi-integration
-            sudo systemctl is-active winplus-backend-integration
-            # Le .NET met 10 a 20 s a demarrer : jusqu'a 90 s d'essais.
-            for i in $(seq 1 30); do
-              if curl -fsS -m 5 http://127.0.0.1:5002/health > /dev/null; then echo "API d'integration en ligne (essai $i)"; exit 0; fi
-              sleep 3
-            done
-            echo "API d'integration absente apres 90 s"; exit 1
-
-          REMOTE
-          ssh -i ~/.ssh/deploy -o BatchMode=yes -o ServerAliveInterval=30 ubuntu@56.228.79.206 "bash -e $S < /dev/null; rc=\$?; rm -f $S; exit \$rc"
+          ACTION: ${{ inputs.action }}
+        run: bash deploy/docker/ssm-deploy.sh integration "$ACTION" "$GITHUB_SHA"
