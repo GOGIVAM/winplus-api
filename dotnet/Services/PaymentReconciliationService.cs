@@ -1,6 +1,4 @@
-using Backend.Data;
 using Backend.Repositories;
-using Microsoft.EntityFrameworkCore;
 
 namespace Backend.Services;
 
@@ -39,52 +37,31 @@ public class PaymentReconciliationService : BackgroundService
         }
     }
 
-    private async Task ReconcileAsync(CancellationToken ct)
+    /// <summary>
+    /// Un passage : chaque paiement en attente (ou confirmé dont la commande est restée en attente) suit le
+    /// même traitement que la consultation du statut, voir <see cref="IPaymentService.ReconcilePaymentAsync"/>.
+    /// Un contexte par paiement : l'échec de l'un ne gêne pas les suivants.
+    /// </summary>
+    public async Task ReconcileAsync(CancellationToken ct)
     {
-        using var scope = _scopeFactory.CreateScope();
-        var repository = scope.ServiceProvider.GetRequiredService<IPaymentRepository>();
-        var notchPay = scope.ServiceProvider.GetRequiredService<INotchPayService>();
+        List<int> ids;
+        using (var scope = _scopeFactory.CreateScope())
+            ids = await scope.ServiceProvider.GetRequiredService<IPaymentRepository>().GetIdsToReconcileAsync();
 
-        var pendingPayments = await repository.GetPendingPaymentsAsync();
         var reconciled = 0;
-
-        foreach (var payment in pendingPayments)
+        foreach (var id in ids)
         {
             if (ct.IsCancellationRequested) break;
-            if (string.IsNullOrEmpty(payment.NotchpayReference)) continue;
-
             try
             {
-                var tx = await notchPay.GetTransactionStatusAsync(payment.NotchpayReference);
-                var newStatus = tx.Status switch
-                {
-                    "complete" or "completed" or "success" => "completed",
-                    "failed" or "failure" or "canceled" => "failed",
-                    "expired" => "expired",
-                    _ => null
-                };
-
-                if (newStatus != null && newStatus != payment.Status)
-                {
-                    payment.Status = newStatus;
-                    payment.Operator = tx.Operator ?? payment.Operator;
-                    if (newStatus == "completed") payment.CompletedAt = DateTime.UtcNow;
-                    if (newStatus == "failed")
-                    {
-                        payment.ErrorCode = tx.FailureCode;
-                        payment.ErrorMessage = tx.FailureMessage;
-                    }
-                    await repository.UpdateAsync(payment);
-                    if (newStatus is "failed" or "expired")
-                        await scope.ServiceProvider.GetRequiredService<ISubscriptionPaymentFailureAlerts>()
-                            .AlertIfSubscriptionAsync(payment.Id);
-                    reconciled++;
-                    _logger.LogInformation("Paiement {Id} réconcilié: {OldStatus} → {NewStatus}", payment.Id, "pending", newStatus);
-                }
+                using var scope = _scopeFactory.CreateScope();
+                if (!await scope.ServiceProvider.GetRequiredService<IPaymentService>().ReconcilePaymentAsync(id)) continue;
+                reconciled++;
+                _logger.LogInformation("Paiement {Id} réconcilié", id);
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Impossible de réconcilier le paiement {Id} (ref: {Ref})", payment.Id, payment.NotchpayReference);
+                _logger.LogWarning(ex, "Impossible de réconcilier le paiement {Id}", id);
             }
         }
 

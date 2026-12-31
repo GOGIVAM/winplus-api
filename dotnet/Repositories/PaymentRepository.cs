@@ -19,6 +19,7 @@ public interface IPaymentRepository
     Task<Payment> UpdateAsync(Payment payment);
     Task<bool> DeleteAsync(int id);
     Task<List<Payment>> GetPendingPaymentsAsync();
+    Task<List<int>> GetIdsToReconcileAsync();
     Task<List<Payment>> GetFailedPaymentsAsync();
     Task<List<Payment>> GetRetryablePaymentsAsync();
     Task<List<Payment>> GetExpiredPendingPaymentsAsync(DateTime expiryThreshold);
@@ -110,6 +111,21 @@ public class PaymentRepository : IPaymentRepository
         => await _context.Payments
             .Where(p => p.Status == "pending")
             .OrderByDescending(p => p.CreatedAt)
+            .ToListAsync();
+
+    /// <summary>
+    /// Paiements à rapprocher avec NotchPay : en attente, ou confirmés dont la commande est restée en attente
+    /// (sauf écart de montant déjà signalé, qui attend une vérification manuelle). Sans référence NotchPay,
+    /// rien ne peut être vérifié.
+    /// </summary>
+    public async Task<List<int>> GetIdsToReconcileAsync()
+        => await _context.Payments.AsNoTracking()
+            .Where(p => p.NotchpayReference != null && p.NotchpayReference != ""
+                && (p.Status == "pending"
+                    || (p.Status == "completed" && p.ErrorCode != Services.PaymentService.AmountMismatchCode
+                        && _context.Orders.Any(o => o.Id == p.OrderId && !o.IsDeleted && o.Status.ToLower() == "pending"))))
+            .OrderByDescending(p => p.CreatedAt)
+            .Select(p => p.Id)
             .ToListAsync();
 
     public async Task<List<Payment>> GetFailedPaymentsAsync()

@@ -13,6 +13,12 @@ public interface IPaymentService
     Task<InitiatePaymentResponse> InitiateNotchPayAsync(int? userId, InitiatePaymentRequest request);
     Task<bool> HandleNotchPayWebhookAsync(string eventId, string eventType, NotchPayWebhookTransaction transaction);
     Task<PaymentStatusResponse> GetPaymentStatusAsync(int paymentId, int? requestingUserId, bool isAdmin);
+    /// <summary>
+    /// Rapprochement : interroge NotchPay et applique le résultat (même traitement que la consultation du
+    /// statut). Reprend aussi un paiement confirmé dont la commande est restée en attente. Vrai si quelque
+    /// chose a changé ; une panne de NotchPay ou de la base remonte à l'appelant.
+    /// </summary>
+    Task<bool> ReconcilePaymentAsync(int paymentId);
     Task<PaymentHistoryResponse> GetUserPaymentHistoryAsync(int userId, int page, int limit);
     Task<PaymentHistoryResponse> GetAllPaymentsAsync(int page, int limit, string? status);
     Task<PaymentHistoryResponse> GetPaymentsByUserAsync(int userId, int page, int limit);
@@ -217,60 +223,70 @@ public class PaymentService : IPaymentService
             return false;
         }
 
-        // Module 17, défense en profondeur : le montant annoncé par le
-        // provider n'était jamais comparé ni au montant du paiement initié,
-        // ni au montant de la commande. Un écart signale soit une commande
-        // dont le montant a été forgé côté client, soit une notification
-        // falsifiée : dans les deux cas la commande ne doit pas être
-        // confirmée, et un administrateur doit le savoir.
-        var mismatch = await DetectAmountMismatchAsync(payment, transaction);
-        if (mismatch != null)
+        string? mismatch = null;
+        var alreadyProcessed = false;
+        await SettleLockedAsync(payment, async () =>
         {
-            _logger.LogError(
-                "Webhook NotchPay {EventId} rejeté : {Reason} (paiement {PaymentId}, commande {OrderId})",
-                eventId, mismatch, payment.Id, payment.OrderId);
+            // Même événement livré deux fois en même temps : le second attend le verrou, puis s'arrête ici.
+            alreadyProcessed = await _repository.IsWebhookEventProcessedAsync(eventId, "notchpay");
+            if (alreadyProcessed) return false;
 
+            // Module 17, défense en profondeur : le montant annoncé par le
+            // provider n'était jamais comparé ni au montant du paiement initié,
+            // ni au montant de la commande. Un écart signale soit une commande
+            // dont le montant a été forgé côté client, soit une notification
+            // falsifiée : dans les deux cas la commande ne doit pas être
+            // confirmée, et un administrateur doit le savoir.
+            mismatch = await DetectAmountMismatchAsync(payment, transaction);
+            if (mismatch != null)
+            {
+                await _repository.MarkWebhookEventProcessedAsync(eventId, "notchpay", eventType);
+                return false;
+            }
+
+            // Notifications livrées dans le désordre : « en attente » reçu après la confirmation ne la défait
+            // pas, et ne renvoie pas les messages de confirmation.
+            var newStatus = MapNotchPayStatus(transaction.Status);
+            if (newStatus == "pending" && payment.Status == "completed")
+            {
+                await _repository.MarkWebhookEventProcessedAsync(eventId, "notchpay", eventType);
+                alreadyProcessed = true;
+                return false;
+            }
+            payment.Status = newStatus ?? payment.Status;
+            payment.Operator = transaction.Operator;
+
+            if (payment.Status == "completed")
+            {
+                payment.CompletedAt = DateTime.UtcNow;
+                payment.ProcessedAt = DateTime.UtcNow;
+                if (payment.ErrorCode == AmountMismatchCode) payment.ErrorCode = null;
+            }
+            else if (payment.Status == "failed")
+            {
+                payment.ErrorCode = transaction.FailureCode;
+                payment.ErrorMessage = transaction.FailureMessage;
+            }
+
+            await _repository.UpdateAsync(payment);
             await _repository.MarkWebhookEventProcessedAsync(eventId, "notchpay", eventType);
 
-            try
-            {
-                await _ntfy.PublishAdminAsync(
-                    title: "Écart de montant sur un paiement",
-                    message: $"Paiement #{payment.Id} (commande #{payment.OrderId}) : {mismatch}. " +
-                             "La commande n'a pas été confirmée, vérification manuelle requise.",
-                    priority: "urgent",
-                    tags: new[] { "rotating_light", "moneybag" });
-            }
-            catch (Exception ex)
-            {
-                // L'alerte ne doit jamais masquer le rejet lui-même.
-                _logger.LogError(ex, "Échec de l'alerte administrateur pour l'écart de montant du paiement {PaymentId}", payment.Id);
-            }
+            // Module 19 : seul le cas confirmé était propagé à la commande, si
+            // bien qu'un paiement échoué, annulé ou expiré laissait sa commande
+            // "pending" à vie. Tous les cas terminaux sont désormais propagés.
+            return true;
+        });
 
+        if (alreadyProcessed)
+        {
+            _logger.LogInformation("Webhook NotchPay {EventId} déjà traité, ignoré", eventId);
+            return true;
+        }
+        if (mismatch != null)
+        {
+            await RejectMismatchAsync(payment, mismatch, $"Webhook NotchPay {eventId}");
             return false;
         }
-
-        payment.Status = MapNotchPayStatus(transaction.Status) ?? payment.Status;
-        payment.Operator = transaction.Operator;
-
-        if (payment.Status == "completed")
-        {
-            payment.CompletedAt = DateTime.UtcNow;
-            payment.ProcessedAt = DateTime.UtcNow;
-        }
-        else if (payment.Status == "failed")
-        {
-            payment.ErrorCode = transaction.FailureCode;
-            payment.ErrorMessage = transaction.FailureMessage;
-        }
-
-        await _repository.UpdateAsync(payment);
-        await _repository.MarkWebhookEventProcessedAsync(eventId, "notchpay", eventType);
-
-        // Module 19 : seul le cas confirmé était propagé à la commande, si
-        // bien qu'un paiement échoué, annulé ou expiré laissait sa commande
-        // "pending" à vie. Tous les cas terminaux sont désormais propagés.
-        await PropagatePaymentStatusToOrderAsync(payment);
 
         if (payment.Status == "completed")
         {
@@ -347,13 +363,17 @@ public class PaymentService : IPaymentService
     /// <summary>
     /// Propage l'état terminal d'un paiement à sa commande, par la voie
     /// contrôlée à liste blanche plutôt que par une écriture directe.
-    /// N'échoue jamais l'opération appelante : la commande peut être
-    /// rattrapée, perdre la confirmation du paiement non.
+    ///
+    /// Appelée seulement par <see cref="SettleLockedAsync"/>, sous verrou et dans sa transaction. Une
+    /// commande qui ne peut pas être confirmée fait échouer l'ensemble : le paiement n'est jamais enregistré
+    /// « completed » à côté d'une commande restée en attente. Les étapes suivantes (portefeuille,
+    /// abonnement, code promo) n'échouent jamais l'opération : l'argent est encaissé.
     /// </summary>
-    private async Task PropagatePaymentStatusToOrderAsync(Payment payment)
+    /// <returns>Vrai si la commande est confirmée.</returns>
+    private async Task<bool> PropagatePaymentStatusToOrderAsync(Payment payment)
     {
         var orderStatus = MapPaymentStatusToOrderStatus(payment.Status);
-        if (orderStatus == null) return;
+        if (orderStatus == null) return false;
 
         try
         {
@@ -384,7 +404,7 @@ public class PaymentService : IPaymentService
                     "Commande {OrderId} en statut protégé {CurrentStatus} : propagation du statut {TargetStatus} " +
                     "du paiement {PaymentId} ignorée (décision 10.9).",
                     payment.OrderId, current.Status, orderStatus, payment.Id);
-                return;
+                return false;
             }
 
             await _orderService.UpdateOrderStatusAsync(payment.OrderId, orderStatus);
@@ -393,7 +413,8 @@ public class PaymentService : IPaymentService
         {
             _logger.LogError(ex, "Impossible de mettre à jour le statut de la commande {OrderId} vers {Status}",
                 payment.OrderId, orderStatus);
-            return;
+            if (orderStatus == "completed") throw;
+            return false;
         }
 
         // Lot 2, Module 1 : traduction de la commande en écritures du journal
@@ -402,14 +423,14 @@ public class PaymentService : IPaymentService
         // et ne doit jamais faire perdre la confirmation du paiement.
         try
         {
-            await _wallet.SyncOrderAsync(payment.OrderId);
+            await InSavepointAsync(() => _wallet.SyncOrderAsync(payment.OrderId));
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Écritures de portefeuille de la commande {OrderId} non posées (réconciliation à venir)", payment.OrderId);
         }
 
-        if (orderStatus != "completed") return;
+        if (orderStatus != "completed") return false;
 
         // Module 18 (correction §7.3 du suivi) : une commande d'abonnement
         // confirmée doit produire une vraie ligne Subscriptions. C'était le
@@ -424,7 +445,7 @@ public class PaymentService : IPaymentService
         // L'activation est idempotente, un rejeu n'empile pas les abonnements.
         try
         {
-            await _subscriptionActivation.ActivateFromOrderAsync(payment.OrderId);
+            await InSavepointAsync(() => _subscriptionActivation.ActivateFromOrderAsync(payment.OrderId));
         }
         catch (Exception ex)
         {
@@ -447,7 +468,7 @@ public class PaymentService : IPaymentService
                 .Select(o => new { o.PromoCode, o.UserId })
                 .FirstOrDefaultAsync();
             if (order is { PromoCode: { Length: > 0 }, UserId: not null })
-                await _promoCodes.ApplyPromoCodeAsync(order.UserId.Value, payment.OrderId, order.PromoCode);
+                await InSavepointAsync(() => _promoCodes.ApplyPromoCodeAsync(order.UserId.Value, payment.OrderId, order.PromoCode));
         }
         catch (Exception ex)
         {
@@ -456,12 +477,164 @@ public class PaymentService : IPaymentService
                 payment.Id, payment.OrderId);
         }
 
-        // Lot 10.3 : conversion serveur (GA4, export Google Ads). Écriture en
-        // base seulement, l'envoi réseau est fait en arrière-plan ; ne lève
-        // jamais et ne fait rien sans consentement. Les deux chemins de
-        // confirmation passent ici, l'index unique évite tout doublon.
-        if (_conversions != null)
-            await _conversions.RecordOrderPurchaseAsync(payment.OrderId);
+        return true;
+    }
+
+    /// <summary>
+    /// Point de passage unique de toutes les confirmations (notification, consultation du statut,
+    /// rapprochement, relance) : verrou de l'acheteur, paiement relu, <paramref name="apply"/> puis
+    /// propagation à la commande, dans une seule transaction. Deux confirmations simultanées du même
+    /// paiement passent l'une après l'autre, et la seconde trouve les écritures de la première : un seul
+    /// abonnement, un seul usage de code promo (ni l'un ni l'autre n'a d'index unique par commande).
+    /// <paramref name="apply"/> met à jour le paiement et renvoie faux s'il n'y a rien à propager. Aucun
+    /// appel réseau ici : le verrou reste court.
+    /// </summary>
+    private async Task<bool> SettleLockedAsync(Payment payment, Func<Task<bool>> apply)
+    {
+        var applied = false;
+        bool confirmed;
+        try
+        {
+            // Paiement sans compte : le verrou porte sur la commande (identifiants négatifs, jamais un compte).
+            confirmed = await _wallet.RunLockedAsync(payment.UserId ?? -payment.OrderId, async () =>
+            {
+                await _db.Entry(payment).ReloadAsync();
+                applied = await apply();
+                return applied && await PropagatePaymentStatusToOrderAsync(payment);
+            });
+        }
+        catch
+        {
+            // Transaction annulée : l'objet en mémoire ne doit pas annoncer un statut qui n'est pas en base.
+            try { await _db.Entry(payment).ReloadAsync(); }
+            catch (Exception ex) { _logger.LogDebug(ex, "Paiement {PaymentId} non relu après échec", payment.Id); }
+            throw;
+        }
+
+        if (confirmed)
+        {
+            // Une lecture faite avant la validation a pu remettre en cache les droits d'avant l'achat.
+            Backend.Services.Entitlements.EntitlementService.InvalidateAll();
+
+            // Lot 10.3 : conversion serveur (GA4, export Google Ads). Écriture en
+            // base seulement, l'envoi réseau est fait en arrière-plan ; ne lève
+            // jamais et ne fait rien sans consentement. Toutes les confirmations
+            // passent ici, l'index unique évite tout doublon. Après la validation :
+            // elle relit la commande sur une autre connexion.
+            if (_conversions != null)
+                await _conversions.RecordOrderPurchaseAsync(payment.OrderId);
+        }
+        return applied;
+    }
+
+    /// <summary>
+    /// Étape secondaire isolée : sous PostgreSQL, une erreur SQL rend toute la transaction inutilisable.
+    /// Le point de reprise limite l'échec à cette étape et garde la confirmation du paiement.
+    /// </summary>
+    private async Task InSavepointAsync(Func<Task> step)
+    {
+        const string name = "etape_paiement";
+        var tx = _db.Database.IsRelational() ? _db.Database.CurrentTransaction : null;
+        if (tx == null) { await step(); return; }
+        await tx.CreateSavepointAsync(name);
+        try { await step(); }
+        catch
+        {
+            await tx.RollbackToSavepointAsync(name);
+            throw;
+        }
+    }
+
+    /// <summary>Marque posée sur <c>Payment.ErrorCode</c> : écart déjà signalé, à vérifier à la main.</summary>
+    public const string AmountMismatchCode = "amount_mismatch";
+
+    /// <summary>
+    /// Écart de montant ou de devise : rien n'est ouvert, l'administrateur est alerté une seule fois par
+    /// paiement (le rapprochement repasse toutes les 15 minutes).
+    /// </summary>
+    private async Task RejectMismatchAsync(Payment payment, string mismatch, string origin)
+    {
+        _logger.LogError("{Origin} rejeté : {Reason} (paiement {PaymentId}, commande {OrderId})",
+            origin, mismatch, payment.Id, payment.OrderId);
+        if (payment.ErrorCode == AmountMismatchCode) return;
+
+        payment.ErrorCode = AmountMismatchCode;
+        await _repository.UpdateAsync(payment);
+        try
+        {
+            await _ntfy.PublishAdminAsync(
+                title: "Écart de montant sur un paiement",
+                message: $"Paiement #{payment.Id} (commande #{payment.OrderId}) : {mismatch}. " +
+                         "La commande n'a pas été confirmée, vérification manuelle requise.",
+                priority: "urgent",
+                tags: new[] { "rotating_light", "moneybag" });
+        }
+        catch (Exception ex)
+        {
+            // L'alerte ne doit jamais masquer le rejet lui-même.
+            _logger.LogError(ex, "Échec de l'alerte administrateur pour l'écart de montant du paiement {PaymentId}", payment.Id);
+        }
+    }
+
+    public async Task<bool> ReconcilePaymentAsync(int paymentId)
+    {
+        var payment = await _repository.GetByIdAsync(paymentId);
+        return payment != null && await SyncWithProviderAsync(payment);
+    }
+
+    /// <summary>
+    /// Interroge NotchPay puis applique le résultat à un paiement en attente, ou à un paiement confirmé dont
+    /// la commande est restée en attente (31/12 : l'ancien rapprochement s'arrêtait au paiement).
+    /// Montant et devise contrôlés comme pour la notification.
+    /// </summary>
+    private async Task<bool> SyncWithProviderAsync(Payment payment)
+    {
+        var reference = payment.NotchpayReference;
+        if (string.IsNullOrEmpty(reference)) return false;
+
+        var tx = await _notchPay.GetTransactionStatusAsync(reference);
+        var newStatus = MapNotchPayStatus(tx.Status);
+        if (newStatus is null or "pending") return false;
+
+        string? mismatch = null;
+        var applied = await SettleLockedAsync(payment, async () =>
+        {
+            // Relu sous verrou : une notification a pu passer, ou le paiement être relancé, pendant l'appel.
+            if (payment.NotchpayReference != reference) return false;
+            var resume = payment.Status == "completed" && newStatus == "completed"
+                && await _db.Orders.AsNoTracking().AnyAsync(o => o.Id == payment.OrderId && o.Status.ToLower() == "pending");
+            if (payment.Status != "pending" && !resume) return false;
+
+            // Audit des accès du 28/11/2026 : même contrôle de montant que le webhook.
+            mismatch = await DetectAmountMismatchAsync(payment, new NotchPayWebhookTransaction
+                { Status = tx.Status, Amount = tx.Amount, Currency = tx.Currency });
+            if (mismatch != null) return false;
+            if (resume)
+            {
+                _logger.LogWarning("Paiement {PaymentId} confirmé mais commande {OrderId} restée en attente : reprise",
+                    payment.Id, payment.OrderId);
+                return true;
+            }
+
+            payment.Status = newStatus;
+            payment.Operator = tx.Operator ?? payment.Operator;
+            if (newStatus == "completed")
+            {
+                payment.CompletedAt = DateTime.UtcNow;
+                if (payment.ErrorCode == AmountMismatchCode) payment.ErrorCode = null;
+            }
+            if (newStatus == "failed")
+            {
+                payment.ErrorCode = tx.FailureCode;
+                payment.ErrorMessage = tx.FailureMessage;
+            }
+            await _repository.UpdateAsync(payment);
+            return true;
+        });
+
+        if (mismatch != null) await RejectMismatchAsync(payment, mismatch, "Synchronisation NotchPay");
+        if (applied && payment.Status is ("failed" or "expired")) await AlertSubscriptionFailureAsync(payment);
+        return applied;
     }
 
     /// <summary>
@@ -636,53 +809,7 @@ public class PaymentService : IPaymentService
         {
             try
             {
-                var tx = await _notchPay.GetTransactionStatusAsync(payment.NotchpayReference);
-                var newStatus = MapNotchPayStatus(tx.Status);
-
-                // Audit des accès du 28/11/2026 : même contrôle de montant que
-                // le webhook avant de solder la commande par ce chemin.
-                var mismatch = newStatus == "completed"
-                    ? await DetectAmountMismatchAsync(payment, new NotchPayWebhookTransaction
-                        { Status = tx.Status, Amount = tx.Amount, Currency = tx.Currency })
-                    : null;
-                if (mismatch != null)
-                {
-                    _logger.LogError("Synchronisation du paiement {PaymentId} refusée : {Reason}", payment.Id, mismatch);
-                    try
-                    {
-                        await _ntfy.PublishAdminAsync(
-                            title: "Écart de montant sur un paiement",
-                            message: $"Paiement #{payment.Id} (commande #{payment.OrderId}) : {mismatch}. " +
-                                     "La commande n'a pas été confirmée, vérification manuelle requise.",
-                            priority: "urgent",
-                            tags: new[] { "rotating_light", "moneybag" });
-                    }
-                    catch (Exception alertEx)
-                    {
-                        _logger.LogError(alertEx, "Échec de l'alerte administrateur pour le paiement {PaymentId}", payment.Id);
-                    }
-                    newStatus = null;
-                }
-
-                if (newStatus != null && newStatus != payment.Status)
-                {
-                    payment.Status = newStatus;
-                    payment.Operator = tx.Operator ?? payment.Operator;
-                    if (newStatus == "completed") payment.CompletedAt = DateTime.UtcNow;
-                    if (newStatus == "failed")
-                    {
-                        payment.ErrorCode = tx.FailureCode;
-                        payment.ErrorMessage = tx.FailureMessage;
-                    }
-                    await _repository.UpdateAsync(payment);
-
-                    // Module 19 : ce chemin de synchronisation (consultation
-                    // du statut, utilisé quand le webhook ne parvient pas)
-                    // ne touchait pas non plus la commande, laissant la même
-                    // commande bloquée en attente.
-                    await PropagatePaymentStatusToOrderAsync(payment);
-                    if (newStatus is "failed" or "expired") await AlertSubscriptionFailureAsync(payment);
-                }
+                await SyncWithProviderAsync(payment);
             }
             catch (Exception ex)
             {
@@ -811,7 +938,8 @@ public class PaymentService : IPaymentService
             }
             else
             {
-                await PropagatePaymentStatusToOrderAsync(payment);
+                try { await SettleLockedAsync(payment, () => Task.FromResult(true)); }
+                catch (Exception ex) { _logger.LogError(ex, "Commande {OrderId} non mise à jour lors de la relance (rapprochement à venir)", payment.OrderId); }
             }
 
             return new InitiatePaymentResponse
