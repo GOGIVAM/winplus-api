@@ -1,6 +1,5 @@
 using System.Net.Http.Headers;
 using System.Text;
-using System.Text.Json;
 
 namespace Backend.Services;
 
@@ -35,7 +34,7 @@ public interface IEmailService
 
 public class EmailService : IEmailService
 {
-    private readonly HttpClient _httpClient;
+    private readonly EmailDelivery _delivery;
     private readonly string _fromEmail;
     private readonly string _fromName;
     private readonly string _logoUrl;
@@ -43,9 +42,7 @@ public class EmailService : IEmailService
     private readonly ILogger<EmailService> _logger;
     private readonly INotificationPreferenceService _preferences;
 
-    private static readonly JsonSerializerOptions _json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-
-    public EmailService(IHttpClientFactory httpClientFactory, IConfiguration configuration, ILogger<EmailService> logger, INotificationPreferenceService preferences)
+    public EmailService(IHttpClientFactory httpClientFactory, IConfiguration configuration, ILogger<EmailService> logger, INotificationPreferenceService preferences, SesEmailSender? ses = null)
     {
         _logger = logger;
         _preferences = preferences;
@@ -60,13 +57,33 @@ public class EmailService : IEmailService
         _routing = EmailRouting.From(configuration);
         // Intégration : une clé Resend distincte (ou aucune, si rien ne doit partir).
         var apiKey = configuration["Resend:ApiKey"];
-        if (string.IsNullOrWhiteSpace(apiKey) && !_routing.IsIntegration)
+        if (string.IsNullOrWhiteSpace(apiKey) && !_routing.IsIntegration && ses == null)
             throw new InvalidOperationException("Resend:ApiKey non configuré");
 
-        _httpClient = httpClientFactory.CreateClient("ResendClient");
-        if (!string.IsNullOrWhiteSpace(apiKey))
-            _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        // SES actif : Resend n'est qu'un secours, sauté si sa clé est vide ou vaut
+        // « desactive ». SES inactif : Resend est toujours appelé, comme avant.
+        HttpClient? resend = null;
+        if (ses == null || !IsResendDisabled(apiKey))
+        {
+            resend = httpClientFactory.CreateClient("ResendClient");
+            if (!string.IsNullOrWhiteSpace(apiKey))
+                resend.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
+        }
+
+        // Secours facultatif (variable Smtp2Go__ApiKey) : règle de bascule dans EmailDelivery.
+        HttpClient? smtp2Go = null;
+        var smtp2GoKey = configuration["Smtp2Go:ApiKey"];
+        if (!string.IsNullOrWhiteSpace(smtp2GoKey))
+        {
+            smtp2Go = httpClientFactory.CreateClient("Smtp2GoClient");
+            // Sans validation : une clé mal copiée ne doit pas empêcher Resend de fonctionner.
+            smtp2Go.DefaultRequestHeaders.TryAddWithoutValidation("X-Smtp2go-Api-Key", smtp2GoKey.Trim());
+        }
+        _delivery = new EmailDelivery(ses, resend, smtp2Go, logger);
     }
+
+    private static bool IsResendDisabled(string? apiKey) =>
+        string.IsNullOrWhiteSpace(apiKey) || apiKey.Trim().Equals("desactive", StringComparison.OrdinalIgnoreCase);
 
     private readonly EmailRouting _routing;
 
@@ -506,7 +523,7 @@ public class EmailService : IEmailService
             var allowed = await _preferences.FilterEmailsAsync(new[] { to }, category);
             if (allowed.Count == 0)
             {
-                _logger.LogInformation("Email non envoyé à {Email} (sujet: {Subject}) : désactivé par les préférences ({Category})", to, subject, category);
+                _logger.LogInformation("Email non envoyé à {Recipient} : désactivé par les préférences ({Category})", EmailDelivery.MaskAddress(to), category);
                 return false;
             }
         }
@@ -516,44 +533,12 @@ public class EmailService : IEmailService
         var routed = _routing.Route(to, subject);
         if (routed == null)
         {
-            _logger.LogInformation("Email d'intégration non envoyé (EMAIL_REDIRECT_TO vide) : {Email} (sujet: {Subject})", to, subject);
+            _logger.LogInformation("Email d'intégration non envoyé (EMAIL_REDIRECT_TO vide) : {Recipient}", EmailDelivery.MaskAddress(to));
             return true;
         }
         (to, subject) = routed.Value;
 
-        try
-        {
-            // Clés telles que l'API Resend les attend (reply_to en snake_case), quel que soit _json.
-            var payload = new Dictionary<string, object>
-            {
-                ["from"]    = $"{_fromName} <{_fromEmail}>",
-                ["to"]      = new[] { to },
-                ["subject"] = subject,
-                ["html"]    = htmlContent,
-            };
-            if (!string.IsNullOrWhiteSpace(replyTo))
-                payload["reply_to"] = new[] { replyTo.Trim() };
-
-            var json    = JsonSerializer.Serialize(payload, _json);
-            var content = new StringContent(json, Encoding.UTF8, "application/json");
-
-            var response = await _httpClient.PostAsync("https://api.resend.com/emails", content);
-            var body     = await response.Content.ReadAsStringAsync();
-
-            if (response.IsSuccessStatusCode)
-            {
-                _logger.LogInformation("Email envoyé via Resend à {Email} (sujet: {Subject})", to, subject);
-                return true;
-            }
-
-            _logger.LogError("Resend a refusé l'email pour {Email}: {Status}  {Body}", to, response.StatusCode, body);
-            return false;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Erreur envoi email Resend vers {Email}", to);
-            return false;
-        }
+        return await _delivery.SendAsync($"{_fromName} <{_fromEmail}>", to, subject, htmlContent, replyTo);
     }
 
     // ─────────────────────────────────────────────────────────────────────────
