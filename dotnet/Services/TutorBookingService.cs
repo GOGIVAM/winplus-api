@@ -29,6 +29,7 @@ public class TutorBookingService : ITutorBookingService
     private readonly ILogger<TutorBookingService> _logger;
     private readonly IWalletService _wallet;
     private readonly ITutorRefundService _refunds;
+    private readonly Backend.Services.Marketing.IConversionTracker? _conversions;
 
     /// <summary>
     /// Délai de contestation (17.8, défaut 24 h) et taux de frais NotchPay
@@ -49,9 +50,11 @@ public class TutorBookingService : ITutorBookingService
     /// <summary>Contrôles payeur / participants (lot 9.3).</summary>
     private readonly TutorBookingPartyResolver _parties;
 
-    public TutorBookingService(ApplicationDbContext context, INotchPayService notchPay, INtfyService ntfy, ILogger<TutorBookingService> logger, IWalletService wallet, IConfiguration configuration, ITutorRefundService refunds, IPlatformSettings? platformSettings = null)
+    public TutorBookingService(ApplicationDbContext context, INotchPayService notchPay, INtfyService ntfy, ILogger<TutorBookingService> logger, IWalletService wallet, IConfiguration configuration, ITutorRefundService refunds, IPlatformSettings? platformSettings = null,
+        Backend.Services.Marketing.IConversionTracker? conversions = null)
     {
         _wallet = wallet;
+        _conversions = conversions;
         _refunds = refunds;
         _parties = new TutorBookingPartyResolver(context);
         _policy = TutorPolicySettings.From(configuration, platformSettings);
@@ -414,7 +417,8 @@ public class TutorBookingService : ITutorBookingService
                 $"WinPlus · Cours particulier avec {tutorName}", studentEmail, studentName, channel, ReferencePrefix);
 
             booking.NotchpayReference = result.Transaction?.Reference;
-            booking.PaymentStatus = MapNotchPayStatus(result.Transaction?.Status) ?? "pending";
+            // L'issue vient toujours de la notification ou de la vérification, montant comparé.
+            booking.PaymentStatus = "pending";
             booking.UpdatedAt = DateTime.UtcNow;
             await _context.SaveChangesAsync();
 
@@ -831,52 +835,76 @@ public class TutorBookingService : ITutorBookingService
 
         var booking = await BookingsWithDetails()
             .FirstOrDefaultAsync(b => b.NotchpayReference == transaction.Reference);
+        if (booking == null && ModulePayments.IdFromReference(transaction.Reference, ReferencePrefix) is int id)
+            booking = await BookingsWithDetails().FirstOrDefaultAsync(b => b.Id == id && b.TutorEngagementId == null && b.PaymentMethod != TutorPaymentMethods.Wallet);
         if (booking == null)
         {
-            _logger.LogWarning("Réservation tuteur introuvable pour référence {Ref}", transaction.Reference);
+            await ModulePayments.UnknownReferenceAsync(_context, _ntfy, _logger, transaction);
             return true;
         }
 
-        // « refunded » / « forfeited » (lot 9.2) sont aussi finaux : un webhook
-        // rejoué après le remboursement d'un encaissement tardif (17.15) ne
-        // doit pas remettre le paiement à « completed ».
-        var wasAlreadyFinal = booking.PaymentStatus is "completed" or "failed" or "refunded" or "forfeited";
+        await SettlePaymentAsync(booking, await ModulePayments.FromWebhookAsync(_notchPay, booking.NotchpayReference, transaction, _logger), DateTime.UtcNow);
+        // Rejeu NotchPay : le statut ne change plus ; les écritures sont
+        // seulement resynchronisées (idempotent), comme avant.
+        await SyncWalletAsync(booking.Id);
+        return true;
+    }
 
-        // Défense en profondeur (même règle que PaymentService, Module 17) : un
-        // paiement confirmé pour un autre montant que le prix figé de la séance
-        // ne la confirme pas ; l'administrateur est alerté.
-        if (!wasAlreadyFinal && MapNotchPayStatus(transaction.Status) == "completed" && transaction.Amount is decimal notified
-            && decimal.Round(notified, 0, MidpointRounding.AwayFromZero) != decimal.Round(booking.PriceXaf, 0, MidpointRounding.AwayFromZero))
+    private enum PaymentOutcome { None, Confirmed, Failed, RefundedLate }
+
+    /// <summary>
+    /// Traitement unique de l'issue d'un paiement Mobile Money (notification ou vérification périodique) : montant
+    /// comparé au prix figé, état relu sous verrou, appliqué une seule fois. Une séance déjà annulée ou un paiement
+    /// déjà échoué, finalement encaissé, est rendu au payeur. Renvoie vrai si la réservation a changé.
+    /// </summary>
+    private async Task<bool> SettlePaymentAsync(TutorBooking booking, ProviderAnswer answer, DateTime nowUtc)
+    {
+        if (answer.State is ProviderState.Silent or ProviderState.Pending) return false;
+        string? mismatch = null;
+        TutorRefundDecision? refund = null;
+        var outcome = await ModulePayments.LockedAsync(_context, _wallet, booking.Id, async () =>
         {
-            _logger.LogError("Webhook NotchPay {Ref} rejeté : montant notifié {Notified} XAF ≠ prix de la séance {Price} XAF (réservation {BookingId})",
-                transaction.Reference, notified, booking.PriceXaf, booking.Id);
-            try
+            await ModulePayments.HoldRowAsync(_context, "TutorBookings", booking.Id);
+            await _context.Entry(booking).ReloadAsync();
+            // « refunded » / « forfeited » (lot 9.2) sont finaux : un webhook rejoué après le remboursement d'un
+            // encaissement tardif (17.15) ne remet pas le paiement à « completed ».
+            if (booking.PaymentStatus is "refunded" or "forfeited") return PaymentOutcome.None;
+            var interrupted = IsPaidButCancelled(booking);
+            if (booking.PaymentStatus == "completed" && !interrupted) return PaymentOutcome.None;
+
+            if (answer.State == ProviderState.Failed)
             {
-                await _ntfy.PublishAdminAsync("Écart de montant sur un paiement de séance",
-                    $"Réservation #{booking.Id} : montant notifié {notified:0} XAF, prix {booking.PriceXaf:0} XAF. La séance n'a pas été confirmée, vérification manuelle requise.",
-                    tags: new[] { "rotating_light", "moneybag" });
+                if (booking.PaymentStatus != "pending") return PaymentOutcome.None;
+                booking.PaymentStatus = "failed";
+                booking.Status = "cancelled";
+                booking.CancellationReason ??= "Paiement échoué.";
+                booking.UpdatedAt = DateTime.UtcNow;
+                await _context.SaveChangesAsync();
+                return PaymentOutcome.Failed;
             }
-            catch (Exception ex) { _logger.LogError(ex, "Alerte d'écart de montant non envoyée (réservation {BookingId})", booking.Id); }
-            return true;
-        }
 
-        if (wasAlreadyFinal)
-        {
-            // Rejeu NotchPay : le statut ne change plus ; les écritures sont
-            // seulement resynchronisées (idempotent), comme avant.
-            await SyncWalletAsync(booking.Id);
-            return true;
-        }
-        booking.PaymentStatus = MapNotchPayStatus(transaction.Status) ?? booking.PaymentStatus;
-        booking.UpdatedAt = DateTime.UtcNow;
+            // Défense en profondeur (même règle que PaymentService, Module 17) : un paiement confirmé pour un autre
+            // montant que le prix figé de la séance ne la confirme pas ; l'administrateur est alerté.
+            mismatch = interrupted ? null : ModulePayments.Mismatch(booking.PriceXaf, answer);
+            if (mismatch != null) return PaymentOutcome.None;
 
-        if (!wasAlreadyFinal && booking.PaymentStatus == "completed")
-        {
             // Frais NotchPay figés au moment de l'encaissement (17.9) : un
             // changement ultérieur du taux configuré ne modifie pas le
             // remboursement d'une séance déjà payée.
+            booking.PaymentStatus = "completed";
+            booking.NotchpayReference ??= answer.Transaction.Reference;
             booking.PaymentMethod ??= TutorPaymentMethods.MobileMoney;
             booking.PaymentFeeXaf ??= TutorRefundRules.NotchPayFee(booking.PriceXaf, _policy.NotchPayFeePercent);
+            booking.UpdatedAt = DateTime.UtcNow;
+
+            // Confirmation si tardive que le tuteur n'a plus le temps de répondre : traitée comme un paiement
+            // abandonné, sinon l'expiration retiendrait les frais sur un tuteur qui n'a jamais vu la demande.
+            if (booking.Status == "pending_payment" && booking.CreatedAt <= nowUtc - ModulePayments.AbandonedAfter && nowUtc >= GetResponseDeadline(booking))
+            {
+                booking.Status = "cancelled";
+                booking.CancellationReason = AbandonedPaymentReason;
+                booking.CancelledAt = nowUtc;
+            }
 
             if (booking.Status == "cancelled")
             {
@@ -885,11 +913,8 @@ public class TutorBookingService : ITutorBookingService
                 // la séance ne reprend jamais vie, le montant payé est rendu au
                 // portefeuille du payeur, frais Mobile Money déduits comme pour
                 // toute annulation du payeur (même règle que le mensuel).
-                var lateDecision = await _refunds.RefundAsync(booking, TutorRefundCause.PayerCancelled, overridePercent: 100);
-                await SyncWalletAsync(booking.Id);
-                if (lateDecision != null)
-                    await NotifyRefundAsync(booking, lateDecision, new("annulée avant la réception du paiement", "cancelled before the payment was received"));
-                return true;
+                refund = await _refunds.RefundAsync(booking, TutorRefundCause.PayerCancelled, overridePercent: 100);
+                return PaymentOutcome.RefundedLate;
             }
 
             // Le paiement réussi ne confirme pas la séance : le répétiteur doit
@@ -897,36 +922,64 @@ public class TutorBookingService : ITutorBookingService
             // attente » au registre jusqu'à la fin de la fenêtre de contestation.
             booking.Status = "pending_tutor_approval";
             await _context.SaveChangesAsync();
+            return PaymentOutcome.Confirmed;
+        });
 
-            // Lot 9.5 (17.17) : paiement lancé avant la suspension du présentiel
-            // du tuteur, encaissé après : la demande ne lui est pas proposée,
-            // elle est refusée et remboursée intégralement tout de suite.
-            if (TutorInPersonPolicy.IsInPerson(booking.Mode) && booking.TutorEngagementId == null)
-            {
-                if (booking.TutorProfile == null)
-                    await _context.Entry(booking).Reference(b => b.TutorProfile).LoadAsync();
-                if (TutorInPersonRequestCloser.MustClose(booking.TutorProfile, booking.Mode))
+        if (mismatch != null)
+            await ModulePayments.AlertOnceAsync(_context, _ntfy, _logger, $"ecart:TBK:{booking.Id}", "Écart de montant sur un paiement de séance",
+                $"Réservation #{booking.Id}, réf. {booking.NotchpayReference} : {mismatch}. La séance n'a pas été confirmée, vérification manuelle requise.");
+        switch (outcome)
+        {
+            case PaymentOutcome.Failed:
+                var failedPayer = booking.PayerUserId ?? booking.StudentUserId;
+                await SafePublishAsync(failedPayer, new("Paiement échoué - séance annulée", "Payment failed - session cancelled"),
+                    new($"Le paiement Mobile Money de ta séance du {booking.SessionDate:dd/MM/yyyy} n'a pas abouti : la demande est annulée et le créneau libéré.",
+                        $"The Mobile Money payment for your session on {booking.SessionDate:dd/MM/yyyy} did not go through: the request is cancelled and the slot freed."));
+                break;
+            case PaymentOutcome.RefundedLate:
+                await SyncWalletAsync(booking.Id);
+                await ModulePayments.AlertOnceAsync(_context, _ntfy, _logger, $"tardif:TBK:{booking.Id}", "Paiement reçu sur une séance annulée",
+                    $"Réservation #{booking.Id}, séance du {booking.SessionDate:dd/MM/yyyy}, {booking.PriceXaf:0} XAF, réf. {booking.NotchpayReference} : encaissée après l'annulation. " +
+                    $"{refund?.RefundXaf ?? 0:0} XAF rendus au portefeuille du compte #{booking.PayerUserId ?? booking.StudentUserId}, rien d'autre à faire.");
+                if (refund != null)
                 {
-                    await new TutorInPersonRequestCloser(_context, _refunds, _ntfy, _logger).CloseBookingAsync(booking.Id);
-                    await SyncWalletAsync(booking.Id);
-                    return true;
+                    try { await NotifyRefundAsync(booking, refund, new("annulée avant la réception du paiement", "cancelled before the payment was received")); }
+                    catch (Exception ex) { _logger.LogWarning(ex, "Remboursement de la réservation {BookingId} non notifié", booking.Id); }
                 }
-            }
-            await NotifyPaymentConfirmedAsync(booking);
+                break;
+            case PaymentOutcome.Confirmed:
+                await AfterPaymentConfirmedAsync(booking);
+                break;
         }
-        else if (!wasAlreadyFinal && booking.PaymentStatus == "failed")
-        {
-            booking.Status = "cancelled";
-            booking.CancellationReason = "Paiement échoué.";
-            await _context.SaveChangesAsync();
-        }
-        else
-        {
-            await _context.SaveChangesAsync();
-        }
+        return outcome != PaymentOutcome.None;
+    }
 
+    /// <summary>Encaissée puis annulée sans décision de remboursement : annulation croisée avec la confirmation du paiement, ou passage interrompu.</summary>
+    private static bool IsPaidButCancelled(TutorBooking b) =>
+        b.Status == "cancelled" && b.PaymentStatus == "completed" && b.RefundedAt == null && b.PaymentFeeXaf != null;
+
+    private async Task AfterPaymentConfirmedAsync(TutorBooking booking)
+    {
         await SyncWalletAsync(booking.Id);
-        return true;
+        // Lot 9.5 (17.17) : paiement lancé avant la suspension du présentiel
+        // du tuteur, encaissé après : la demande ne lui est pas proposée,
+        // elle est refusée et remboursée intégralement tout de suite.
+        if (TutorInPersonPolicy.IsInPerson(booking.Mode) && booking.TutorEngagementId == null)
+        {
+            if (booking.TutorProfile == null)
+                await _context.Entry(booking).Reference(b => b.TutorProfile).LoadAsync();
+            if (TutorInPersonRequestCloser.MustClose(booking.TutorProfile, booking.Mode))
+            {
+                await new TutorInPersonRequestCloser(_context, _refunds, _ntfy, _logger).CloseBookingAsync(booking.Id);
+                await SyncWalletAsync(booking.Id);
+                return;
+            }
+        }
+        // Lot 10.3 : conversion serveur, sans effet si elle est déjà enregistrée ; ne lève jamais.
+        if (_conversions != null && booking.NotchpayReference is { Length: > 0 } reference)
+            await _conversions.RecordTutorBookingPurchaseAsync(reference);
+        try { await NotifyPaymentConfirmedAsync(booking); }
+        catch (Exception ex) { _logger.LogWarning(ex, "Réservation {BookingId} payée, notification non envoyée", booking.Id); }
     }
 
     // ── Tâches de fond (TutorBookingLifecycleService, suivi 17.15) ─────────
@@ -944,50 +997,72 @@ public class TutorBookingService : ITutorBookingService
     /// l'occupent). Le webhook d'un encaissement tardif trouve alors une séance
     /// annulée et rembourse le payeur sans la confirmer. Les séances d'un
     /// engagement mensuel sont exclues : l'engagement entier est annulé.
+    ///
+    /// NotchPay est toujours interrogé d'abord (31/12) : un paiement encaissé dont la notification s'est perdue
+    /// confirme la demande, un silence de NotchPay ne l'annule pas avant 24 h de plus, et une séance annulée ou
+    /// échouée est revérifiée 48 h. Renvoie le nombre de réservations modifiées.
     /// </summary>
     public async Task<int> CancelAbandonedPaymentsAsync(DateTime nowUtc)
     {
-        var threshold = nowUtc - TutorEngagementService.AbandonedPaymentDelay;
-        var list = await _context.TutorBookings
-            .Where(b => b.Status == "pending_payment" && b.PaymentStatus == "pending" && b.TutorEngagementId == null && b.CreatedAt <= threshold)
-            .ToListAsync();
-        foreach (var b in list)
+        var recent = nowUtc.AddMinutes(-10);
+        var lateSince = nowUtc - ModulePayments.LateCheckWindow;
+        var ids = await _context.TutorBookings.AsNoTracking()
+            .Where(b => b.TutorEngagementId == null
+                && ((b.Status == "pending_payment" && b.PaymentStatus == "pending" && b.CreatedAt <= recent)
+                    || (b.Status == "cancelled" && (b.PaymentStatus == "pending" || b.PaymentStatus == "failed") && b.NotchpayReference != null && b.CreatedAt >= lateSince)
+                    || (b.Status == "cancelled" && b.PaymentStatus == "completed" && b.RefundedAt == null && b.PaymentFeeXaf != null
+                        && b.NotchpayReference != null && b.UpdatedAt >= lateSince)))
+            .OrderByDescending(b => b.Status == "pending_payment").ThenBy(b => b.Id).Take(ModulePayments.BatchSize)
+            .Select(b => b.Id).ToListAsync();
+        var done = 0;
+        foreach (var id in ids)
         {
+            try { if (await VerifyPaymentAsync(id, nowUtc)) done++; }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Vérification du paiement de la réservation {BookingId} en échec", id);
+                _context.ChangeTracker.Clear();
+            }
+        }
+        return done;
+    }
+
+    private async Task<bool> VerifyPaymentAsync(int id, DateTime nowUtc)
+    {
+        var b = await BookingsWithDetails().FirstOrDefaultAsync(x => x.Id == id);
+        if (b == null) return false;
+        var answer = IsPaidButCancelled(b)
+            ? new ProviderAnswer(ProviderState.Completed, new NotchPayWebhookTransaction { Reference = b.NotchpayReference })
+            : b.NotchpayReference is { Length: > 0 } reference
+                ? await ModulePayments.AskAsync(_notchPay, reference, _logger)
+                : new ProviderAnswer(ProviderState.Pending, new NotchPayWebhookTransaction());
+        if (await SettlePaymentAsync(b, answer, nowUtc)) return true;
+        if (b.Status != "pending_payment" || !ModulePayments.IsAbandoned(b.CreatedAt, nowUtc, answer.State)) return false;
+
+        var cancelled = await ModulePayments.LockedAsync(_context, _wallet, b.Id, async () =>
+        {
+            await ModulePayments.HoldRowAsync(_context, "TutorBookings", b.Id);
+            await _context.Entry(b).ReloadAsync();
+            if (b.Status != "pending_payment" || b.PaymentStatus != "pending") return false;
             b.Status = "cancelled";
             b.CancellationReason = AbandonedPaymentReason;
             b.CancelledAt = nowUtc;
             b.UpdatedAt = nowUtc;
-        }
-        if (list.Count == 0) return 0;
-        await _context.SaveChangesAsync();
+            await _context.SaveChangesAsync();
+            return true;
+        });
+        if (!cancelled) return false;
 
-        // Course avec un webhook enregistré entre la lecture et l'écriture :
-        // seules les colonnes d'annulation sont écrites, le paiement reste
-        // « completed ». La séance ne revit pas : l'encaissement est rendu au
-        // payeur, exactement comme un paiement arrivé après coup.
-        var ids = list.Select(b => b.Id).ToList();
-        var paidMeanwhile = await _context.TutorBookings.AsNoTracking()
-            .Where(b => ids.Contains(b.Id) && b.PaymentStatus == "completed" && b.RefundedAt == null)
-            .Select(b => b.Id).ToListAsync();
-        foreach (var b in list.Where(b => paidMeanwhile.Contains(b.Id)))
-        {
-            await _context.Entry(b).ReloadAsync();
-            if (b.Status != "cancelled" || b.RefundedAt != null) continue;
-            var decision = await _refunds.RefundAsync(b, TutorRefundCause.PayerCancelled, overridePercent: 100);
-            await SyncWalletAsync(b.Id);
-            if (decision != null) await NotifyRefundAsync(b, decision, new("annulée avant la réception du paiement", "cancelled before the payment was received"));
-        }
-
-        foreach (var b in list.Where(b => !paidMeanwhile.Contains(b.Id)))
-        {
-            var payerId = b.BookedByUserId ?? b.PayerUserId ?? b.StudentUserId;
-            await SafePublishAsync(payerId, new("Paiement non confirmé - séance annulée", "Payment not confirmed - session cancelled"),
-                new($"Le paiement Mobile Money de ta séance du {b.SessionDate:dd/MM/yyyy} n'a pas été confirmé dans les 2 h : la demande est annulée et le créneau libéré. " +
-                    "Si ton compte Mobile Money a quand même été débité, le montant sera crédité sur ton portefeuille WinPlus.",
-                    $"The Mobile Money payment for your session on {b.SessionDate:dd/MM/yyyy} was not confirmed within 2 h: the request is cancelled and the slot freed. " +
-                    "If your Mobile Money account was debited anyway, the amount will be credited to your WinPlus wallet."));
-        }
-        return list.Count;
+        if (answer.State == ProviderState.Silent)
+            await ModulePayments.AlertOnceAsync(_context, _ntfy, _logger, $"silence:TBK:{b.Id}", "Paiement de séance non vérifié chez NotchPay",
+                $"Réservation #{b.Id}, {b.PriceXaf:0} XAF, réf. {b.NotchpayReference} : NotchPay ne répond pas depuis plus de 24 heures, la séance est annulée. Vérifier à la main si le paiement a été encaissé.");
+        await SafePublishAsync(b.BookedByUserId ?? b.PayerUserId ?? b.StudentUserId,
+            new("Paiement non confirmé - séance annulée", "Payment not confirmed - session cancelled"),
+            new($"Le paiement Mobile Money de ta séance du {b.SessionDate:dd/MM/yyyy} n'a pas été confirmé à temps : la demande est annulée et le créneau libéré. " +
+                "Si ton compte Mobile Money a quand même été débité, le montant sera crédité sur ton portefeuille WinPlus.",
+                $"The Mobile Money payment for your session on {b.SessionDate:dd/MM/yyyy} was not confirmed in time: the request is cancelled and the slot freed. " +
+                "If your Mobile Money account was debited anyway, the amount will be credited to your WinPlus wallet."));
+        return true;
     }
 
     /// <summary>
@@ -1108,15 +1183,6 @@ public class TutorBookingService : ITutorBookingService
     }
 
     public static DateOnly GetWeekStart(DateOnly date) => date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
-
-    private static string? MapNotchPayStatus(string? notchpayStatus) => notchpayStatus?.ToLowerInvariant() switch
-    {
-        "complete" or "completed" or "success" or "successful" => "completed",
-        "failed" or "failure" or "canceled" or "cancelled" or "rejected" => "failed",
-        "pending" or "processing" or "initiated" => "pending",
-        "expired" or "timeout" => "failed",
-        _ => null
-    };
 
     private static string? DisplayName(User? u) =>
         u == null ? null : ($"{u.FirstName} {u.LastName}".Trim() is { Length: > 0 } n ? n : u.Email?.Split('@')[0]);

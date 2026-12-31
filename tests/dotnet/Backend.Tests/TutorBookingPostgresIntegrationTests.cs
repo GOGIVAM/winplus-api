@@ -504,6 +504,8 @@ namespace Backend.Tests
             await CreditAsync(w.StudentA, 10000);
             var day = NextDay();
             const string reference = "TBK-IT1715-1";
+            // NotchPay est interrogé avant l'annulation : le client n'a encore rien validé.
+            _notchPay.Setup(n => n.GetTransactionStatusAsync(reference)).ReturnsAsync(new NotchPayTransaction { Reference = reference, Status = "pending" });
 
             // Séance du parent restée en attente de paiement Mobile Money depuis 3 h.
             int abandonedId;

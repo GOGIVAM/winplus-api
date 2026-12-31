@@ -104,6 +104,16 @@ public static class ModulePayments
         });
 
     /// <summary>
+    /// Bloque la ligne le temps de la transaction : une annulation lancée au même moment par l'utilisateur (hors du
+    /// verrou ci-dessus) attend, puis est vue par le passage suivant au lieu d'être écrasée.
+    /// </summary>
+    public static async Task HoldRowAsync(ApplicationDbContext db, string table, int id)
+    {
+        if (db.Database.IsRelational())
+            await db.Database.ExecuteSqlRawAsync($"SELECT 1 FROM \"{table}\" WHERE \"Id\" = {{0}} FOR UPDATE", id);
+    }
+
+    /// <summary>
     /// Vrai si le paiement sans issue doit maintenant être abandonné : délai écoulé et, si NotchPay ne répond
     /// pas, silence prolongé au-delà de <see cref="SilenceLimit"/>.
     /// </summary>
