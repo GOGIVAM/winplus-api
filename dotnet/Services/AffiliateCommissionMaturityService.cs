@@ -37,7 +37,7 @@ public sealed class AffiliateCommissionMaturityService : BackgroundService
         }
     }
 
-    private async Task MatureCommissionsAsync(CancellationToken ct)
+    public async Task MatureCommissionsAsync(CancellationToken ct)
     {
         using var scope = _scopeFactory.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
@@ -57,10 +57,13 @@ public sealed class AffiliateCommissionMaturityService : BackgroundService
         foreach (var commission in pending)
         {
             // Order.Status ne passe jamais à "refunded" dans ce codebase (seul
-            // Payment.Status le fait, voir PaymentService.RefundPaymentAsync) 
+            // Payment.Status le fait, voir PaymentService.RefundPaymentAsync) :
             // il faut donc regarder les paiements liés, pas seulement la commande.
-            var wasRefundedOrFailed = commission.Order.Payments.Any(p => p.Status is "refunded" or "failed");
-            if (wasRefundedOrFailed || commission.Order.Status is "cancelled" or "failed")
+            // Une tentative échouée (ou un doublon remboursé) n'annule rien tant
+            // qu'un autre paiement a bien réglé la commande.
+            var payments = commission.Order.Payments;
+            var saleLost = !payments.Any(p => p.Status == "completed") && payments.Any(p => p.Status is "refunded" or "failed");
+            if (saleLost || commission.Order.Status is "cancelled" or "failed")
             {
                 commission.Status = "reversed";
                 reversed++;
