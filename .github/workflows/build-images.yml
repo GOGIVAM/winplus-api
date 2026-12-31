@@ -5,7 +5,7 @@ name: Images Docker backend
 #
 #   develop -> images :<sha> et :develop -> déploiement sur l'intégration
 #              (si la variable du dépôt DOCKER_DEPLOY_INTEGRATION = true)
-#   main    -> images :<sha> et :main, sans déploiement
+#   main    -> images :<sha>, :main et :main-<sha>, sans déploiement
 #
 # VERROU DE PRODUCTION (03/12/2026, demande de Georges) : un push sur main ne
 # déploie jamais la production. Elle se déploie par « Deploy backend »
@@ -97,6 +97,12 @@ jobs:
           docker tag "$IMAGE:${{ github.sha }}" "$IMAGE:${{ github.ref_name }}"
           docker push "$IMAGE:${{ github.sha }}"
           docker push "$IMAGE:${{ github.ref_name }}"
+          # Étiquette propre à main : la mise en production du samedi ne prend que
+          # ces images, et la règle de nettoyage d'ECR les garde.
+          if [ "${{ github.ref_name }}" = main ]; then
+            docker tag "$IMAGE:${{ github.sha }}" "$IMAGE:main-${{ github.sha }}"
+            docker push "$IMAGE:main-${{ github.sha }}"
+          fi
           echo "Publiée : $IMAGE:${{ github.sha }}" >> "$GITHUB_STEP_SUMMARY"
 
   deploy-integration:
