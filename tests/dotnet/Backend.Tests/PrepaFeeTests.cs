@@ -250,6 +250,99 @@ public class PrepaFeeTests
         Assert.Equal(30_000m, await w.Wallet.GetAvailableAsync(w.Account.Id));
     }
 
+    // ── Vérification avant échec, confirmation tardive, montant (31/12) ─────────────────────────────────────
+
+    private static async Task<(World W, PrepaFeePayment P)> WithPending(decimal amount = 30_000)
+    {
+        var w = await WithSchedule();
+        Assert.Equal(200, Status(await Ctl(w, w.Candidates[1]).Pay(new(w.Session.Id.ToString(), null, amount, "677000002"))));
+        return (w, w.Db.PrepaFeePayments.Single());
+    }
+
+    private static void Provider(World w, string status, decimal? amount = 30_000) =>
+        w.NotchPay.Setup(n => n.GetTransactionStatusAsync(It.IsAny<string>())).ReturnsAsync(() => new NotchPayTransaction { Status = status, Amount = amount, Currency = "XAF" });
+
+    private static int AdminAlerts(World w, string title) =>
+        w.Ntfy.Invocations.Count(i => i.Method.Name == "PublishAdminAsync" && ((string)i.Arguments[0]).Contains(title));
+
+    [Fact]
+    public async Task NotchPay_muet_ne_fait_pas_echouer_les_frais_avant_une_journee()
+    {
+        var (w, p) = await WithPending();
+        w.NotchPay.Setup(n => n.GetTransactionStatusAsync(It.IsAny<string>())).ThrowsAsync(new System.Net.Http.HttpRequestException("indisponible"));
+        Assert.Equal(0, await w.Fees.ReconcilePendingAsync(DateTime.UtcNow.AddHours(5)));
+        Assert.Equal(PrepaFeePayment.Pending, w.Db.PrepaFeePayments.Single().Status);
+        Assert.Equal(1, await w.Fees.ReconcilePendingAsync(DateTime.UtcNow.AddHours(27)));
+        await w.Fees.ReconcilePendingAsync(DateTime.UtcNow.AddHours(28));
+        Assert.Equal(PrepaFeePayment.Failed, w.Db.PrepaFeePayments.Single().Status);
+        Assert.Equal(1, AdminAlerts(w, "non vérifié"));
+        // NotchPay revient et annonce l'encaissement.
+        Provider(w, "complete");
+        Assert.Equal(1, await w.Fees.ReconcilePendingAsync(DateTime.UtcNow.AddHours(29)));
+        Assert.Equal(30_000m, await w.Wallet.GetAvailableAsync(w.Account.Id));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Une_confirmation_tardive_est_creditee_une_seule_fois(bool webhook)
+    {
+        var (w, p) = await WithPending();
+        Assert.True(await Webhook(w, p, "failed"));
+        Provider(w, "complete");
+        for (var i = 0; i < 2; i++)
+        {
+            if (webhook) await Webhook(w, p, "complete");
+            else await w.Fees.ReconcilePendingAsync(DateTime.UtcNow.AddHours(3));
+        }
+        Assert.Equal(PrepaFeePayment.Paid, w.Db.PrepaFeePayments.Single().Status);
+        Assert.Equal(30_000m, await w.Wallet.GetAvailableAsync(w.Account.Id));
+        Assert.Equal(0, AdminAlerts(w, "plus que"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Un_montant_different_ne_credite_rien_et_alerte_une_seule_fois(bool webhook)
+    {
+        var (w, p) = await WithPending();
+        Provider(w, "complete", 500);
+        for (var i = 0; i < 2; i++)
+        {
+            if (webhook) Assert.True(await w.Fees.TryHandleNotchPayWebhookAsync("e", "t", new NotchPayWebhookTransaction { Reference = p.NotchpayReference, Status = "complete", Amount = 500, Currency = "XAF" }));
+            else await w.Fees.ReconcilePendingAsync(DateTime.UtcNow.AddMinutes(30));
+        }
+        Assert.Equal(PrepaFeePayment.Pending, w.Db.PrepaFeePayments.Single().Status);
+        Assert.Equal(0m, await w.Wallet.GetAvailableAsync(w.Account.Id));
+        Assert.Equal(1, AdminAlerts(w, "Écart de montant"));
+    }
+
+    [Fact]
+    public async Task Une_confirmation_tardive_qui_depasse_le_total_est_creditee_et_signalee()
+    {
+        var (w, p) = await WithPending(100_000);
+        Assert.True(await Webhook(w, p, "failed"));
+        Assert.Equal(200, Status(await Ctl(w, w.Candidates[1]).Pay(new(w.Session.Id.ToString(), null, 100_000, "677000002"))));
+        var second = w.Db.PrepaFeePayments.Single(x => x.Id != p.Id);
+        Assert.True(await Webhook(w, second, "complete"));
+        Assert.True(await Webhook(w, p, "complete"));
+        Assert.True(await Webhook(w, p, "complete"));
+        Assert.Equal(200_000m, await w.Wallet.GetAvailableAsync(w.Account.Id));
+        Assert.Equal(1, AdminAlerts(w, "plus que"));
+    }
+
+    [Fact]
+    public async Task La_notification_au_format_marchand_retrouve_les_frais()
+    {
+        var (w, p) = await WithPending();
+        p.NotchpayReference = "trx.ABC";
+        await w.Db.SaveChangesAsync();
+        Provider(w, "complete");
+        var payload = PaymentsController.ReadDataFormatPayload($$$"""{"id":"e","type":"payment.complete","data":{"reference":"trx.ABC","trxref":"PFEE-{{{p.Id}}}-1","amount":30000,"currency":"XAF","status":"complete"}}""")!;
+        Assert.True(await w.Fees.TryHandleNotchPayWebhookAsync("e", "t", payload.Transaction!));
+        Assert.Equal(PrepaFeePayment.Paid, w.Db.PrepaFeePayments.Single().Status);
+    }
+
     // ── Hors ligne ────────────────────────────────────────────────────────────────────────────────────────
 
     [Fact]

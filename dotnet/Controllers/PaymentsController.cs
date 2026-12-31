@@ -254,7 +254,7 @@ public class PaymentsController : ControllerBase
     /// <summary>
     /// Lit le format <c>{ type|event, data: { reference, merchant_reference, status, amount, ... } }</c>.
     /// Les réservations, sessions et engagements sont retrouvés par leur référence
-    /// marchande (TBK-, SESS-, TEN-) ; le catalogue par la référence NotchPay (trx.…).
+    /// marchande (TBK-, SESS-, TEN-, PFEE-) ; le catalogue par la référence NotchPay (trx.…).
     /// </summary>
     public static NotchPayWebhookPayload? ReadDataFormatPayload(string payload)
     {
@@ -279,7 +279,7 @@ public class PaymentsController : ControllerBase
             var candidates = new[] { Str(data, "reference"), Str(data, "trxref"), Str(data, "merchant_reference") }
                 .Where(r => !string.IsNullOrWhiteSpace(r)).Select(r => r!).ToList();
             var reference =
-                candidates.FirstOrDefault(r => r.StartsWith("TBK-") || r.StartsWith("SESS-") || r.StartsWith("TEN-"))
+                candidates.FirstOrDefault(r => r.StartsWith("TBK-") || r.StartsWith("SESS-") || r.StartsWith("TEN-") || r.StartsWith("PFEE-"))
                 ?? candidates.FirstOrDefault(r => r.StartsWith("trx."))
                 ?? candidates.FirstOrDefault();
 
