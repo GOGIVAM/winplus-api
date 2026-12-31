@@ -694,6 +694,7 @@ builder.Services.AddHostedService<PaymentExpirationService>();
 builder.Services.AddHostedService<TutorBookingLifecycleService>();
 builder.Services.AddHostedService<TutorEngagementLifecycleService>();
 builder.Services.AddHostedService<PrepaFeeMaintenanceService>();
+builder.Services.AddHostedService<TeachingSessionPaymentReconciliationService>();
 builder.Services.AddHostedService<TutorVerificationMaintenanceService>();
 builder.Services.AddHostedService<ScheduledMessageDeliveryService>();
 

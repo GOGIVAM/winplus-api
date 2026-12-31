@@ -13,7 +13,7 @@ public class SessionEnrollment
 
     public DateTime EnrolledAt { get; set; } = DateTime.UtcNow;
 
-    /// <summary>free | pending | paid | refunded</summary>
+    /// <summary>free | pending | paid | failed (place rendue) | refunded</summary>
     public string PaymentStatus { get; set; } = "free";
 
     public decimal? PriceChargedXaf { get; set; }
