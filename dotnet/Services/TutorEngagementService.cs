@@ -972,39 +972,80 @@ public class TutorEngagementService : ITutorEngagementService
         if (string.IsNullOrEmpty(transaction.Reference) || !transaction.Reference.StartsWith($"{ReferencePrefix}-"))
             return false;
 
-        var e = await _context.TutorEngagements
-            .Include(x => x.TutorProfile)
-            .Include(x => x.Slots)
-            .Include(x => x.Sessions).ThenInclude(s => s.Participants)
-            .Include(x => x.Sessions).ThenInclude(s => s.Topics)
-            .AsSplitQuery()
-            .FirstOrDefaultAsync(x => x.NotchpayReference == transaction.Reference);
+        var e = await ForPayment().FirstOrDefaultAsync(x => x.NotchpayReference == transaction.Reference);
+        if (e == null && ModulePayments.IdFromReference(transaction.Reference, ReferencePrefix) is int id)
+            e = await ForPayment().FirstOrDefaultAsync(x => x.Id == id && x.PaymentMethod != TutorPaymentMethods.Wallet);
         if (e == null)
         {
-            _logger.LogWarning("Engagement mensuel introuvable pour la référence {Ref}", transaction.Reference);
+            await ModulePayments.UnknownReferenceAsync(_context, _ntfy, _logger, transaction);
             return true;
         }
+        await SettlePaymentAsync(e, await ModulePayments.FromWebhookAsync(_notchPay, e.NotchpayReference, transaction, _logger), DateTime.UtcNow);
+        return true;
+    }
 
-        var wasFinal = e.PaymentStatus is "completed" or "failed";
-        var status = MapNotchPayStatus(transaction.Status);
+    private IQueryable<TutorEngagement> ForPayment() => _context.TutorEngagements
+        .Include(x => x.TutorProfile)
+        .Include(x => x.Slots)
+        .Include(x => x.Sessions).ThenInclude(s => s.Participants)
+        .Include(x => x.Sessions).ThenInclude(s => s.Topics)
+        .AsSplitQuery();
 
-        if (!wasFinal && status == "completed" && transaction.Amount is decimal notified
-            && decimal.Round(notified, 0, MidpointRounding.AwayFromZero) != decimal.Round(e.TotalXaf, 0, MidpointRounding.AwayFromZero))
+    private enum PaymentOutcome { None, Confirmed, Failed, RefundedLate }
+
+    /// <summary>Séances encaissées puis annulées sans décision de remboursement : annulation croisée avec la confirmation du paiement.</summary>
+    private static bool IsPaidButCancelled(TutorEngagement e) =>
+        e.Status == TutorEngagementStatuses.Cancelled && e.PaymentStatus == "completed" && e.PaymentFeeXaf != null
+        && e.Sessions.Any(s => s.Status == "cancelled" && s.PaymentStatus == "completed" && s.RefundedAt == null);
+
+    /// <summary>
+    /// Traitement unique de l'issue du paiement du mois (notification ou vérification périodique) : montant comparé,
+    /// état relu sous verrou, appliqué une seule fois. Un engagement déjà annulé ou échoué, finalement encaissé, est
+    /// rendu au payeur séance par séance. Renvoie vrai si l'engagement a changé.
+    /// </summary>
+    private async Task<bool> SettlePaymentAsync(TutorEngagement e, ProviderAnswer answer, DateTime nowUtc)
+    {
+        if (answer.State is ProviderState.Silent or ProviderState.Pending) return false;
+        string? mismatch = null;
+        var refunded = 0m;
+        var outcome = await ModulePayments.LockedAsync(_context, _wallet, e.Id, async () =>
         {
-            _logger.LogError("Webhook NotchPay {Ref} rejeté : montant notifié {Notified} XAF ≠ total de l'engagement {Total} XAF (engagement {Id})",
-                transaction.Reference, notified, e.TotalXaf, e.Id);
-            try
-            {
-                await _ntfy.PublishAdminAsync("Écart de montant sur un paiement d'engagement mensuel",
-                    $"Engagement #{e.Id} : montant notifié {notified:0} XAF, total {e.TotalXaf:0} XAF. L'engagement n'a pas été confirmé, vérification manuelle requise.",
-                    tags: new[] { "rotating_light", "moneybag" });
-            }
-            catch (Exception ex) { _logger.LogError(ex, "Alerte d'écart de montant non envoyée (engagement {Id})", e.Id); }
-            return true;
-        }
+            await ReloadHeldAsync(e);
+            var interrupted = IsPaidButCancelled(e);
+            if (e.PaymentStatus == "completed" && !interrupted) return PaymentOutcome.None;
+            if (answer.State == ProviderState.Failed && e.PaymentStatus == "failed") return PaymentOutcome.None;
+            mismatch = interrupted ? null : ModulePayments.Mismatch(e.TotalXaf, answer);
+            if (mismatch != null) return PaymentOutcome.None;
+            var (result, total) = await ApplyPaymentAsync(e, interrupted ? "resume" : answer.State == ProviderState.Failed ? "failed" : "completed", answer, nowUtc);
+            refunded = total;
+            return result;
+        });
 
-        if (wasFinal || status == null || status == "pending") return true;
+        if (mismatch != null)
+            await ModulePayments.AlertOnceAsync(_context, _ntfy, _logger, $"ecart:TEN:{e.Id}", "Écart de montant sur un paiement d'engagement mensuel",
+                $"Engagement #{e.Id}, réf. {e.NotchpayReference} : {mismatch}. L'engagement n'a pas été confirmé, vérification manuelle requise.");
+        if (outcome == PaymentOutcome.RefundedLate)
+        {
+            await SyncSessionsAsync(e);
+            await ModulePayments.AlertOnceAsync(_context, _ntfy, _logger, $"tardif:TEN:{e.Id}", "Paiement reçu sur un engagement annulé",
+                $"Engagement #{e.Id} du {e.StartDate:dd/MM/yyyy}, {e.TotalXaf:0} XAF, réf. {e.NotchpayReference} : encaissé après l'annulation. " +
+                $"{refunded:0} XAF rendus au portefeuille du compte #{e.PayerUserId}, rien d'autre à faire.");
+        }
+        if (outcome == PaymentOutcome.Confirmed) await AfterPaymentConfirmedAsync(e);
+        return outcome != PaymentOutcome.None;
+    }
+
+    private async Task ReloadHeldAsync(TutorEngagement e)
+    {
+        await ModulePayments.HoldRowAsync(_context, "TutorEngagements", e.Id);
+        await _context.Entry(e).ReloadAsync();
+        foreach (var s in e.Sessions) await _context.Entry(s).ReloadAsync();
+    }
+
+    private async Task<(PaymentOutcome, decimal Refunded)> ApplyPaymentAsync(TutorEngagement e, string status, ProviderAnswer answer, DateTime nowUtc)
+    {
         var now = DateTime.UtcNow;
+        if (status == "resume") return (PaymentOutcome.RefundedLate, await RefundLateAsync(e.Sessions.Where(s => s.Status == "cancelled").ToList()));
 
         if (status == "failed")
         {
@@ -1020,11 +1061,12 @@ public class TutorEngagementService : ITutorEngagementService
                 s.UpdatedAt = now;
             }
             await _context.SaveChangesAsync();
-            return true;
+            return (PaymentOutcome.Failed, 0m);
         }
 
         // Encaissé : frais figés et répartis entre les séances (somme exacte).
         e.PaymentStatus = "completed";
+        e.NotchpayReference ??= answer.Transaction.Reference;
         e.PaymentFeeXaf = TutorRefundRules.NotchPayFee(e.TotalXaf, _policy.NotchPayFeePercent);
         e.UpdatedAt = now;
         var ordered = e.Sessions.OrderBy(s => s.SessionDate).ThenBy(s => s.StartTime).ToList();
@@ -1037,22 +1079,51 @@ public class TutorEngagementService : ITutorEngagementService
             ordered[i].UpdatedAt = now;
         }
 
+        // Confirmation si tardive que le tuteur n'a plus le temps de répondre : traitée comme un paiement abandonné,
+        // sinon l'expiration retiendrait les frais sur un tuteur qui n'a jamais vu la demande.
+        if (e.Status == TutorEngagementStatuses.PendingPayment && e.CreatedAt <= nowUtc - ModulePayments.AbandonedAfter && e.ResponseDeadlineAt <= nowUtc)
+            Abandon(e, nowUtc);
+
         if (e.Status != TutorEngagementStatuses.PendingPayment)
         {
             // Encaissement après l'annulation (ou l'abandon) du paiement : les
             // séances ne reprennent pas vie, le montant est rendu au
             // portefeuille du payeur, frais Mobile Money déduits.
             await _context.SaveChangesAsync();
-            foreach (var s in ordered.Where(s => s.RefundedAt == null))
-                await _refunds.RefundAsync(s, TutorRefundCause.PayerCancelled, overridePercent: 100);
-            await SyncSessionsAsync(e);
-            return true;
+            return (PaymentOutcome.RefundedLate, await RefundLateAsync(ordered));
         }
 
         e.Status = TutorEngagementStatuses.PendingTutorApproval;
         foreach (var s in ordered.Where(s => s.Status == "pending_payment"))
             s.Status = "pending_tutor_approval";
         await _context.SaveChangesAsync();
+        return (PaymentOutcome.Confirmed, 0m);
+    }
+
+    private async Task<decimal> RefundLateAsync(List<TutorBooking> sessions)
+    {
+        var total = 0m;
+        foreach (var s in sessions.Where(s => s.RefundedAt == null))
+            total += (await _refunds.RefundAsync(s, TutorRefundCause.PayerCancelled, overridePercent: 100))?.RefundXaf ?? 0m;
+        return total;
+    }
+
+    private static void Abandon(TutorEngagement e, DateTime nowUtc)
+    {
+        e.Status = TutorEngagementStatuses.Cancelled;
+        e.CancellationReason = "Paiement Mobile Money non confirmé : créneaux libérés.";
+        e.CancelledAt = nowUtc;
+        e.UpdatedAt = nowUtc;
+        foreach (var s in e.Sessions.Where(s => s.Status == "pending_payment"))
+        {
+            s.Status = "cancelled";
+            s.CancellationReason = e.CancellationReason;
+            s.UpdatedAt = nowUtc;
+        }
+    }
+
+    private async Task AfterPaymentConfirmedAsync(TutorEngagement e)
+    {
         await SyncSessionsAsync(e);
         var profile = e.TutorProfile ?? await _context.TutorProfiles.FirstAsync(p => p.Id == e.TutorProfileId);
         // Lot 9.5 (17.17) : encaissé après la suspension du présentiel du
@@ -1060,35 +1131,69 @@ public class TutorEngagementService : ITutorEngagementService
         if (TutorInPersonRequestCloser.MustClose(profile, e.Mode))
         {
             await new TutorInPersonRequestCloser(_context, _refunds, _ntfy, _logger).CloseEngagementAsync(e.Id);
-            return true;
+            return;
         }
-        await NotifyPaidAsync(e, profile);
-        return true;
+        try { await NotifyPaidAsync(e, profile); }
+        catch (Exception ex) { _logger.LogWarning(ex, "Engagement {EngagementId} payé, notification non envoyée", e.Id); }
     }
 
     // ── Tâches de fond ──────────────────────────────────────────────────
 
+    /// <summary>
+    /// Vérifie chez NotchPay les paiements sans issue avant de libérer les créneaux : un encaissement dont la
+    /// notification s'est perdue confirme la demande, un silence n'annule rien avant 24 h de plus, et un engagement
+    /// annulé ou échoué est revérifié 48 h. Renvoie le nombre d'engagements modifiés.
+    /// </summary>
     public async Task<int> CancelAbandonedPaymentsAsync(DateTime nowUtc)
     {
-        var threshold = nowUtc - AbandonedPaymentDelay;
-        var list = await _context.TutorEngagements.Include(e => e.Sessions)
-            .Where(e => e.Status == TutorEngagementStatuses.PendingPayment && e.CreatedAt <= threshold)
-            .ToListAsync();
-        foreach (var e in list)
+        var recent = nowUtc.AddMinutes(-10);
+        var lateSince = nowUtc - ModulePayments.LateCheckWindow;
+        var ids = await _context.TutorEngagements.AsNoTracking()
+            .Where(e => (e.Status == TutorEngagementStatuses.PendingPayment && e.CreatedAt <= recent)
+                || (e.Status == TutorEngagementStatuses.Cancelled && (e.PaymentStatus == "pending" || e.PaymentStatus == "failed")
+                    && e.NotchpayReference != null && e.CreatedAt >= lateSince)
+                || (e.Status == TutorEngagementStatuses.Cancelled && e.PaymentStatus == "completed" && e.PaymentFeeXaf != null
+                    && e.NotchpayReference != null && e.UpdatedAt >= lateSince
+                    && e.Sessions.Any(s => s.Status == "cancelled" && s.PaymentStatus == "completed" && s.RefundedAt == null)))
+            .OrderByDescending(e => e.Status == TutorEngagementStatuses.PendingPayment).ThenBy(e => e.Id).Take(ModulePayments.BatchSize)
+            .Select(e => e.Id).ToListAsync();
+        var done = 0;
+        foreach (var id in ids)
         {
-            e.Status = TutorEngagementStatuses.Cancelled;
-            e.CancellationReason = "Paiement Mobile Money non confirmé : créneaux libérés.";
-            e.CancelledAt = nowUtc;
-            e.UpdatedAt = nowUtc;
-            foreach (var s in e.Sessions.Where(s => s.Status == "pending_payment"))
+            try { if (await VerifyPaymentAsync(id, nowUtc)) done++; }
+            catch (Exception ex)
             {
-                s.Status = "cancelled";
-                s.CancellationReason = e.CancellationReason;
-                s.UpdatedAt = nowUtc;
+                _logger.LogError(ex, "Vérification du paiement de l'engagement {EngagementId} en échec", id);
+                _context.ChangeTracker.Clear();
             }
         }
-        if (list.Count > 0) await _context.SaveChangesAsync();
-        return list.Count;
+        return done;
+    }
+
+    private async Task<bool> VerifyPaymentAsync(int id, DateTime nowUtc)
+    {
+        var e = await ForPayment().FirstOrDefaultAsync(x => x.Id == id);
+        if (e == null) return false;
+        var answer = IsPaidButCancelled(e)
+            ? new ProviderAnswer(ProviderState.Completed, new NotchPayWebhookTransaction { Reference = e.NotchpayReference })
+            : e.NotchpayReference is { Length: > 0 } reference
+                ? await ModulePayments.AskAsync(_notchPay, reference, _logger)
+                : new ProviderAnswer(ProviderState.Pending, new NotchPayWebhookTransaction());
+        if (await SettlePaymentAsync(e, answer, nowUtc)) return true;
+        if (e.Status != TutorEngagementStatuses.PendingPayment || !ModulePayments.IsAbandoned(e.CreatedAt, nowUtc, answer.State)) return false;
+
+        var cancelled = await ModulePayments.LockedAsync(_context, _wallet, e.Id, async () =>
+        {
+            await ReloadHeldAsync(e);
+            if (e.Status != TutorEngagementStatuses.PendingPayment || e.PaymentStatus == "completed") return false;
+            Abandon(e, nowUtc);
+            await _context.SaveChangesAsync();
+            return true;
+        });
+        if (cancelled && answer.State == ProviderState.Silent)
+            await ModulePayments.AlertOnceAsync(_context, _ntfy, _logger, $"silence:TEN:{e.Id}", "Paiement d'engagement mensuel non vérifié chez NotchPay",
+                $"Engagement #{e.Id}, {e.TotalXaf:0} XAF, réf. {e.NotchpayReference} : NotchPay ne répond pas depuis plus de 24 heures, l'engagement est annulé. Vérifier à la main si le paiement a été encaissé.");
+        return cancelled;
     }
 
     public async Task<int> ExpireStaleRequestsAsync(DateTime nowUtc)
@@ -1301,12 +1406,4 @@ public class TutorEngagementService : ITutorEngagementService
     // ── Outils ──────────────────────────────────────────────────────────
 
     private static string Truncate(string value, int max) => value.Length <= max ? value : value[..max];
-
-    private static string? MapNotchPayStatus(string? s) => s?.ToLowerInvariant() switch
-    {
-        "complete" or "completed" or "success" or "successful" => "completed",
-        "failed" or "failure" or "canceled" or "cancelled" or "rejected" or "expired" or "timeout" => "failed",
-        "pending" or "processing" or "initiated" => "pending",
-        _ => null,
-    };
 }
