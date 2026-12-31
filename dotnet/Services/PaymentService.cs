@@ -19,6 +19,11 @@ public interface IPaymentService
     /// chose a changé ; une panne de NotchPay ou de la base remonte à l'appelant.
     /// </summary>
     Task<bool> ReconcilePaymentAsync(int paymentId);
+    /// <summary>
+    /// Expire un paiement resté sans confirmation, après vérification chez NotchPay. Si NotchPay ne répond
+    /// pas, rien ne change jusqu'à <see cref="PaymentService.ProviderSilenceLimit"/>. Vrai si expiré.
+    /// </summary>
+    Task<bool> ExpireIfUnpaidAsync(int paymentId);
     Task<PaymentHistoryResponse> GetUserPaymentHistoryAsync(int userId, int page, int limit);
     Task<PaymentHistoryResponse> GetAllPaymentsAsync(int page, int limit, string? status);
     Task<PaymentHistoryResponse> GetPaymentsByUserAsync(int userId, int page, int limit);
@@ -288,39 +293,8 @@ public class PaymentService : IPaymentService
             return false;
         }
 
-        if (payment.Status == "completed")
-        {
-
-            // Programme d'affiliation : attribue une commission si la commande
-            // porte un code de parrainage (voir Order.ReferralCode). Ne doit
-            // jamais faire échouer la confirmation de paiement elle-même 
-            // erreurs déjà avalées à l'intérieur de RecordCommissionForOrderAsync.
-            await _affiliate.RecordCommissionForOrderAsync(payment.OrderId);
-
-            // Notification push  awaité : en fire-and-forget, le DbContext (scope
-            // requête) peut être détruit avant la fin de l'appel HTTP vers ntfy,
-            // faisant échouer silencieusement PublishAsync (ObjectDisposedException
-            // avalée par son propre try/catch) et perdant la notification la plus
-            // critique commercialement, de façon intermittente et non reproductible.
-            // Lot 10.6 : dans la langue du compte (User.Locale).
-            await _ntfy.PublishLocalizedAsync(_db,
-                topic: $"winplus-user-{payment.UserId}",
-                title: new("Paiement reçu", "Payment received"),
-                message: new($"Votre paiement de {payment.Amount} XAF a été confirmé.",
-                             $"Your payment of {payment.Amount} XAF has been confirmed."),
-                priority: "high",
-                tags: new[] { "white_check_mark", "moneybag" },
-                userId: payment.UserId,
-                type: "payment");
-
-            // Email de confirmation avec liste des épreuves achetées. Attendu, comme la notification ci-dessus :
-            // lancé sans être attendu, il utilisait le DbContext et la connexion de la requête en même temps
-            // qu'elle (deux commandes sur une seule connexion Npgsql). Constaté le 30/11/2026 sur une recharge
-            // confirmée : e-mail jamais envoyé (« email introuvable »), et réponse de la confirmation bloquée.
-            // La méthode attrape ses propres erreurs : un e-mail en échec ne fait pas échouer le paiement.
-            await SendConfirmationEmailAsync(payment);
-        }
-        else if (payment.Status == "failed")
+        // Paiement confirmé : client prévenu et commission posée par SettleLockedAsync, comme par toute autre voie.
+        if (payment.Status == "failed")
         {
             await _ntfy.PublishLocalizedAsync(_db,
                 topic: $"winplus-user-{payment.UserId}",
@@ -369,11 +343,11 @@ public class PaymentService : IPaymentService
     /// « completed » à côté d'une commande restée en attente. Les étapes suivantes (portefeuille,
     /// abonnement, code promo) n'échouent jamais l'opération : l'argent est encaissé.
     /// </summary>
-    /// <returns>Vrai si la commande est confirmée.</returns>
-    private async Task<bool> PropagatePaymentStatusToOrderAsync(Payment payment)
+    private async Task<Settlement> PropagatePaymentStatusToOrderAsync(Payment payment)
     {
         var orderStatus = MapPaymentStatusToOrderStatus(payment.Status);
-        if (orderStatus == null) return false;
+        if (orderStatus == null) return Settlement.None;
+        var alreadyOpen = false;
 
         try
         {
@@ -382,6 +356,11 @@ public class PaymentService : IPaymentService
             // échouée doit laisser une trace exploitable.
             var current = await _db.Orders.AsNoTracking()
                 .FirstOrDefaultAsync(o => o.Id == payment.OrderId);
+
+            alreadyOpen = PaidOrderStatus.IsPaid(current?.Status);
+
+            // Une tentative ratée ne ferme pas une commande déjà encaissée par une autre : le rapprochement l'ouvrira.
+            if (orderStatus != "completed" && await HasOtherCompletedPaymentAsync(payment)) return Settlement.None;
 
             if (current != null &&
                 string.Equals(current.Status, "failed", StringComparison.OrdinalIgnoreCase) &&
@@ -404,7 +383,7 @@ public class PaymentService : IPaymentService
                     "Commande {OrderId} en statut protégé {CurrentStatus} : propagation du statut {TargetStatus} " +
                     "du paiement {PaymentId} ignorée (décision 10.9).",
                     payment.OrderId, current.Status, orderStatus, payment.Id);
-                return false;
+                return orderStatus == "completed" ? Settlement.Closed : Settlement.None;
             }
 
             await _orderService.UpdateOrderStatusAsync(payment.OrderId, orderStatus);
@@ -414,7 +393,7 @@ public class PaymentService : IPaymentService
             _logger.LogError(ex, "Impossible de mettre à jour le statut de la commande {OrderId} vers {Status}",
                 payment.OrderId, orderStatus);
             if (orderStatus == "completed") throw;
-            return false;
+            return Settlement.None;
         }
 
         // Lot 2, Module 1 : traduction de la commande en écritures du journal
@@ -430,7 +409,7 @@ public class PaymentService : IPaymentService
             _logger.LogError(ex, "Écritures de portefeuille de la commande {OrderId} non posées (réconciliation à venir)", payment.OrderId);
         }
 
-        if (orderStatus != "completed") return false;
+        if (orderStatus != "completed") return Settlement.None;
 
         // Module 18 (correction §7.3 du suivi) : une commande d'abonnement
         // confirmée doit produire une vraie ligne Subscriptions. C'était le
@@ -477,8 +456,25 @@ public class PaymentService : IPaymentService
                 payment.Id, payment.OrderId);
         }
 
-        return true;
+        // Programme d'affiliation : commission si la commande porte un code de parrainage (Order.ReferralCode).
+        // Idempotente ; les erreurs sont avalées par le service, le point de reprise protège la transaction.
+        try
+        {
+            await InSavepointAsync(() => _affiliate.RecordCommissionForOrderAsync(payment.OrderId));
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Commission d'affiliation de la commande {OrderId} non posée", payment.OrderId);
+        }
+
+        return alreadyOpen ? Settlement.AlreadyOpen : Settlement.Opened;
     }
+
+    /// <summary>Effet d'un paiement sur sa commande : aucun, ouverte à l'instant, déjà ouverte, ou fermée (annulée, remboursée).</summary>
+    private enum Settlement { None, Opened, AlreadyOpen, Closed }
+
+    private Task<bool> HasOtherCompletedPaymentAsync(Payment payment) =>
+        _db.Payments.AsNoTracking().AnyAsync(p => p.OrderId == payment.OrderId && p.Id != payment.Id && p.Status == "completed");
 
     /// <summary>
     /// Point de passage unique de toutes les confirmations (notification, consultation du statut,
@@ -492,15 +488,17 @@ public class PaymentService : IPaymentService
     private async Task<bool> SettleLockedAsync(Payment payment, Func<Task<bool>> apply)
     {
         var applied = false;
-        bool confirmed;
+        string? before = null;
+        Settlement outcome;
         try
         {
             // Paiement sans compte : le verrou porte sur la commande (identifiants négatifs, jamais un compte).
-            confirmed = await _wallet.RunLockedAsync(payment.UserId ?? -payment.OrderId, async () =>
+            outcome = await _wallet.RunLockedAsync(payment.UserId ?? -payment.OrderId, async () =>
             {
                 await _db.Entry(payment).ReloadAsync();
+                before = payment.Status;
                 applied = await apply();
-                return applied && await PropagatePaymentStatusToOrderAsync(payment);
+                return applied ? await PropagatePaymentStatusToOrderAsync(payment) : Settlement.None;
             });
         }
         catch
@@ -511,7 +509,7 @@ public class PaymentService : IPaymentService
             throw;
         }
 
-        if (confirmed)
+        if (outcome is Settlement.Opened or Settlement.AlreadyOpen)
         {
             // Une lecture faite avant la validation a pu remettre en cache les droits d'avant l'achat.
             Backend.Services.Entitlements.EntitlementService.InvalidateAll();
@@ -524,7 +522,84 @@ public class PaymentService : IPaymentService
             if (_conversions != null)
                 await _conversions.RecordOrderPurchaseAsync(payment.OrderId);
         }
+
+        // Seule l'ouverture prévient le client : ni un rejeu, ni une seconde voie ne renvoie les messages.
+        if (outcome == Settlement.Opened) await NotifyPaymentConfirmedAsync(payment);
+
+        // Argent encaissé à l'instant sans rien ouvrir : un administrateur décide, aucun remboursement automatique.
+        if (before != "completed" && payment.Status == "completed")
+        {
+            if (outcome == Settlement.Closed) await AlertPaidWithoutAccessAsync(payment);
+            else if (outcome == Settlement.AlreadyOpen && await HasOtherCompletedPaymentAsync(payment))
+                await AlertAdminAsync(payment, "Commande payée deux fois",
+                    $"{await DescribeAsync(payment)} Cette commande était déjà réglée par un autre paiement. " +
+                    "Aucun remboursement automatique : décision à prendre.");
+        }
         return applied;
+    }
+
+    private async Task AlertPaidWithoutAccessAsync(Payment payment)
+    {
+        var status = await _db.Orders.AsNoTracking().Where(o => o.Id == payment.OrderId).Select(o => o.Status).FirstOrDefaultAsync();
+        var label = string.Equals(status, "refunded", StringComparison.OrdinalIgnoreCase) ? "remboursée" : "annulée";
+        await AlertAdminAsync(payment, $"Paiement reçu sur une commande {label}",
+            $"{await DescribeAsync(payment)} La commande était {label} : l'accès reste fermé. " +
+            "Aucun remboursement automatique : décision à prendre.");
+    }
+
+    /// <summary>Commande, montant, référence et client, pour une alerte administrateur exploitable.</summary>
+    private async Task<string> DescribeAsync(Payment payment)
+    {
+        var number = await _db.Orders.AsNoTracking().Where(o => o.Id == payment.OrderId).Select(o => o.OrderNumber).FirstOrDefaultAsync();
+        return $"Commande {number} (#{payment.OrderId}), {payment.Amount:0} {payment.Currency}, référence NotchPay " +
+               $"{payment.NotchpayReference ?? "absente"}, paiement #{payment.Id}, " +
+               (payment.UserId is int userId ? $"utilisateur #{userId}." : "client sans compte.");
+    }
+
+    /// <summary>L'alerte ne fait jamais échouer le traitement du paiement.</summary>
+    private async Task AlertAdminAsync(Payment payment, string title, string message)
+    {
+        _logger.LogWarning("{Title} : {Message}", title, message);
+        try
+        {
+            await _ntfy.PublishAdminAsync(title: title, message: message, priority: "urgent",
+                tags: new[] { "rotating_light", "moneybag" });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Alerte administrateur « {Title} » non envoyée (paiement {PaymentId})", title, payment.Id);
+        }
+    }
+
+    /// <summary>Message et e-mail au client dont la commande vient de s'ouvrir, quelle que soit la voie.</summary>
+    private async Task NotifyPaymentConfirmedAsync(Payment payment)
+    {
+        // Notification push awaitée : en fire-and-forget, le DbContext (scope
+        // requête) peut être détruit avant la fin de l'appel HTTP vers ntfy.
+        // Lot 10.6 : dans la langue du compte (User.Locale).
+        if (payment.UserId != null)
+        {
+            try
+            {
+                await _ntfy.PublishLocalizedAsync(_db,
+                    topic: $"winplus-user-{payment.UserId}",
+                    title: new("Paiement reçu", "Payment received"),
+                    message: new($"Votre paiement de {payment.Amount} XAF a été confirmé.",
+                                 $"Your payment of {payment.Amount} XAF has been confirmed."),
+                    priority: "high",
+                    tags: new[] { "white_check_mark", "moneybag" },
+                    userId: payment.UserId,
+                    type: "payment");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Notification de confirmation non envoyée pour le paiement {PaymentId}", payment.Id);
+            }
+        }
+
+        // Attendu lui aussi : lancé sans l'être, il utilisait la connexion de la requête en même temps
+        // qu'elle (30/11/2026 : e-mail jamais envoyé). La méthode attrape ses propres erreurs.
+        await SendConfirmationEmailAsync(payment);
     }
 
     /// <summary>
@@ -537,7 +612,12 @@ public class PaymentService : IPaymentService
         var tx = _db.Database.IsRelational() ? _db.Database.CurrentTransaction : null;
         if (tx == null) { await step(); return; }
         await tx.CreateSavepointAsync(name);
-        try { await step(); }
+        try
+        {
+            await step();
+            // Échoue si l'étape a avalé une erreur SQL : la transaction serait sinon annulée en silence.
+            await tx.ReleaseSavepointAsync(name);
+        }
         catch
         {
             await tx.RollbackToSavepointAsync(name);
@@ -560,20 +640,50 @@ public class PaymentService : IPaymentService
 
         payment.ErrorCode = AmountMismatchCode;
         await _repository.UpdateAsync(payment);
+        await AlertAdminAsync(payment, "Écart de montant sur un paiement",
+            $"{await DescribeAsync(payment)} {mismatch}. La commande n'a pas été confirmée, vérification manuelle requise.");
+    }
+
+    /// <summary>Durée après l'échéance pendant laquelle un silence de NotchPay suspend l'expiration.</summary>
+    public static readonly TimeSpan ProviderSilenceLimit = TimeSpan.FromHours(24);
+
+    public async Task<bool> ExpireIfUnpaidAsync(int paymentId)
+    {
+        var payment = await _repository.GetByIdAsync(paymentId);
+        if (payment is not { Status: "pending" }) return false;
+
+        var unverified = false;
         try
         {
-            await _ntfy.PublishAdminAsync(
-                title: "Écart de montant sur un paiement",
-                message: $"Paiement #{payment.Id} (commande #{payment.OrderId}) : {mismatch}. " +
-                         "La commande n'a pas été confirmée, vérification manuelle requise.",
-                priority: "urgent",
-                tags: new[] { "rotating_light", "moneybag" });
+            if (await SyncWithProviderAsync(payment)) return false;
         }
         catch (Exception ex)
         {
-            // L'alerte ne doit jamais masquer le rejet lui-même.
-            _logger.LogError(ex, "Échec de l'alerte administrateur pour l'écart de montant du paiement {PaymentId}", payment.Id);
+            var due = payment.ExpiresAt ?? payment.InitiatedAt;
+            if (due > DateTime.UtcNow - ProviderSilenceLimit)
+            {
+                _logger.LogWarning(ex, "Paiement {PaymentId} non expiré : vérification NotchPay impossible, nouvel essai au prochain passage", payment.Id);
+                return false;
+            }
+            unverified = true;
         }
+
+        var expired = await SettleLockedAsync(payment, async () =>
+        {
+            if (payment.Status != "pending") return false;
+            payment.Status = "expired";
+            payment.ErrorMessage = "Paiement expiré après 1 heure sans confirmation";
+            await _repository.UpdateAsync(payment);
+            return true;
+        });
+        if (!expired) return false;
+
+        await AlertSubscriptionFailureAsync(payment);
+        if (unverified)
+            await AlertAdminAsync(payment, "Paiement expiré, non vérifié chez NotchPay",
+                $"{await DescribeAsync(payment)} NotchPay ne répond pas pour ce paiement depuis plus de " +
+                $"{ProviderSilenceLimit.TotalHours:0} heures. Vérifier à la main s'il a été encaissé.");
+        return true;
     }
 
     public async Task<bool> ReconcilePaymentAsync(int paymentId)
@@ -583,8 +693,9 @@ public class PaymentService : IPaymentService
     }
 
     /// <summary>
-    /// Interroge NotchPay puis applique le résultat à un paiement en attente, ou à un paiement confirmé dont
-    /// la commande est restée en attente (31/12 : l'ancien rapprochement s'arrêtait au paiement).
+    /// Interroge NotchPay puis applique le résultat à un paiement en attente, à un paiement expiré que le
+    /// client a finalement validé, ou à un paiement confirmé dont la commande n'a jamais été ouverte
+    /// (<see cref="IPaymentRepository.IsPaidButUnopenedAsync"/>).
     /// Montant et devise contrôlés comme pour la notification.
     /// </summary>
     private async Task<bool> SyncWithProviderAsync(Payment payment)
@@ -602,16 +713,21 @@ public class PaymentService : IPaymentService
             // Relu sous verrou : une notification a pu passer, ou le paiement être relancé, pendant l'appel.
             if (payment.NotchpayReference != reference) return false;
             var resume = payment.Status == "completed" && newStatus == "completed"
-                && await _db.Orders.AsNoTracking().AnyAsync(o => o.Id == payment.OrderId && o.Status.ToLower() == "pending");
-            if (payment.Status != "pending" && !resume) return false;
+                && await _repository.IsPaidButUnopenedAsync(payment.Id);
+            var late = payment.Status == "expired" && newStatus == "completed";
+            if (payment.Status != "pending" && !resume && !late) return false;
 
             // Audit des accès du 28/11/2026 : même contrôle de montant que le webhook.
             mismatch = await DetectAmountMismatchAsync(payment, new NotchPayWebhookTransaction
                 { Status = tx.Status, Amount = tx.Amount, Currency = tx.Currency });
+            // Paiement combiné dont l'échec a déjà rendu la part solde : le complément seul ne paie pas la commande.
+            if (mismatch == null && newStatus == "completed" && await IsBalancePartReturnedAsync(payment.OrderId)
+                && await _db.Orders.AsNoTracking().AnyAsync(o => o.Id == payment.OrderId && (o.Status.ToLower() == "pending" || o.Status.ToLower() == "failed")))
+                mismatch = "la part réglée par le solde a déjà été restituée au client, le complément seul ne couvre pas la commande";
             if (mismatch != null) return false;
             if (resume)
             {
-                _logger.LogWarning("Paiement {PaymentId} confirmé mais commande {OrderId} restée en attente : reprise",
+                _logger.LogWarning("Paiement {PaymentId} confirmé mais commande {OrderId} jamais ouverte : reprise",
                     payment.Id, payment.OrderId);
                 return true;
             }
@@ -718,17 +834,21 @@ public class PaymentService : IPaymentService
     /// </summary>
     private async Task EnsureBalancePartStillReservedAsync(int orderId)
     {
-        var reversed = false;
+        if (await IsBalancePartReturnedAsync(orderId))
+            throw new OrderNotPayableException(
+                "Cette commande combinait ton solde et Mobile Money ; le complément n'a pas abouti et ton solde a été restitué. Repasse la commande depuis ton panier.");
+    }
+
+    private async Task<bool> IsBalancePartReturnedAsync(int orderId)
+    {
         foreach (var key in WalletService.BalancePartKeys(orderId))
         {
             var debit = await _wallet.FindByKeyAsync(key);
             if (debit == null) continue;
             if (await _db.WalletTransactions.AsNoTracking().AnyAsync(t => t.ReversesEntryId == debit.Id))
-                reversed = true;
+                return true;
         }
-        if (reversed)
-            throw new OrderNotPayableException(
-                "Cette commande combinait ton solde et Mobile Money ; le complément n'a pas abouti et ton solde a été restitué. Repasse la commande depuis ton panier.");
+        return false;
     }
 
     private async Task SendConfirmationEmailAsync(Payment payment)

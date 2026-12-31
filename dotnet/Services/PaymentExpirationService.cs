@@ -7,10 +7,14 @@ public class PaymentExpirationService : BackgroundService
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<PaymentExpirationService> _logger;
     private static readonly TimeSpan Interval = TimeSpan.FromHours(1);
-    private static readonly TimeSpan PendingThreshold = TimeSpan.FromHours(1);
+    private readonly PaymentStartupGate _gate;
 
-    public PaymentExpirationService(IServiceScopeFactory scopeFactory, ILogger<PaymentExpirationService> logger)
+    /// <summary>Durée après l'échéance pendant laquelle un paiement expiré est encore vérifié chez NotchPay.</summary>
+    public static readonly TimeSpan LateCheckWindow = TimeSpan.FromHours(48);
+
+    public PaymentExpirationService(IServiceScopeFactory scopeFactory, ILogger<PaymentExpirationService> logger, PaymentStartupGate gate)
     {
+        _gate = gate;
         _scopeFactory = scopeFactory;
         _logger = logger;
     }
@@ -19,85 +23,71 @@ public class PaymentExpirationService : BackgroundService
     {
         _logger.LogInformation("PaymentExpirationService démarré (intervalle: 1 heure)");
 
-        // Premier passage dès le démarrage pour les commandes déjà bloquées.
-        try { await Task.Delay(TimeSpan.FromMinutes(2), stoppingToken); await CloseStaleOrdersAsync(stoppingToken); }
-        catch (OperationCanceledException) { return; }
-        catch (Exception ex) { _logger.LogError(ex, "Erreur lors de la clôture des commandes en attente"); }
-
-        while (!stoppingToken.IsCancellationRequested)
+        try
         {
-            await Task.Delay(Interval, stoppingToken);
+            // Rien n'est expiré ni clos avant le premier rapprochement : un client a pu payer pendant l'arrêt.
+            await _gate.FirstReconciliation.WaitAsync(stoppingToken);
+            while (!stoppingToken.IsCancellationRequested)
+            {
+                await RunOnceAsync(stoppingToken);
+                await Task.Delay(Interval, stoppingToken);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
 
-            try
+    public async Task RunOnceAsync(CancellationToken ct)
+    {
+        foreach (var step in new Func<CancellationToken, Task>[] { ExpireStalePaymentsAsync, RecheckExpiredPaymentsAsync, CloseStaleOrdersAsync })
+        {
+            try { await step(ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
             {
-                await ExpireStalePaymentsAsync(stoppingToken);
-                await CloseStaleOrdersAsync(stoppingToken);
-            }
-            catch (OperationCanceledException)
-            {
-                break;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Erreur lors de l'expiration des paiements");
+                _logger.LogError(ex, "Erreur lors de l'expiration des paiements ({Step})", step.Method.Name);
             }
         }
     }
 
+    /// <summary>
+    /// Paiements restés une heure sans confirmation : vérifiés chez NotchPay, puis expirés. La commande passe à
+    /// l'état final « échoué » (Module 19) sauf statut protégé (décision 10.9), et la part solde est restituée :
+    /// voir <see cref="IPaymentService.ExpireIfUnpaidAsync"/>.
+    /// </summary>
     private async Task ExpireStalePaymentsAsync(CancellationToken ct)
     {
-        using var scope = _scopeFactory.CreateScope();
-        var repository = scope.ServiceProvider.GetRequiredService<IPaymentRepository>();
-        var orderService = scope.ServiceProvider.GetRequiredService<IOrderService>();
+        var count = await ForEachPaymentAsync(r => r.GetOverduePendingIdsAsync(DateTime.UtcNow), (s, id) => s.ExpireIfUnpaidAsync(id), ct);
+        if (count > 0) _logger.LogInformation("{Count} paiement(s) expiré(s) après dépassement du délai d'1 heure", count);
+    }
 
-        var expiryThreshold = DateTime.UtcNow.Subtract(PendingThreshold);
-        var stalePayments = await repository.GetExpiredPendingPaymentsAsync(expiryThreshold);
+    /// <summary>Client qui valide après l'expiration sans que la notification arrive : la commande est ouverte au passage suivant.</summary>
+    private async Task RecheckExpiredPaymentsAsync(CancellationToken ct)
+    {
+        var count = await ForEachPaymentAsync(r => r.GetRecentlyExpiredIdsAsync(DateTime.UtcNow - LateCheckWindow), (s, id) => s.ReconcilePaymentAsync(id), ct);
+        if (count > 0) _logger.LogWarning("{Count} paiement(s) expiré(s) finalement encaissé(s)", count);
+    }
 
-        if (stalePayments.Count == 0) return;
+    /// <summary>Un contexte par paiement : l'échec de l'un ne gêne pas les suivants.</summary>
+    private async Task<int> ForEachPaymentAsync(Func<IPaymentRepository, Task<List<int>>> select, Func<IPaymentService, int, Task<bool>> action, CancellationToken ct)
+    {
+        List<int> ids;
+        using (var scope = _scopeFactory.CreateScope())
+            ids = await select(scope.ServiceProvider.GetRequiredService<IPaymentRepository>());
 
-        foreach (var payment in stalePayments)
+        var changed = 0;
+        foreach (var id in ids)
         {
             if (ct.IsCancellationRequested) break;
-
-            payment.Status = "expired";
-            payment.ErrorMessage = "Paiement expiré après 1 heure sans confirmation";
-            await repository.UpdateAsync(payment);
-            await scope.ServiceProvider.GetRequiredService<ISubscriptionPaymentFailureAlerts>()
-                .AlertIfSubscriptionAsync(payment.Id);
-
-            // Module 19 : ce service laissait la commande en attente à vie.
-            // Une commande dont le paiement a expiré passe à l'état final
-            // « échoué » ; la relance du paiement la ramènera en attente si
-            // l'utilisateur reprend son achat (PaymentService.RetryPaymentAsync).
             try
             {
-                // Décision 10.9 : le paiement reste marqué expiré ci-dessus,
-                // mais une commande protégée (demande de remboursement, déjà
-                // réglée) ne doit pas repasser en « échoué », état annulable.
-                var order = await orderService.GetOrderByIdAsync(payment.OrderId);
-                if (order != null && OrderStatusRules.BlocksAutomaticTransition(order.Status, "failed"))
-                {
-                    _logger.LogWarning(
-                        "Commande {OrderId} en statut protégé {CurrentStatus} : passage en échoué après expiration " +
-                        "du paiement {PaymentId} ignoré (décision 10.9).",
-                        payment.OrderId, order.Status, payment.Id);
-                    continue;
-                }
-
-                await orderService.UpdateOrderStatusAsync(payment.OrderId, "failed");
-
-                // Lot 2 : complément Mobile Money expiré d'un paiement combiné,
-                // ou recharge expirée : part solde restituée, recharge close.
-                await scope.ServiceProvider.GetRequiredService<IWalletService>().SyncOrderAsync(payment.OrderId);
+                using var scope = _scopeFactory.CreateScope();
+                if (await action(scope.ServiceProvider.GetRequiredService<IPaymentService>(), id)) changed++;
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Impossible de marquer la commande {OrderId} comme échouée après expiration du paiement {PaymentId}",
-                    payment.OrderId, payment.Id);
+                _logger.LogWarning(ex, "Paiement {PaymentId} non traité, nouvel essai au prochain passage", id);
             }
         }
-
-        _logger.LogInformation("{Count} paiement(s) expiré(s) après dépassement du délai d'1 heure", stalePayments.Count);
+        return changed;
     }
 
     /// <summary>Délai après lequel une commande sans aucun paiement est considérée comme abandonnée.</summary>
@@ -110,7 +100,8 @@ public class PaymentExpirationService : BackgroundService
     ///   * dernier paiement échoué ou expiré : la commande passe en « échoué »
     ///     (même règle que l'expiration ci-dessus ; une relance la remet en attente) ;
     ///   * aucun paiement depuis 24 h : panier abandonné, la commande passe en « annulé ».
-    /// Une commande protégée (remboursement, déjà réglée) n'est jamais touchée.
+    /// Une commande protégée (remboursement, déjà réglée) n'est jamais touchée, ni une commande dont un
+    /// paiement est encaissé : le rapprochement l'ouvre.
     /// </summary>
     private async Task CloseStaleOrdersAsync(CancellationToken ct)
     {
@@ -122,7 +113,7 @@ public class PaymentExpirationService : BackgroundService
 
         var candidates = await Microsoft.EntityFrameworkCore.EntityFrameworkQueryableExtensions.ToListAsync(
             db.Orders
-                .Where(o => !o.IsDeleted && o.Status.ToLower() == "pending")
+                .Where(o => !o.IsDeleted && o.Status.ToLower() == "pending" && !o.Payments.Any(p => p.Status == "completed"))
                 .Select(o => new
                 {
                     o.Id,

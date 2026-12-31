@@ -678,6 +678,7 @@ builder.Services.AddSignalR(o => { o.KeepAliveInterval = TimeSpan.FromSeconds(15
 builder.Services.AddScoped<Backend.Services.TempsReel.ITempsReel, Backend.Services.TempsReel.TempsReelService>();
 
 // Background services for payment lifecycle
+builder.Services.AddSingleton<PaymentStartupGate>();
 builder.Services.AddHostedService<PaymentReconciliationService>();
 builder.Services.AddHostedService<PaymentExpirationService>();
 builder.Services.AddHostedService<TutorBookingLifecycleService>();
