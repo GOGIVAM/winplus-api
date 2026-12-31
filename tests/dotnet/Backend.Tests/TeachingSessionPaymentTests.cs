@@ -314,6 +314,24 @@ namespace Backend.Tests
         }
 
         [Fact]
+        public async Task Une_place_confirmee_pendant_le_passage_n_est_pas_prise_pour_une_seance_annulee()
+        {
+            var s = await _w.SessionAsync();
+            await _w.EnrollAsync(_w.Awa, s);
+            await _w.EnrollAsync(_w.Ben, s);
+            _w.ProviderSays("trx.S2", "complete");
+            // La notification de Ben arrive pendant que le passage interroge NotchPay pour Awa.
+            _w.NotchPay.Setup(n => n.GetTransactionStatusAsync("trx.S1")).Returns(async () =>
+            {
+                await _w.WebhookAsync($"SESS-{_w.Row(_w.Ben, s)!.Id}-1", "complete");
+                return new NotchPayTransaction { Reference = "trx.S1", Status = "pending" };
+            });
+            await ReconcileAsync(1);
+            Assert.Equal("paid", _w.Row(_w.Ben, s)!.PaymentStatus);
+            Assert.Equal(0, _w.AdminAlerts("Remboursement manuel requis"));
+        }
+
+        [Fact]
         public async Task Une_panne_a_l_initiation_garde_une_trace_et_permet_de_recommencer()
         {
             var s = await _w.SessionAsync();

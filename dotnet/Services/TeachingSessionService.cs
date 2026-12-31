@@ -472,7 +472,9 @@ public class TeachingSessionService : ITeachingSessionService
         var closed = await ModulePayments.LockedAsync(_context, _wallet, enrollment.Id, async () =>
         {
             await _context.Entry(enrollment).ReloadAsync();
-            if (enrollment.PaymentStatus != "paid") return false;
+            // Confirmée par la notification depuis la sélection : la séance n'est pas forcément annulée.
+            if (enrollment.PaymentStatus != "paid"
+                || !await _context.Sessions.AnyAsync(s => s.Id == enrollment.SessionId && s.Status == "cancelled")) return false;
             enrollment.PaymentStatus = "refunded";
             await _context.SaveChangesAsync();
             return true;
