@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Déploiement des conteneurs backend WinPlus sur le serveur.
 #
-# Installé dans ~/winplus-docker/ (avec compose.yml). Appelé par le CI via une
-# clé SSH limitée à ssh-gate.sh, ou à la main :
+# Installé sur chaque machine dans /opt/winplus/winplus-docker/ (avec compose.yml).
+# Appelé par /usr/local/bin/winplus-deployer, seule commande que le CI peut lancer
+# (document SSM winplus-<environnement>-deployer), ou à la main par ce même
+# programme, qui fixe HOME, REGISTRY et DB_HOST depuis /etc/winplus/machine.env :
 #
 #   deploy.sh deploy   <prod|integration> <sha-du-commit>
 #   deploy.sh rollback <prod|integration>          revient à la version précédente
@@ -22,8 +24,8 @@ BASE="${WINPLUS_DOCKER_HOME:-$HOME/winplus-docker}"
 STATE="$BASE/state"
 COMPOSE_FILE="$BASE/compose.yml"
 AWS_REGION="${AWS_REGION:-eu-north-1}"
-REGISTRY="${REGISTRY:-286879406623.dkr.ecr.${AWS_REGION}.amazonaws.com}"
-DB_HOST="${DB_HOST:-172.31.2.201}"
+REGISTRY="${REGISTRY:?REGISTRY manquant (voir /etc/winplus/machine.env)}"
+DB_HOST="${DB_HOST:?DB_HOST manquant (voir /etc/winplus/machine.env)}"
 DB_USER="${DB_USER:-cademi}"
 PSQL_IMAGE="postgres:16-alpine"
 
@@ -70,9 +72,8 @@ env_value() { grep -E "^$2=" "$1" | tail -1 | cut -d= -f2- | tr -d '"\r'; }
 
 compose() { docker compose -f "$COMPOSE_FILE" "$@"; }
 
-# Connexion ECR avec le rôle de l'instance (winplus-backend-ec2-role) : les
-# fichiers ~/.aws du serveur portent les clés de l'utilisateur winplus-app (S3,
-# sauvegardes), qui n'a pas accès à ECR et passerait avant le rôle.
+# Connexion ECR avec le rôle de l'instance : une clé S3 de l'application présente
+# dans l'environnement ou dans ~/.aws passerait avant lui, sans accès à ECR.
 ecr_login() {
   env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY -u AWS_SESSION_TOKEN -u AWS_PROFILE \
       AWS_SHARED_CREDENTIALS_FILE=/dev/null AWS_CONFIG_FILE=/dev/null \

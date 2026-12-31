@@ -1,28 +1,43 @@
 name: Deploy backend
 
 # VERROU DE PRODUCTION (03/12/2026, demande de Georges) : un push sur main ne
-# deploie plus la production. Deploiement = Actions > Run workflow sur main avec
+# deploie jamais la production. Deploiement = Actions > Run workflow sur main avec
 # le mot de passe (empreinte sha256 dans le secret PROD_DEPLOY_HASH) :
-#   gh workflow run <fichier> --ref main -f mot_de_passe=...
+#   gh workflow run deploy.yml --ref main -f mot_de_passe=...
 # Les autres developpeurs travaillent sur develop (integration).
+#
+# Les images du commit doivent exister dans ECR : attendre la fin de « Images
+# Docker backend » sur main. Acces sans cle ni SSH : GitHub OIDC -> role
+# winplus-github-serveur-production, reserve a l'environnement GitHub
+# « production » et limite au document SSM winplus-production-deployer.
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       mot_de_passe:
         description: 'Mot de passe de la production (obligatoire)'
         type: string
         required: true
+      action:
+        description: 'deploy (ce commit) ou rollback (version precedente)'
+        type: choice
+        options: [deploy, rollback]
+        default: deploy
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: docker-deploy-prod
+  cancel-in-progress: false
 
 jobs:
-  deploy:
-    # Inactif une fois la production en conteneurs (variable DOCKER_DEPLOY_PROD =
-    # true) : c'est alors build-images.yml qui déploie (deploy/docker/deploy.sh).
-    if: vars.DOCKER_DEPLOY_PROD != 'true'
+  verrou:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
+    outputs:
+      ok: ${{ steps.lock.outputs.ok }}
     steps:
       - name: Verrou de production
         id: lock
@@ -50,62 +65,22 @@ jobs:
           echo "::notice::$msg"
           echo "> $msg" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Deploy via SSH
-        if: steps.lock.outputs.ok == 'true'
+  deploy:
+    needs: verrou
+    if: needs.verrou.outputs.ok == 'true' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Identifiants AWS (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::363762533818:role/winplus-github-serveur-production
+          aws-region: eu-north-1
+
+      - name: Deploiement (production)
         env:
-          KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-        # Sans action tierce (appleboy/ssh-action bloquée par la politique des
-        # actions du compte) : même méthode que build-images.yml.
-        run: |
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$KEY" > ~/.ssh/deploy && chmod 600 ~/.ssh/deploy
-          # Empreinte du serveur, avec 3 essais : un serveur lent a repondre faisait echouer
-          # l'etape sans aucun message (« exit code 1 » seul, 14/12/2026).
-          for i in 1 2 3; do
-            if ssh-keyscan -T 30 56.228.79.206 >> ~/.ssh/known_hosts 2>/dev/null && [ -s ~/.ssh/known_hosts ]; then break; fi
-            if [ "$i" = 3 ]; then echo "::error::Le serveur 56.228.79.206 ne repond pas en SSH (ssh-keyscan, 3 essais). Reessayez dans quelques minutes."; exit 1; fi
-            echo "ssh-keyscan sans reponse, nouvel essai dans 10 s ($i/3)"; sleep 10
-          done
-          S="/tmp/winplus-deploy-${GITHUB_RUN_ID}-${GITHUB_JOB}.sh"
-          ssh -i ~/.ssh/deploy -o BatchMode=yes ubuntu@56.228.79.206 "cat > $S" <<'REMOTE'
-            set -e
-            cd ~/winplus-repo
-            OLD_HEAD=$(git rev-parse HEAD)
-            git pull
-
-            echo "--- Migrations SQL nouvelles ou modifiees ---"
-            # Seuls les scripts ajoutes/modifies par ce pull sont executes : certains
-            # scripts historiques ne sont PAS rejouables sans effet (ex. Seed*Quotas,
-            # AddAccessRequestStages). Chaque nouveau script doit etre idempotent.
-            # Sans cette etape, une colonne ajoutee a une entite mais pas en base fait
-            # echouer toutes les requetes concernees (ex. connexion en 401).
-            source ~/winplus/backup.env
-            export PGPASSWORD="$DB_PASSWORD"
-            for f in $(git diff --name-only --diff-filter=AM "$OLD_HEAD" HEAD -- 'dotnet/Migrations/SQL_*.sql' | grep -v Validation_Check); do
-              echo "Application de $f"
-              psql -h 172.31.2.201 -U cademi -d winplus_db -v ON_ERROR_STOP=1 -1 -q -f "$f"
-            done
-            unset PGPASSWORD
-
-            echo "--- Build .NET ---"
-            cd dotnet
-            dotnet publish -c Release -o ~/winplus/dotnet/publish
-            cd ..
-
-            echo "--- Dependances Python ---"
-            cd python
-            source venv/bin/activate
-            pip install -r requirements.txt -q
-            deactivate
-            cd ..
-
-            sudo systemctl daemon-reload
-            sudo systemctl restart winplus-fastapi
-            sleep 2
-            sudo systemctl restart winplus-backend
-            sleep 2
-            sudo systemctl is-active winplus-fastapi
-            sudo systemctl is-active winplus-backend
-
-          REMOTE
-          ssh -i ~/.ssh/deploy -o BatchMode=yes -o ServerAliveInterval=30 ubuntu@56.228.79.206 "bash -e $S < /dev/null; rc=\$?; rm -f $S; exit \$rc"
+          ACTION: ${{ inputs.action }}
+        run: bash deploy/docker/ssm-deploy.sh production "$ACTION" "$GITHUB_SHA"
