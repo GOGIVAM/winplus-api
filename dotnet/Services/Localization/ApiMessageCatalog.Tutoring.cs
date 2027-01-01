@@ -227,19 +227,19 @@ public static partial class ApiMessageCatalog
         Add("visio.storage_unavailable", "Stockage indisponible pour l'instant. Réessayez dans quelques minutes.", "Storage is unavailable right now. Try again in a few minutes.");
 
         // Suivi de l'enfant par le parent : demandes de rapport au tuteur (14/12/2026)
-        Add("parent_follow.tutor_not_found", "Tuteur introuvable.", "Tutor not found.");
-        Add("parent_follow.tutor_not_following", "Ce tuteur ne suit pas votre enfant.", "This tutor does not follow your child.");
-        Add("parent_follow.message_too_long", "Message trop long (1000 caractères au plus).", "Message too long (1000 characters at most).");
-        Add("parent_follow.already_pending", "Une demande de rapport est déjà en attente auprès de ce tuteur.", "A report request is already pending with this tutor.");
-        Add("parent_follow.request_not_found", "Demande introuvable.", "Request not found.");
-        Add("parent_follow.already_answered", "Cette demande a déjà reçu une réponse.", "This request has already been answered.");
-        Add("parent_follow.report_too_short", "Le rapport doit faire au moins 30 caractères.", "The report must be at least 30 characters long.");
-        Add("parent_follow.report_too_long", "Rapport trop long (8000 caractères au plus).", "Report too long (8000 characters at most).");
-        Add("parent_follow.decline_reason_required", "Indiquez au parent pourquoi vous ne pouvez pas faire ce rapport.", "Tell the parent why you cannot write this report.");
-        Add("parent_follow.bad_frequency", "Fréquence non prise en charge (toutes les 2 semaines ou chaque mois).", "Unsupported frequency (every 2 weeks or every month).");
-        Add("parent_follow.course_not_followed", "Votre enfant ne suit pas cette formation.", "Your child is not enrolled in this course.");
-        Add("parent_follow.section_not_found", "Chapitre introuvable dans cette formation.", "Chapter not found in this course.");
-        Add("parent_follow.deadline_past", "L'échéance doit être aujourd'hui ou plus tard.", "The deadline must be today or later.");
-        Add("admin_catalog.same_subject", "Choisissez une autre fiche que celle achetée.", "Pick a different item from the one purchased.");
+        Add("parentfollow.tutor_not_found", "Tuteur introuvable.", "Tutor not found.");
+        Add("parentfollow.tutor_not_following", "Ce tuteur ne suit pas votre enfant.", "This tutor does not follow your child.");
+        Add("parentfollow.message_too_long", "Message trop long (1000 caractères au plus).", "Message too long (1000 characters at most).");
+        Add("parentfollow.already_pending", "Une demande de rapport est déjà en attente auprès de ce tuteur.", "A report request is already pending with this tutor.");
+        Add("parentfollow.request_not_found", "Demande introuvable.", "Request not found.");
+        Add("parentfollow.already_answered", "Cette demande a déjà reçu une réponse.", "This request has already been answered.");
+        Add("parentfollow.report_too_short", "Le rapport doit faire au moins 30 caractères.", "The report must be at least 30 characters long.");
+        Add("parentfollow.report_too_long", "Rapport trop long (8000 caractères au plus).", "Report too long (8000 characters at most).");
+        Add("parentfollow.decline_reason_required", "Indiquez au parent pourquoi vous ne pouvez pas faire ce rapport.", "Tell the parent why you cannot write this report.");
+        Add("parentfollow.bad_frequency", "Fréquence non prise en charge (toutes les 2 semaines ou chaque mois).", "Unsupported frequency (every 2 weeks or every month).");
+        Add("parentfollow.course_not_followed", "Votre enfant ne suit pas cette formation.", "Your child is not enrolled in this course.");
+        Add("parentfollow.section_not_found", "Chapitre introuvable dans cette formation.", "Chapter not found in this course.");
+        Add("parentfollow.deadline_past", "L'échéance doit être aujourd'hui ou plus tard.", "The deadline must be today or later.");
+        Add("admin.catalog_same_subject", "Choisissez une autre fiche que celle achetée.", "Pick a different item from the one purchased.");
     }
 }
