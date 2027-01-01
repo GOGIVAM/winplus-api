@@ -41,11 +41,16 @@ public class EmailService : IEmailService
     private readonly string _frontendUrl;
     private readonly ILogger<EmailService> _logger;
     private readonly INotificationPreferenceService _preferences;
+    private readonly IEmailSuppressionService? _suppressions;
+    private readonly IEmailUnsubscribeService? _unsubscribe;
 
-    public EmailService(IHttpClientFactory httpClientFactory, IConfiguration configuration, ILogger<EmailService> logger, INotificationPreferenceService preferences, SesEmailSender? ses = null)
+    public EmailService(IHttpClientFactory httpClientFactory, IConfiguration configuration, ILogger<EmailService> logger, INotificationPreferenceService preferences, SesEmailSender? ses = null,
+        IEmailSuppressionService? suppressions = null, IEmailUnsubscribeService? unsubscribe = null)
     {
         _logger = logger;
         _preferences = preferences;
+        _suppressions = suppressions;
+        _unsubscribe = unsubscribe;
         _fromEmail = configuration["Resend:FromEmail"] ?? "support@winplus.cm";
         _fromName  = configuration["Resend:FromName"]  ?? "WinPlus";
         // Le logo est servi par une URL publique, jamais en base64 : Gmail,
@@ -60,8 +65,8 @@ public class EmailService : IEmailService
         if (string.IsNullOrWhiteSpace(apiKey) && !_routing.IsIntegration && ses == null)
             throw new InvalidOperationException("Resend:ApiKey non configuré");
 
-        // SES actif : Resend n'est qu'un secours, sauté si sa clé est vide ou vaut
-        // « desactive ». SES inactif : Resend est toujours appelé, comme avant.
+        // Resend est sauté s'il est coupé (clé vide ou « desactive ») et que SES peut
+        // envoyer. Sans SES, Resend est toujours appelé.
         HttpClient? resend = null;
         if (ses == null || !IsResendDisabled(apiKey))
         {
@@ -69,17 +74,7 @@ public class EmailService : IEmailService
             if (!string.IsNullOrWhiteSpace(apiKey))
                 resend.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", apiKey);
         }
-
-        // Secours facultatif (variable Smtp2Go__ApiKey) : règle de bascule dans EmailDelivery.
-        HttpClient? smtp2Go = null;
-        var smtp2GoKey = configuration["Smtp2Go:ApiKey"];
-        if (!string.IsNullOrWhiteSpace(smtp2GoKey))
-        {
-            smtp2Go = httpClientFactory.CreateClient("Smtp2GoClient");
-            // Sans validation : une clé mal copiée ne doit pas empêcher Resend de fonctionner.
-            smtp2Go.DefaultRequestHeaders.TryAddWithoutValidation("X-Smtp2go-Api-Key", smtp2GoKey.Trim());
-        }
-        _delivery = new EmailDelivery(ses, resend, smtp2Go, logger);
+        _delivery = new EmailDelivery(resend, ses, logger);
     }
 
     private static bool IsResendDisabled(string? apiKey) =>
@@ -528,6 +523,19 @@ public class EmailService : IEmailService
             }
         }
 
+        // Adresse en erreur définitive ou plainte : plus aucun e-mail, de compte compris.
+        if (_suppressions != null && await _suppressions.IsSuppressedAsync(to))
+        {
+            _logger.LogWarning("Email non envoyé à {Recipient} : adresse bloquée (erreur définitive ou plainte)", EmailDelivery.MaskAddress(to));
+            return false;
+        }
+
+        // Désabonnement : lien propre au destinataire, dans le message et dans ses en-têtes.
+        var unsubscribe = category == NotificationCategory.Transactional || _unsubscribe == null
+            ? null : await _unsubscribe.CreateAsync(to, category);
+        if (category != NotificationCategory.Transactional)
+            htmlContent = EmailUnsubscribeService.AddFooterLink(htmlContent, unsubscribe);
+
         // Intégration : tout part vers EMAIL_REDIRECT_TO (destinataire d'origine
         // dans le sujet), ou rien ne part si la variable est vide.
         var routed = _routing.Route(to, subject);
@@ -538,7 +546,7 @@ public class EmailService : IEmailService
         }
         (to, subject) = routed.Value;
 
-        return await _delivery.SendAsync($"{_fromName} <{_fromEmail}>", to, subject, htmlContent, replyTo);
+        return await _delivery.SendAsync($"{_fromName} <{_fromEmail}>", to, subject, htmlContent, replyTo, unsubscribe?.OneClickUrl);
     }
 
     // ─────────────────────────────────────────────────────────────────────────

@@ -80,6 +80,7 @@ public static class AdminAuditActions
     public const string RefundRejected = "refund.rejected";
 
     public const string MassEmailQueued = "email.mass_queued";
+    public const string EmailSuppressionRemoved = "email.suppression_removed";
 
     public const string SettingChanged = "setting.changed";
     public const string CatalogCommissionChanged = "catalog.commission_changed";

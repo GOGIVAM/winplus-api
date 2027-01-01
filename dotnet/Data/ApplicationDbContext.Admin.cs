@@ -14,6 +14,8 @@ public partial class ApplicationDbContext
     public DbSet<PlatformSetting> PlatformSettings => Set<PlatformSetting>();
     public DbSet<CatalogRefundDecision> CatalogRefundDecisions => Set<CatalogRefundDecision>();
     public DbSet<AdminEmailCampaign> AdminEmailCampaigns => Set<AdminEmailCampaign>();
+    /// <summary>Adresses bloquées (Migrations/SQL_EmailSuppressions.sql).</summary>
+    public DbSet<EmailSuppression> EmailSuppressions => Set<EmailSuppression>();
 
     private void OnModelCreatingAdmin(ModelBuilder modelBuilder)
     {
@@ -49,6 +51,13 @@ public partial class ApplicationDbContext
             entity.ToTable("AdminEmailCampaigns");
             entity.HasKey(e => e.Id);
             entity.HasIndex(e => new { e.Status, e.CreatedAt });
+        });
+
+        modelBuilder.Entity<EmailSuppression>(entity =>
+        {
+            entity.ToTable("EmailSuppressions");
+            entity.HasKey(e => e.Id);
+            entity.HasIndex(e => e.Email).IsUnique();
         });
     }
 }

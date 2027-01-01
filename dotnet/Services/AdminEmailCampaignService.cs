@@ -46,7 +46,8 @@ public class AdminEmailCampaignService : IAdminEmailCampaignService
         if (target == "custom")
             return string.IsNullOrWhiteSpace(customEmail) ? new List<string>() : new List<string> { customEmail.Trim() };
 
-        var users = db.Users.AsNoTracking().Where(u => u.IsActive && !u.IsDeleted);
+        // Comptes confirmés seulement : une adresse jamais vérifiée peut appartenir à quelqu'un d'autre.
+        var users = db.Users.AsNoTracking().Where(u => u.IsActive && !u.IsDeleted && u.IsEmailVerified);
         users = target switch
         {
             "students" => users.Where(u => u.Role == "student"),
@@ -210,8 +211,7 @@ public sealed class AdminEmailCampaignWorker : BackgroundService
         <div style="font-family:sans-serif;font-size:15px;line-height:1.6;color:#1a1a1a;max-width:600px;margin:auto;padding:32px 24px">
           {System.Net.WebUtility.HtmlEncode(body).Replace("\n", "<br>")}
           <hr style="margin:32px 0;border:none;border-top:1px solid #e5e5e5">
-          <p style="font-size:12px;color:#888">© {DateTime.UtcNow.Year} WinPlus · Yaoundé, Cameroun<br>
-          <a href="https://winplus.cm/unsubscribe" style="color:#888">Se désabonner</a></p>
+          <p style="font-size:12px;color:#888">© {DateTime.UtcNow.Year} WinPlus · Yaoundé, Cameroun{EmailUnsubscribeService.Placeholder}</p>
         </div>
         """;
 }

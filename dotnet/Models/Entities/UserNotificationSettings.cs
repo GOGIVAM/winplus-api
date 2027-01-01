@@ -23,7 +23,8 @@ public class UserNotificationSettings
 
     public bool Promotions { get; set; } = false;
 
-    public bool Newsletters { get; set; } = true;
+    /// <summary>Jamais cochée d'avance : la personne la choisit.</summary>
+    public bool Newsletters { get; set; } = false;
 
     public bool LearningReminders { get; set; } = true;
 

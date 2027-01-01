@@ -181,7 +181,7 @@ public sealed class NotificationPreferenceService : INotificationPreferenceServi
 
     /// <summary>
     /// Règle unique. Sans enregistrement de préférences, les valeurs par défaut
-    /// de l'entité s'appliquent (tout activé sauf Promotions).
+    /// de l'entité s'appliquent (tout activé sauf Promotions et Newsletter).
     /// </summary>
     public static bool Evaluate(UserNotificationSettings s, NotificationChannel channel, NotificationCategory category)
     {

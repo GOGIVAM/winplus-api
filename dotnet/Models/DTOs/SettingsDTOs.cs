@@ -10,7 +10,7 @@ public class NotificationSettingsDto
     public bool PushNotifications { get; set; } = true;
     public bool CourseCommunity { get; set; } = true;
     public bool Promotions { get; set; } = false;
-    public bool Newsletters { get; set; } = true;
+    public bool Newsletters { get; set; } = false;
     public bool LearningReminders { get; set; } = true;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

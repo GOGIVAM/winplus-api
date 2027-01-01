@@ -17,13 +17,11 @@ using Xunit;
 namespace Backend.Tests
 {
     /// <summary>
-    /// Secours SMTP2GO de Resend. Les deux fournisseurs sont de faux serveurs HTTP
-    /// sur 127.0.0.1 : les vraies adresses sont réécrites, rien ne sort du poste.
+    /// Envoi par Resend seul, et outillage commun avec EmailSesTests. Les fournisseurs
+    /// sont de faux serveurs HTTP sur 127.0.0.1 : rien ne sort du poste.
     /// </summary>
     public partial class EmailFallbackTests
     {
-        private const string Smtp2GoOk = "{\"request_id\":\"r\",\"data\":{\"succeeded\":1,\"failed\":0,\"failures\":[],\"email_id\":\"x\"}}";
-
         private sealed record Received(string Path, Dictionary<string, string> Headers, string Body);
 
         /// <summary>Faux serveur : une réponse par requête (la dernière se répète) ; null = lit la requête et ne répond pas.</summary>
@@ -120,21 +118,16 @@ namespace Backend.Tests
 
         private readonly ListLogger _log = new();
 
-        private EmailService Service(int resendPort, int smtp2GoPort, bool withFallback = true, HttpMessageHandler? resendTransport = null)
+        private EmailService Service(int resendPort)
         {
-            HttpClient Client(string host, int port, HttpMessageHandler? transport = null)
-                => new(new ToLocal(host, port, transport ?? new SocketsHttpHandler { UseProxy = false })) { Timeout = TimeSpan.FromSeconds(2) };
-
             var factory = new Mock<IHttpClientFactory>(MockBehavior.Strict);
-            factory.Setup(f => f.CreateClient("ResendClient")).Returns(() => Client("api.resend.com", resendPort, resendTransport));
-            if (withFallback)
-                factory.Setup(f => f.CreateClient("Smtp2GoClient")).Returns(() => Client("api.smtp2go.com", smtp2GoPort));
-
-            var settings = new Dictionary<string, string?> { ["Resend:ApiKey"] = "re_test" };
-            if (withFallback) settings["Smtp2Go:ApiKey"] = "api-test";
-            return new EmailService(factory.Object, new ConfigurationBuilder().AddInMemoryCollection(settings).Build(),
+            factory.Setup(f => f.CreateClient("ResendClient")).Returns(() => ResendClient(resendPort));
+            return new EmailService(factory.Object, new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Resend:ApiKey"] = "re_test" }).Build(),
                 _log, new Mock<INotificationPreferenceService>().Object);
         }
+
+        private static HttpClient ResendClient(int port, HttpMessageHandler? transport = null)
+            => new(new ToLocal("api.resend.com", port, transport ?? new SocketsHttpHandler { UseProxy = false })) { Timeout = TimeSpan.FromSeconds(2) };
 
         private static Task<bool> Send(EmailService svc, string? replyTo = null)
             => svc.SendGenericEmailAsync("eleve@example.com", "Sujet secret", "<p>Contenu secret é</p>", NotificationCategory.Transactional, replyTo);
@@ -148,142 +141,15 @@ namespace Backend.Tests
             return port;
         }
 
-        [Fact]
-        public async Task ResendAccepts_Smtp2GoNotCalled()
-        {
-            using var resend = new FakeServer(false, (200, "{\"id\":\"1\"}"));
-            using var smtp2Go = new FakeServer(false, (200, Smtp2GoOk));
-            Assert.True(await Send(Service(resend.Port, smtp2Go.Port)));
-            Assert.Single(resend.Requests);
-            Assert.Empty(smtp2Go.Requests);
-        }
-
-        [Theory]
-        [InlineData(500, "application_error")]
-        [InlineData(502, null)]
-        [InlineData(503, "service_unavailable")]
-        [InlineData(429, "rate_limit_exceeded")]
-        [InlineData(429, "daily_quota_exceeded")]
-        [InlineData(403, "monthly_quota_exceeded")]
-        public async Task ResendUnavailableOrOverQuota_SentOnceBySmtp2Go(int status, string? name)
-        {
-            using var resend = new FakeServer(false, (status, name == null ? "<html>panne</html>" : $"{{\"name\":\"{name}\"}}"));
-            using var smtp2Go = new FakeServer(false, (200, Smtp2GoOk));
-            Assert.True(await Send(Service(resend.Port, smtp2Go.Port), "parent@example.org"));
-            Assert.Single(resend.Requests);
-
-            var sent = Assert.Single(smtp2Go.Requests);
-            Assert.Equal("/v3/email/send", sent.Path);
-            Assert.Equal("api-test", sent.Headers["X-Smtp2go-Api-Key"]);
-            Assert.False(sent.Headers.ContainsKey("Authorization")); // la clé Resend ne part pas chez SMTP2GO
-            using var doc = JsonDocument.Parse(sent.Body);
-            var root = doc.RootElement;
-            Assert.Equal("WinPlus <support@winplus.cm>", root.GetProperty("sender").GetString());
-            Assert.Equal("eleve@example.com", Assert.Single(root.GetProperty("to").EnumerateArray()).GetString());
-            Assert.Equal("Sujet secret", root.GetProperty("subject").GetString());
-            Assert.Equal("<p>Contenu secret é</p>", root.GetProperty("html_body").GetString());
-            var header = Assert.Single(root.GetProperty("custom_headers").EnumerateArray());
-            Assert.Equal("Reply-To", header.GetProperty("header").GetString());
-            Assert.Equal("parent@example.org", header.GetProperty("value").GetString());
-        }
-
-        [Fact]
-        public async Task ConnectionRefused_SentBySmtp2Go()
-        {
-            using var smtp2Go = new FakeServer(false, (200, Smtp2GoOk));
-            Assert.True(await Send(Service(ClosedPort(), smtp2Go.Port)));
-            Assert.Single(smtp2Go.Requests);
-        }
-
-        [Fact]
-        public async Task TimeoutWhileConnecting_NothingSentToResend_SentBySmtp2Go()
-        {
-            var neverConnects = new SocketsHttpHandler
-            {
-                UseProxy = false,
-                ConnectCallback = async (_, ct) => { await Task.Delay(Timeout.Infinite, ct); throw new InvalidOperationException(); },
-            };
-            using var smtp2Go = new FakeServer(false, (200, Smtp2GoOk));
-            Assert.True(await Send(Service(1, smtp2Go.Port, resendTransport: neverConnects)));
-            Assert.Single(smtp2Go.Requests);
-        }
-
-        [Theory]
-        [InlineData(400, "validation_error")]
-        [InlineData(401, "validation_error")]
-        [InlineData(403, "validation_error")]
-        [InlineData(422, "missing_required_field")]
-        public async Task ResendRejects_NoFallback(int status, string name)
-        {
-            using var resend = new FakeServer(false, (status, $"{{\"name\":\"{name}\",\"message\":\"eleve@example.com\"}}"));
-            using var smtp2Go = new FakeServer(false, (200, Smtp2GoOk));
-            Assert.False(await Send(Service(resend.Port, smtp2Go.Port)));
-            Assert.Single(resend.Requests);
-            Assert.Empty(smtp2Go.Requests);
-        }
-
-        [Theory]
-        [InlineData(false)] // délai dépassé
-        [InlineData(true)]  // connexion coupée
-        public async Task NoAnswerAfterSending_ReplayedOnResendWithTheSameKey(bool cut)
-        {
-            using var resend = new FakeServer(cut, null, (200, "{\"id\":\"1\"}"));
-            using var smtp2Go = new FakeServer(false, (200, Smtp2GoOk));
-            Assert.True(await Send(Service(resend.Port, smtp2Go.Port)));
-            Assert.Equal(2, resend.Requests.Count);
-            Assert.False(string.IsNullOrWhiteSpace(resend.Requests[0].Headers["Idempotency-Key"]));
-            Assert.Equal(resend.Requests[0].Headers["Idempotency-Key"], resend.Requests[1].Headers["Idempotency-Key"]);
-            Assert.Equal(resend.Requests[0].Body, resend.Requests[1].Body);
-            Assert.Empty(smtp2Go.Requests);
-        }
-
-        [Theory]
-        [InlineData(0)] // toujours sans réponse
-        [InlineData(409)]
-        [InlineData(500)]
-        [InlineData(429)]
-        public async Task NoAnswerThenReplayFails_NeverSentBySmtp2Go(int replayStatus)
-        {
-            using var resend = new FakeServer(true, null, replayStatus == 0 ? null : (replayStatus, "{}"));
-            using var smtp2Go = new FakeServer(false, (200, Smtp2GoOk));
-            Assert.False(await Send(Service(resend.Port, smtp2Go.Port)));
-            Assert.Equal(2, resend.Requests.Count);
-            Assert.Empty(smtp2Go.Requests);
-        }
-
-        [Fact]
-        public async Task EachEmailHasItsOwnIdempotencyKey()
-        {
-            using var resend = new FakeServer(false, (200, "{}"));
-            var svc = Service(resend.Port, ClosedPort());
-            await Send(svc);
-            await Send(svc);
-            Assert.NotEqual(resend.Requests[0].Headers["Idempotency-Key"], resend.Requests[1].Headers["Idempotency-Key"]);
-        }
-
-        [Theory]
-        [InlineData(200, "{\"data\":{\"succeeded\":0,\"failed\":1,\"failures\":[\"eleve@example.com\"]}}")]
-        [InlineData(200, "pas du json")]
-        [InlineData(401, "{\"data\":{\"error_code\":\"E_ApiResponseCodes.X\",\"error\":\"eleve@example.com\"}}")]
-        [InlineData(500, "")]
-        public async Task Smtp2GoFails_ReturnsFalse_AfterOneAttempt(int status, string body)
-        {
-            using var resend = new FakeServer(false, (500, "{}"));
-            using var smtp2Go = new FakeServer(false, (status, body));
-            Assert.False(await Send(Service(resend.Port, smtp2Go.Port)));
-            Assert.Single(smtp2Go.Requests);
-            AssertLogsArePrivate();
-        }
-
         [Theory]
         [InlineData(200, true)]
         [InlineData(500, false)]
         [InlineData(429, false)]
         [InlineData(0, false)] // sans réponse
-        public async Task WithoutSmtp2GoKey_OneResendAttemptOnly(int status, bool expected)
+        public async Task WithoutSes_OneResendAttemptOnly(int status, bool expected)
         {
             using var resend = new FakeServer(true, status == 0 ? null : (status, "{}"));
-            Assert.Equal(expected, await Send(Service(resend.Port, 1, withFallback: false), "parent@example.org"));
+            Assert.Equal(expected, await Send(Service(resend.Port), "parent@example.org"));
             var sent = Assert.Single(resend.Requests);
             Assert.Equal("/emails", sent.Path);
             Assert.Equal("Bearer re_test", sent.Headers["Authorization"]);
@@ -294,20 +160,10 @@ namespace Backend.Tests
             Assert.Equal("parent@example.org", doc.RootElement.GetProperty("reply_to")[0].GetString());
         }
 
-        [Fact]
-        public async Task LogsNeverContainAddressSubjectContentOrKeys()
-        {
-            using var resend = new FakeServer(false, (503, "{\"name\":\"eleve@example.com\",\"message\":\"Contenu secret\"}"));
-            using var smtp2Go = new FakeServer(false, (200, Smtp2GoOk));
-            Assert.True(await Send(Service(resend.Port, smtp2Go.Port), "parent@example.org"));
-            Assert.Contains(_log.Lines, l => l.Contains("e***@example.com"));
-            AssertLogsArePrivate();
-        }
-
         private void AssertLogsArePrivate()
         {
             Assert.NotEmpty(_log.Lines);
-            foreach (var secret in new[] { "eleve@", "parent@", "secret", "re_test", "api-test", "AKIATEST", "cle-aws-test" })
+            foreach (var secret in new[] { "eleve@", "parent@", "secret", "re_test", "AKIATEST", "cle-aws-test" })
                 Assert.DoesNotContain(_log.Lines, l => l.Contains(secret));
         }
     }

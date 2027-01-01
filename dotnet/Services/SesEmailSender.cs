@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text;
 using System.Text.RegularExpressions;
 using Amazon;
 using Amazon.Runtime;
@@ -9,7 +10,7 @@ using Outcome = Backend.Services.EmailDelivery.Outcome;
 namespace Backend.Services;
 
 /// <summary>
-/// Envoi par Amazon SES (API v2), actif seulement si Ses:Enabled=true. Région et
+/// Envoi par Amazon SES (API v2), secours de Resend, actif seulement si Ses:Enabled=true. Région et
 /// clés : AWS:Region, AWS:AccessKeyId, AWS:SecretAccessKey ; à défaut de clés,
 /// la chaîne d'identifiants du SDK, comme le client S3.
 ///
@@ -67,12 +68,13 @@ public sealed class SesEmailSender : IDisposable
     }
 
     /// <summary>
-    /// Unavailable (SES n'a certainement pas pris le message, essayer le suivant) :
+    /// Unavailable (SES n'a certainement pas pris le message) :
     /// requête jamais partie, 5xx, limite ou quota, envoi suspendu, bac à sable,
     /// identité non vérifiée, accès refusé. Refused : message ou destinataire refusé.
     /// Unknown : requête partie sans réponse, l'e-mail a pu être envoyé.
     /// </summary>
-    internal async Task<Outcome> TrySendAsync(string from, string to, string subject, string html, string? replyTo, string recipient, ILogger logger)
+    internal async Task<Outcome> TrySendAsync(string from, string to, string subject, string html, string? replyTo,
+        IReadOnlyDictionary<string, string>? headers, string recipient, ILogger logger)
     {
         var state = new SendState();
         Current.Value = state;
@@ -82,14 +84,18 @@ public sealed class SesEmailSender : IDisposable
             {
                 FromEmailAddress = from,
                 Destination = new Destination { ToAddresses = new List<string> { to } },
-                Content = new EmailContent
-                {
-                    Simple = new Message
+                // Cette version du SDK n'accepte pas d'en-têtes sur un message simple :
+                // avec des en-têtes (désabonnement), le message part au format MIME.
+                Content = headers is { Count: > 0 }
+                    ? new EmailContent { Raw = new RawMessage { Data = new MemoryStream(BuildMime(from, to, subject, html, replyTo, headers)) } }
+                    : new EmailContent
                     {
-                        Subject = Utf8(subject),
-                        Body = new Body { Html = Utf8(html), Text = Utf8(ToPlainText(html)) },
+                        Simple = new Message
+                        {
+                            Subject = Utf8(subject),
+                            Body = new Body { Html = Utf8(html), Text = Utf8(ToPlainText(html)) },
+                        },
                     },
-                },
             };
             if (replyTo != null)
                 request.ReplyToAddresses = new List<string> { replyTo };
@@ -137,6 +143,62 @@ public sealed class SesEmailSender : IDisposable
                 : "destinataire non vérifié : compte SES encore en bac à sable");
         }
         return (Outcome.Refused, "message ou destinataire refusé");
+    }
+
+    /// <summary>Message MIME complet (texte et HTML en base64). SES ajoute Date, Message-ID et la signature DKIM.</summary>
+    public static byte[] BuildMime(string from, string to, string subject, string html, string? replyTo, IReadOnlyDictionary<string, string> headers)
+    {
+        var boundary = "winplus-" + Guid.NewGuid().ToString("N");
+        var mime = new StringBuilder();
+        Header("From", EncodeAddress(from));
+        Header("To", EncodeAddress(to));
+        if (replyTo != null) Header("Reply-To", EncodeAddress(replyTo));
+        Header("Subject", EncodeWords(subject));
+        foreach (var (name, value) in headers) Header(name, value);
+        Header("MIME-Version", "1.0");
+        Header("Content-Type", $"multipart/alternative; boundary=\"{boundary}\"");
+        Part("text/plain", ToPlainText(html));
+        Part("text/html", html);
+        mime.Append("\r\n--").Append(boundary).Append("--\r\n");
+        return Encoding.ASCII.GetBytes(mime.ToString());
+
+        // Un retour à la ligne dans une valeur ajouterait un en-tête : il est retiré.
+        void Header(string name, string value) =>
+            mime.Append(name).Append(": ").Append(Regex.Replace(value, @"(?>[\r\n]+)(?! =\?)", " ")).Append("\r\n");
+
+        void Part(string type, string content) =>
+            mime.Append("\r\n--").Append(boundary).Append("\r\nContent-Type: ").Append(type)
+                .Append("; charset=UTF-8\r\nContent-Transfer-Encoding: base64\r\n\r\n")
+                .Append(Convert.ToBase64String(Encoding.UTF8.GetBytes(content), Base64FormattingOptions.InsertLineBreaks));
+    }
+
+    private static string EncodeAddress(string address)
+    {
+        var at = address.LastIndexOf('<');
+        return at <= 0 ? address : $"{EncodeWords(address[..at].Trim().Trim('"'))} {address[at..]}";
+    }
+
+    /// <summary>RFC 2047 : mots encodés de 75 caractères au plus, jamais coupés au milieu d'un caractère.</summary>
+    private static string EncodeWords(string text)
+    {
+        text = Regex.Replace(text, @"[\r\n]+", " ");
+        if (text.All(c => c is >= ' ' and <= '~')) return text;
+        var words = new List<string>();
+        var bytes = new List<byte>();
+        foreach (var rune in text.EnumerateRunes())
+        {
+            var next = Encoding.UTF8.GetBytes(rune.ToString());
+            if (bytes.Count + next.Length > 45) Flush();
+            bytes.AddRange(next);
+        }
+        Flush();
+        return string.Join("\r\n ", words);
+
+        void Flush()
+        {
+            words.Add($"=?UTF-8?B?{Convert.ToBase64String(bytes.ToArray())}?=");
+            bytes.Clear();
+        }
     }
 
     private static Content Utf8(string data) => new() { Data = data, Charset = "UTF-8" };
@@ -225,7 +287,7 @@ public sealed class SesEmailSender : IDisposable
 
 public static class SesEmailRegistration
 {
-    /// <summary>Sans Ses:Enabled=true, rien n'est enregistré et EmailService garde Resend en premier.</summary>
+    /// <summary>Sans Ses:Enabled=true, rien n'est enregistré et Resend reste seul.</summary>
     public static IServiceCollection AddSesEmail(this IServiceCollection services, IConfiguration configuration)
         => SesEmailSender.IsEnabled(configuration)
             ? services.AddSingleton(new SesEmailSender(configuration))

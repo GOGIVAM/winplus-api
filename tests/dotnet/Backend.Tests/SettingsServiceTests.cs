@@ -21,7 +21,7 @@ namespace Backend.Tests
         }
 
         [Fact]
-        public async Task Les_notifications_par_defaut_activent_tout_sauf_les_promotions_et_n_ecrivent_rien()
+        public async Task Les_notifications_par_defaut_activent_tout_sauf_promotions_et_newsletter_et_n_ecrivent_rien()
         {
             var (db, svc) = Build();
             var s = await svc.GetNotificationSettingsAsync(1);
@@ -29,7 +29,7 @@ namespace Backend.Tests
             Assert.True(s.PushNotifications);
             Assert.True(s.CourseCommunity);
             Assert.False(s.Promotions);
-            Assert.True(s.Newsletters);
+            Assert.False(s.Newsletters);
             Assert.True(s.LearningReminders);
             Assert.Empty(db.UserNotificationSettings);
         }

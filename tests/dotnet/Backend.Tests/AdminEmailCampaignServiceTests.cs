@@ -22,13 +22,14 @@ namespace Backend.Tests
         {
             var db = TestApplicationDbContext.Create();
             db.Users.AddRange(
-                new User { Id = 1, Email = "s1@t.l", Role = "student" },
-                new User { Id = 2, Email = "s2@t.l", Role = "student" },
-                new User { Id = 3, Email = "s3@t.l", Role = "student", IsActive = false },
-                new User { Id = 4, Email = "s4@t.l", Role = "student", IsDeleted = true },
-                new User { Id = 5, Email = "t1@t.l", Role = "teacher" },
-                new User { Id = 6, Email = "p1@t.l", Role = "parent" },
-                new User { Id = 7, Email = "i1@t.l", Role = "institution" });
+                new User { Id = 1, Email = "s1@t.l", Role = "student", IsEmailVerified = true },
+                new User { Id = 2, Email = "s2@t.l", Role = "student", IsEmailVerified = true },
+                new User { Id = 3, Email = "s3@t.l", Role = "student", IsEmailVerified = true, IsActive = false },
+                new User { Id = 4, Email = "s4@t.l", Role = "student", IsEmailVerified = true, IsDeleted = true },
+                new User { Id = 5, Email = "t1@t.l", Role = "teacher", IsEmailVerified = true },
+                new User { Id = 6, Email = "p1@t.l", Role = "parent", IsEmailVerified = true },
+                new User { Id = 7, Email = "i1@t.l", Role = "institution", IsEmailVerified = true },
+                new User { Id = 9, Email = "jamais-confirme@t.l", Role = "student" });
             db.SaveChanges();
             return db;
         }
@@ -67,7 +68,7 @@ namespace Backend.Tests
         public async Task Les_adresses_en_double_ne_comptent_qu_une_fois()
         {
             using var db = Seed();
-            db.Users.Add(new User { Id = 8, Email = "s1@t.l", Role = "student" });
+            db.Users.Add(new User { Id = 8, Email = "s1@t.l", Role = "student", IsEmailVerified = true });
             db.SaveChanges();
             Assert.Equal(2, (await AdminEmailCampaignService.ResolveAddressesAsync(db, "students", null)).Count);
         }
@@ -136,7 +137,7 @@ namespace Backend.Tests
             Assert.Contains("Salut &lt;b&gt;toi&lt;/b&gt;<br>", html);
             Assert.DoesNotContain("<b>toi</b>", html);
             Assert.Contains("&amp; merci", html);
-            Assert.Contains("Se désabonner", html);
+            Assert.Contains(EmailUnsubscribeService.Placeholder, html);
         }
     }
 }

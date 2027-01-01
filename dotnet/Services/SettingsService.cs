@@ -41,7 +41,7 @@ public class SettingsService : ISettingsService
                     PushNotifications = true,
                     CourseCommunity = true,
                     Promotions = false,
-                    Newsletters = true,
+                    Newsletters = false,
                     LearningReminders = true,
                     UpdatedAt = DateTime.UtcNow
                 };

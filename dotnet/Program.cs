@@ -600,7 +600,7 @@ builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<IFastApiClient, FastApiClient>();
 builder.Services.AddScoped<IAIService, AIService>();
 
-// Amazon SES en premier fournisseur d'e-mails, seulement si Ses__Enabled=true (EmailDelivery)
+// Amazon SES en secours de Resend, seulement si Ses__Enabled=true (EmailDelivery)
 builder.Services.AddSesEmail(builder.Configuration);
 
 // Resend email client
@@ -611,12 +611,10 @@ builder.Services.AddHttpClient("ResendClient", client =>
     client.Timeout = TimeSpan.FromSeconds(15);
 });
 
-// Secours de Resend, utilisé seulement si Smtp2Go__ApiKey est renseignée (EmailDelivery)
-builder.Services.AddHttpClient("Smtp2GoClient", client =>
-{
-    client.DefaultRequestHeaders.Add("Accept", "application/json");
-    client.Timeout = TimeSpan.FromSeconds(15);
-});
+// Adresses bloquées (rebonds, plaintes), désabonnement et avis des fournisseurs
+builder.Services.AddSingleton<IEmailSuppressionService, EmailSuppressionService>();
+builder.Services.AddSingleton<IEmailUnsubscribeService, EmailUnsubscribeService>();
+builder.Services.AddHttpClient<SnsMessageVerifier>(client => client.Timeout = TimeSpan.FromSeconds(10));
 
 // ============ NOTCHPAY PAYMENT SERVICE ============
 builder.Services.AddHttpClient();
