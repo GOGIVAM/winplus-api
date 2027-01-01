@@ -667,7 +667,7 @@ public class VisioController : ControllerBase
                 x.MaxParticipants, x.IsFree, x.PriceXaf, x.Status, x.CreatedBy, x.ExternalLink })
             .FirstOrDefaultAsync();
         if (s == null) return Introuvable();
-        var inscrits = await _db.SessionEnrollments.AsNoTracking().CountAsync(e => e.SessionId == id && e.PaymentStatus != "refunded");
+        var inscrits = await _db.SessionEnrollments.AsNoTracking().CountAsync(e => e.SessionId == id && e.PaymentStatus != "refunded" && e.PaymentStatus != "failed");
         var mienne = await _db.SessionEnrollments.AsNoTracking().Where(e => e.SessionId == id && e.StudentId == me)
             .Select(e => e.PaymentStatus).FirstOrDefaultAsync();
         var prof = await _db.Users.AsNoTracking().Where(u => u.Id == s.CreatedBy)

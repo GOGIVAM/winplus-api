@@ -49,7 +49,7 @@ public class TutorBookingLifecycleService : BackgroundService
                 // 17.15 : paiements Mobile Money abandonnés (2 h) et passage
                 // automatique en « effectuée » (24 h après la fin), chacun dans
                 // son propre scope : l'échec de l'un n'empêche pas les autres.
-                await RunServiceStepAsync("paiements abandonnés", s => s.CancelAbandonedPaymentsAsync(DateTime.UtcNow));
+                await RunServiceStepAsync("paiements vérifiés ou abandonnés", s => s.CancelAbandonedPaymentsAsync(DateTime.UtcNow));
                 await ExpireStaleRequestsAsync(stoppingToken);
                 await RunServiceStepAsync("séances effectuées automatiquement", s => s.AutoCompleteOverdueAsync(DateTime.UtcNow));
                 await ReleaseEscrowAsync(stoppingToken);

@@ -16,6 +16,9 @@ public interface ITeachingSessionService
     Task<TeachingSessionDto> EnrollAsync(int studentId, int sessionId, EnrollSessionRequestDto request);
     Task SetSummaryAsync(int teacherId, int sessionId, string summaryText);
 
+    /// <summary>Rapprochement NotchPay des inscriptions payantes ; renvoie le nombre d'inscriptions modifiées.</summary>
+    Task<int> ReconcilePaymentsAsync(DateTime now);
+
     /// <summary>La séance existe et a été créée par ce professeur (même règle que SetSummaryAsync).</summary>
     Task<bool> IsCreatedByAsync(int teacherId, int sessionId);
 

@@ -119,7 +119,7 @@ public class TeachingSessionService : ITeachingSessionService
 
         // Notification (push + email) à tous les inscrits, remboursement pour
         // les inscriptions payées  US-SES-03.
-        foreach (var enrollment in session.Enrollments)
+        foreach (var enrollment in session.Enrollments.Where(e => e.PaymentStatus != "failed"))
         {
             // Awaité : en fire-and-forget, le DbContext scope requête pouvait être
             // détruit avant la fin de l'appel, faisant échouer PublishAsync
@@ -167,51 +167,121 @@ public class TeachingSessionService : ITeachingSessionService
             ?? throw new KeyNotFoundException("Session introuvable.");
         if (session.Status != "scheduled") throw new InvalidOperationException("Cette session n'accepte plus d'inscriptions.");
 
-        var already = await _context.SessionEnrollments.AnyAsync(e => e.SessionId == sessionId && e.StudentId == studentId);
-        if (already) throw new InvalidOperationException("Tu es déjà inscrit à cette session.");
+        var enrollment = await _context.SessionEnrollments.FirstOrDefaultAsync(e => e.SessionId == sessionId && e.StudentId == studentId);
+        if (enrollment != null && enrollment.PaymentStatus is not ("failed" or "pending"))
+            throw new InvalidOperationException("Tu es déjà inscrit à cette session.");
+        // Un premier paiement est tranché chez NotchPay avant d'en lancer un second.
+        if (enrollment != null && await SettlePreviousPaymentAsync(enrollment))
+            return await EnrollmentDtoAsync(session, enrollment);
 
         if (session.MaxParticipants.HasValue)
         {
-            var count = await _context.SessionEnrollments.CountAsync(e => e.SessionId == sessionId);
+            var count = await _context.SessionEnrollments.CountAsync(e => e.SessionId == sessionId && e.StudentId != studentId && e.PaymentStatus != "failed");
             if (count >= session.MaxParticipants.Value) throw new InvalidOperationException("Cette session est complète.");
         }
 
-        var enrollment = new SessionEnrollment { SessionId = sessionId, StudentId = studentId };
+        var isFree = session.IsFree || session.PriceXaf is not > 0;
+        if (!isFree && string.IsNullOrWhiteSpace(request.Phone))
+            throw new InvalidOperationException("Numéro Mobile Money requis pour une session payante.");
 
-        if (session.IsFree || session.PriceXaf is not > 0)
+        // L'inscription est enregistrée avant l'appel à NotchPay : un paiement validé retrouve toujours sa place.
+        var isNew = enrollment == null;
+        if (enrollment == null)
         {
-            enrollment.PaymentStatus = "free";
+            enrollment = new SessionEnrollment { SessionId = sessionId, StudentId = studentId };
+            Reserve(enrollment, session, isFree);
+            _context.SessionEnrollments.Add(enrollment);
+            try { await _context.SaveChangesAsync(); }
+            catch (DbUpdateException) when (_context.Database.IsRelational())
+            {
+                // Double clic : l'index unique (séance, élève) garde la première inscription.
+                _context.Entry(enrollment).State = EntityState.Detached;
+                throw new InvalidOperationException("Tu es déjà inscrit à cette session.");
+            }
         }
         else
         {
-            if (string.IsNullOrWhiteSpace(request.Phone))
-                throw new InvalidOperationException("Numéro Mobile Money requis pour une session payante.");
+            var previous = (enrollment.PaymentStatus, enrollment.NotchpayReference);
+            var row = enrollment;
+            var reserved = await ModulePayments.LockedAsync(_context, _wallet, row.Id, async () =>
+            {
+                await _context.Entry(row).ReloadAsync();
+                if ((row.PaymentStatus, row.NotchpayReference) != previous) return false;
+                Reserve(row, session, isFree);
+                await _context.SaveChangesAsync();
+                return true;
+            });
+            if (!reserved) throw new InvalidOperationException("Une inscription à cette session est déjà en cours.");
+        }
 
+        if (!isFree)
+        {
             var student = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == studentId);
             var email = student?.Email ?? $"user{studentId}@winplus.cm";
             var name = $"{student?.FirstName} {student?.LastName}".Trim();
             if (string.IsNullOrWhiteSpace(name)) name = email.Split('@')[0];
-            var e164Phone = PhoneNumbers.ToE164Digits(request.Phone);
+            var e164Phone = PhoneNumbers.ToE164Digits(request.Phone!);
             var channel = PhoneNumbers.CameroonMobileMoneyChannel(e164Phone);
 
             try
             {
+                // Référence bâtie sur l'inscription : deux élèves dans la même seconde ne partagent plus la même.
                 var result = await _notchPay.InitiatePaymentAsync(
-                    e164Phone, session.PriceXaf!.Value, sessionId,
+                    e164Phone, session.PriceXaf!.Value, enrollment.Id,
                     $"WinPlus  {session.Title}", email, name, channel, ReferencePrefix);
                 enrollment.NotchpayReference = result.Transaction?.Reference;
-                enrollment.PaymentStatus = "pending";
-                enrollment.PriceChargedXaf = session.PriceXaf;
+                await _context.SaveChangesAsync();
             }
             catch (Exception ex)
             {
-                _logger.LogError(ex, "Échec initiation paiement pour l'inscription session {SessionId}", sessionId);
+                _logger.LogError(ex, "Échec initiation paiement pour l'inscription {EnrollmentId}, session {SessionId}", enrollment.Id, sessionId);
+                // Refus net de NotchPay : rien n'a pu être débité, l'inscription neuve disparaît. Sinon (panne,
+                // réponse perdue) elle reste en échec, pour retrouver un encaissement annoncé plus tard.
+                if (isNew && ex is InvalidOperationException) _context.SessionEnrollments.Remove(enrollment);
+                else enrollment.PaymentStatus = "failed";
+                await _context.SaveChangesAsync();
                 throw new InvalidOperationException("Impossible d'initier le paiement pour cette session.");
             }
         }
 
-        _context.SessionEnrollments.Add(enrollment);
-        await _context.SaveChangesAsync();
+        return await EnrollmentDtoAsync(session, enrollment);
+    }
+
+    private static void Reserve(SessionEnrollment enrollment, Session session, bool isFree)
+    {
+        enrollment.PaymentStatus = isFree ? "free" : "pending";
+        enrollment.PriceChargedXaf = isFree ? null : session.PriceXaf;
+        enrollment.NotchpayReference = null;
+        enrollment.EnrolledAt = DateTime.UtcNow;
+    }
+
+    /// <summary>
+    /// Avant une réinscription : vrai si le paiement précédent a finalement été encaissé (la place est acquise,
+    /// rien de plus à payer), faux si un nouveau paiement peut être lancé, exception s'il n'est pas tranché.
+    /// </summary>
+    private async Task<bool> SettlePreviousPaymentAsync(SessionEnrollment enrollment)
+    {
+        var now = DateTime.UtcNow;
+        var answer = enrollment.NotchpayReference is { Length: > 0 } reference
+            ? await ModulePayments.AskAsync(_notchPay, reference, _logger)
+            : new ProviderAnswer(ProviderState.Pending, new NotchPayWebhookTransaction());
+        switch (answer.State)
+        {
+            case ProviderState.Completed:
+                await SettleAsync(enrollment, answer);
+                if (enrollment.PaymentStatus == "paid") return true;
+                throw new InvalidOperationException("Un paiement a déjà été reçu pour cette session : notre équipe le vérifie.");
+            case ProviderState.Failed:
+                return false;
+            default:
+                var noTrace = string.IsNullOrEmpty(enrollment.NotchpayReference) && enrollment.PaymentStatus == "failed";
+                if (noTrace || ModulePayments.IsAbandoned(enrollment.EnrolledAt, now, answer.State)) return false;
+                throw new InvalidOperationException("Ton paiement précédent est encore en cours de vérification. Réessaie dans quelques minutes.");
+        }
+    }
+
+    private async Task<TeachingSessionDto> EnrollmentDtoAsync(Session session, SessionEnrollment enrollment)
+    {
         // Audit des accès du 28/11/2026 : le lien de la séance partait avant le paiement.
         var dto = await MapToDtoAsync(session);
         dto.RevenueXaf = 0;
@@ -241,60 +311,179 @@ public class TeachingSessionService : ITeachingSessionService
         if (string.IsNullOrEmpty(transaction.Reference) || !transaction.Reference.StartsWith($"{ReferencePrefix}-"))
             return false;
 
-        var enrollment = await _context.SessionEnrollments
-            .Include(e => e.Session)
-            .FirstOrDefaultAsync(e => e.NotchpayReference == transaction.Reference);
+        var enrollment = await _context.SessionEnrollments.FirstOrDefaultAsync(e => e.NotchpayReference == transaction.Reference);
+        if (enrollment == null && ModulePayments.IdFromReference(transaction.Reference, ReferencePrefix) is int id)
+            enrollment = await _context.SessionEnrollments.FirstOrDefaultAsync(e => e.Id == id && e.PaymentStatus != "free");
         if (enrollment == null)
         {
-            _logger.LogWarning("Inscription de session introuvable pour référence {Ref}", transaction.Reference);
+            await ModulePayments.UnknownReferenceAsync(_context, _ntfy, _logger, transaction);
             return true;
         }
-
-        var wasAlreadyFinal = enrollment.PaymentStatus is "paid" or "refunded";
-        var mapped = MapNotchPayStatus(transaction.Status);
-
-        if (!wasAlreadyFinal && mapped == "paid")
-        {
-            enrollment.PaymentStatus = "paid";
-            await _context.SaveChangesAsync();
-
-            await _ntfy.PublishLocalizedAsync(_context, $"winplus-user-{enrollment.StudentId}",
-                new("Inscription confirmée", "Registration confirmed"),
-                new($"Ton inscription à la session « {enrollment.Session?.Title} » est confirmée.",
-                    $"Your registration for the session \"{enrollment.Session?.Title}\" is confirmed."),
-                userId: enrollment.StudentId, type: "SessionEnrollment");
-
-            if (enrollment.Session != null)
-                await _ntfy.PublishLocalizedAsync(_context, $"winplus-user-{enrollment.Session.CreatedBy}",
-                    new("Nouvelle inscription payante", "New paid registration"),
-                    new($"Un élève s'est inscrit et a payé pour « {enrollment.Session.Title} ».",
-                        $"A student has registered and paid for \"{enrollment.Session.Title}\"."),
-                    userId: enrollment.Session.CreatedBy, type: "SessionEnrollment");
-        }
-        else if (!wasAlreadyFinal && mapped == "failed")
-        {
-            // Paiement échoué ou expiré : la place réservée est libérée
-            // (Module 30, cas limite "paiement abandonné").
-            _context.SessionEnrollments.Remove(enrollment);
-            await _context.SaveChangesAsync();
-            return true;
-        }
-        else
-        {
-            return true;
-        }
-
-        await SyncWalletAsync(enrollment.Id);
+        await SettleAsync(enrollment, await ModulePayments.FromWebhookAsync(_notchPay, enrollment.NotchpayReference, transaction, _logger));
         return true;
     }
 
-    /// <summary>Même mapping de statut NotchPay que TutorBookingService, dupliqué (classe interne, pas de dépendance croisée).</summary>
-    private static string? MapNotchPayStatus(string? status) => (status ?? string.Empty).ToLowerInvariant() switch
+    private enum SeatOutcome { None, Paid, Failed, Unavailable }
+
+    /// <summary>
+    /// Traitement unique de l'issue d'un paiement, quelle que soit la voie (notification, rapprochement,
+    /// réinscription) : montant comparé, état relu sous verrou, appliqué une seule fois. Renvoie vrai si
+    /// l'inscription a changé.
+    /// </summary>
+    private async Task<bool> SettleAsync(SessionEnrollment enrollment, ProviderAnswer answer)
     {
-        "complete" or "completed" or "success" or "successful" => "paid",
-        "failed" or "failure" or "canceled" or "cancelled" or "rejected" or "expired" => "failed",
-        _ => null,
-    };
+        if (answer.State is ProviderState.Silent or ProviderState.Pending) return false;
+        var reference = enrollment.NotchpayReference;
+        string? mismatch = null;
+        Session? session = null;
+        var outcome = await ModulePayments.LockedAsync(_context, _wallet, enrollment.Id, async () =>
+        {
+            await _context.Entry(enrollment).ReloadAsync();
+            // Réinscription lancée entre-temps : cette issue concerne l'ancien paiement.
+            if (enrollment.NotchpayReference != reference) return SeatOutcome.None;
+            var late = enrollment.PaymentStatus == "failed";
+            if (!late && enrollment.PaymentStatus != "pending") return SeatOutcome.None;
+
+            if (answer.State == ProviderState.Failed)
+            {
+                // La place est libérée ; la ligne reste, pour une confirmation tardive ou une réinscription.
+                if (late) return SeatOutcome.None;
+                enrollment.PaymentStatus = "failed";
+                await _context.SaveChangesAsync();
+                return SeatOutcome.Failed;
+            }
+
+            mismatch = ModulePayments.Mismatch(enrollment.PriceChargedXaf ?? 0, answer);
+            if (mismatch != null) return SeatOutcome.None;
+
+            session = await _context.Sessions.AsNoTracking().FirstAsync(s => s.Id == enrollment.SessionId);
+            var available = session.Status != "cancelled" && !session.IsDeleted;
+            if (available && late)
+            {
+                // La place avait été rendue : elle a pu être reprise, ou la séance se terminer.
+                available = session.EndDate > DateTime.UtcNow && (session.MaxParticipants is not int max
+                    || await _context.SessionEnrollments.CountAsync(e => e.SessionId == session.Id && e.Id != enrollment.Id && e.PaymentStatus != "failed" && e.PaymentStatus != "refunded") < max);
+            }
+            enrollment.NotchpayReference ??= answer.Transaction.Reference;
+            enrollment.PaymentStatus = available ? "paid" : "refunded";
+            await _context.SaveChangesAsync();
+            return available ? SeatOutcome.Paid : SeatOutcome.Unavailable;
+        });
+
+        if (mismatch != null)
+            await ModulePayments.AlertOnceAsync(_context, _ntfy, _logger, $"ecart:SESS:{enrollment.Id}:{reference}", "Écart de montant sur un paiement de session",
+                $"Session #{enrollment.SessionId}, inscription #{enrollment.Id}, élève #{enrollment.StudentId}, réf. {reference} : {mismatch}. La place n'a pas été confirmée, vérification manuelle requise.");
+        if (outcome == SeatOutcome.Paid) await NotifyPaidAsync(enrollment, session!);
+        if (outcome == SeatOutcome.Unavailable) await RefundManuallyAsync(enrollment, session!);
+        // Rejouée sans effet si l'écriture existe : un passage interrompu après la confirmation est ainsi complété.
+        if (enrollment.PaymentStatus == "paid") await SyncWalletAsync(enrollment.Id);
+        return outcome != SeatOutcome.None;
+    }
+
+    private async Task NotifyPaidAsync(SessionEnrollment enrollment, Session session)
+    {
+        try
+        {
+            await _ntfy.PublishLocalizedAsync(_context, $"winplus-user-{enrollment.StudentId}",
+                new("Inscription confirmée", "Registration confirmed"),
+                new($"Ton inscription à la session « {session.Title} » est confirmée.",
+                    $"Your registration for the session \"{session.Title}\" is confirmed."),
+                userId: enrollment.StudentId, type: "SessionEnrollment");
+            await _ntfy.PublishLocalizedAsync(_context, $"winplus-user-{session.CreatedBy}",
+                new("Nouvelle inscription payante", "New paid registration"),
+                new($"Un élève s'est inscrit et a payé pour « {session.Title} ».",
+                    $"A student has registered and paid for \"{session.Title}\"."),
+                userId: session.CreatedBy, type: "SessionEnrollment");
+        }
+        catch (Exception ex) { _logger.LogWarning(ex, "Inscription {EnrollmentId} confirmée, notification non envoyée", enrollment.Id); }
+    }
+
+    /// <summary>
+    /// Argent encaissé alors que la place n'existe plus : même règle que l'annulation d'une séance déjà payée
+    /// (inscription « refunded », remboursement manuel demandé à l'administrateur).
+    /// </summary>
+    private async Task RefundManuallyAsync(SessionEnrollment enrollment, Session session)
+    {
+        var cancelled = session.Status == "cancelled";
+        await ModulePayments.AlertOnceAsync(_context, _ntfy, _logger, $"rembourser:SESS:{enrollment.Id}:{enrollment.NotchpayReference}",
+            cancelled ? "Remboursement manuel requis : session annulée" : "Remboursement manuel requis : place plus disponible",
+            $"Session #{session.Id}, paiement confirmé trop tard : rembourser l'élève #{enrollment.StudentId} " +
+            $"({enrollment.PriceChargedXaf:0} XAF, réf. {enrollment.NotchpayReference}) via NotchPay/MoMo.");
+        try
+        {
+            await _ntfy.PublishLocalizedAsync(_context, $"winplus-user-{enrollment.StudentId}",
+                new("Paiement reçu trop tard", "Payment received too late"),
+                new($"Ton paiement pour « {session.Title} » est arrivé alors que la place n'était plus disponible. Notre équipe s'occupe de ton remboursement.",
+                    $"Your payment for \"{session.Title}\" arrived after the seat was no longer available. Our team is handling your refund."),
+                userId: enrollment.StudentId, type: "SessionEnrollment");
+        }
+        catch (Exception ex) { _logger.LogWarning(ex, "Inscription {EnrollmentId} à rembourser, élève non prévenu", enrollment.Id); }
+    }
+
+    /// <summary>
+    /// Rapprochement NotchPay (TeachingSessionPaymentReconciliationService) : confirme les places payées dont la
+    /// notification s'est perdue, libère celles qui ne le seront pas, et reprend un encaissement tardif.
+    /// </summary>
+    public async Task<int> ReconcilePaymentsAsync(DateTime now)
+    {
+        var recent = now.AddMinutes(-5);
+        var lateSince = now - ModulePayments.LateCheckWindow;
+        var ids = await _context.SessionEnrollments.AsNoTracking()
+            .Where(e => (e.PaymentStatus == "pending" && e.EnrolledAt <= recent)
+                || (e.PaymentStatus == "failed" && e.NotchpayReference != null && e.EnrolledAt >= lateSince)
+                // Séance annulée pendant la confirmation du paiement.
+                || (e.PaymentStatus == "paid" && e.Session!.Status == "cancelled" && e.Session.CancelledAt >= lateSince))
+            .OrderByDescending(e => e.PaymentStatus == "pending").ThenBy(e => e.Id).Take(ModulePayments.BatchSize)
+            .Select(e => e.Id).ToListAsync();
+        var done = 0;
+        foreach (var id in ids)
+        {
+            try { if (await ReconcileOneAsync(id, now)) done++; }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Rapprochement de l'inscription {EnrollmentId} en échec", id);
+                _context.ChangeTracker.Clear();
+            }
+        }
+        return done;
+    }
+
+    private async Task<bool> ReconcileOneAsync(int id, DateTime now)
+    {
+        var enrollment = await _context.SessionEnrollments.FirstOrDefaultAsync(e => e.Id == id);
+        if (enrollment == null) return false;
+        if (enrollment.PaymentStatus == "paid") return await CloseCancelledSeatAsync(enrollment);
+
+        var answer = enrollment.NotchpayReference is { Length: > 0 } reference
+            ? await ModulePayments.AskAsync(_notchPay, reference, _logger)
+            : new ProviderAnswer(ProviderState.Pending, new NotchPayWebhookTransaction());
+        if (await SettleAsync(enrollment, answer)) return true;
+        if (enrollment.PaymentStatus != "pending" || !ModulePayments.IsAbandoned(enrollment.EnrolledAt, now, answer.State)) return false;
+
+        if (!await SettleAsync(enrollment, new ProviderAnswer(ProviderState.Failed, answer.Transaction))) return false;
+        if (answer.State == ProviderState.Silent)
+            await ModulePayments.AlertOnceAsync(_context, _ntfy, _logger, $"silence:SESS:{enrollment.Id}:{enrollment.NotchpayReference}", "Paiement de session non vérifié chez NotchPay",
+                $"Session #{enrollment.SessionId}, élève #{enrollment.StudentId}, réf. {enrollment.NotchpayReference} : NotchPay ne répond pas depuis plus de 24 heures, la place est libérée. Vérifier à la main si le paiement a été encaissé.");
+        return true;
+    }
+
+    private async Task<bool> CloseCancelledSeatAsync(SessionEnrollment enrollment)
+    {
+        var closed = await ModulePayments.LockedAsync(_context, _wallet, enrollment.Id, async () =>
+        {
+            await _context.Entry(enrollment).ReloadAsync();
+            // Confirmée par la notification depuis la sélection : la séance n'est pas forcément annulée.
+            if (enrollment.PaymentStatus != "paid"
+                || !await _context.Sessions.AnyAsync(s => s.Id == enrollment.SessionId && s.Status == "cancelled")) return false;
+            enrollment.PaymentStatus = "refunded";
+            await _context.SaveChangesAsync();
+            return true;
+        });
+        if (!closed) return false;
+        await SyncWalletAsync(enrollment.Id);
+        await RefundManuallyAsync(enrollment, await _context.Sessions.AsNoTracking().FirstAsync(s => s.Id == enrollment.SessionId));
+        return true;
+    }
 
     /// <summary>
     /// Lot 2, Module 1 : traduit le statut de l'inscription en écritures du
@@ -328,7 +517,7 @@ public class TeachingSessionService : ITeachingSessionService
             ExternalLink = s.ExternalLink,
             Status = s.Status,
             CancellationReason = s.CancellationReason,
-            EnrolledCount = enrollments.Count,
+            EnrolledCount = enrollments.Count(e => e.PaymentStatus != "failed"),
             RevenueXaf = enrollments.Where(e => e.PaymentStatus == "paid").Sum(e => e.PriceChargedXaf ?? 0),
             TranscriptText = s.TranscriptText,
             SummaryText = s.SummaryText,

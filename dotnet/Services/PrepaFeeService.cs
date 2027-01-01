@@ -35,8 +35,6 @@ public sealed class PrepaFeeService : IPrepaFeeService
 {
     public const string ReferencePrefix = "PFEE";
     public const decimal MinimumOnlineXaf = 100m;
-    /// <summary>Un paiement en ligne sans issue au-delà de ce délai est considéré comme abandonné.</summary>
-    public static readonly TimeSpan AbandonedAfter = TimeSpan.FromHours(2);
     /// <summary>Rappel « bientôt » : la tranche arrive à échéance dans ce nombre de jours au plus.</summary>
     public const int RemindDaysBefore = 3;
 
@@ -124,36 +122,74 @@ public sealed class PrepaFeeService : IPrepaFeeService
         return payment;
     }
 
-    private static string? MapNotchPayStatus(string? status) => (status ?? string.Empty).ToLowerInvariant() switch
-    {
-        "complete" or "completed" or "success" or "successful" => PrepaFeePayment.Paid,
-        "failed" or "failure" or "canceled" or "cancelled" or "rejected" or "expired" => PrepaFeePayment.Failed,
-        _ => null,
-    };
-
     public async Task<bool> TryHandleNotchPayWebhookAsync(string eventId, string eventType, NotchPayWebhookTransaction transaction)
     {
         if (string.IsNullOrEmpty(transaction.Reference) || !transaction.Reference.StartsWith($"{ReferencePrefix}-")) return false;
         var payment = await _db.PrepaFeePayments.FirstOrDefaultAsync(p => p.NotchpayReference == transaction.Reference);
+        if (payment == null && ModulePayments.IdFromReference(transaction.Reference, ReferencePrefix) is int id)
+            payment = await _db.PrepaFeePayments.FirstOrDefaultAsync(p => p.Id == id && p.Method == PrepaFeePayment.Online);
         if (payment == null)
         {
-            _logger.LogWarning("Paiement de frais de prépa introuvable pour la référence {Ref}", transaction.Reference);
+            await ModulePayments.UnknownReferenceAsync(_db, _ntfy, _logger, transaction);
             return true;
         }
-        await ApplyAsync(payment, MapNotchPayStatus(transaction.Status));
+        await SettleAsync(payment, await ModulePayments.FromWebhookAsync(_notchPay, payment.NotchpayReference, transaction, _logger));
         return true;
     }
 
-    /// <summary>Applique l'issue d'un paiement en ligne encore en attente (sans effet sur un paiement déjà terminé).</summary>
-    private async Task ApplyAsync(PrepaFeePayment payment, string? outcome)
+    /// <summary>
+    /// Traitement unique de l'issue d'un paiement en ligne (notification ou rapprochement) : montant comparé, état
+    /// relu sous verrou, appliqué une seule fois. Un paiement échoué ou abandonné, finalement encaissé, est crédité.
+    /// Renvoie vrai si le paiement a changé.
+    /// </summary>
+    private async Task<bool> SettleAsync(PrepaFeePayment payment, ProviderAnswer answer)
     {
-        if (payment.Status != PrepaFeePayment.Pending || outcome == null) return;
-        payment.Status = outcome;
-        if (outcome == PrepaFeePayment.Paid) payment.PaidAt = DateTime.UtcNow;
-        await _db.SaveChangesAsync();
-        if (outcome != PrepaFeePayment.Paid) return;
+        if (answer.State is ProviderState.Silent or ProviderState.Pending) return false;
+        string? mismatch = null;
+        var late = false;
+        var changed = await ModulePayments.LockedAsync(_db, _wallet, payment.Id, async () =>
+        {
+            await _db.Entry(payment).ReloadAsync();
+            late = payment.Status == PrepaFeePayment.Failed;
+            if (payment.Status != PrepaFeePayment.Pending && !(late && answer.State == ProviderState.Completed)) return false;
+            mismatch = ModulePayments.Mismatch(payment.AmountXaf, answer);
+            if (mismatch != null) return false;
+            payment.Status = answer.State == ProviderState.Completed ? PrepaFeePayment.Paid : PrepaFeePayment.Failed;
+            if (payment.Status == PrepaFeePayment.Paid)
+            {
+                payment.PaidAt = DateTime.UtcNow;
+                payment.NotchpayReference ??= answer.Transaction.Reference;
+            }
+            await _db.SaveChangesAsync();
+            return true;
+        });
+        if (mismatch != null)
+            await ModulePayments.AlertOnceAsync(_db, _ntfy, _logger, $"ecart:PFEE:{payment.Id}", "Écart de montant sur un paiement de frais de prépa",
+                $"Paiement de frais #{payment.Id}, élève #{payment.StudentId}, établissement #{payment.InstitutionId}, réf. {payment.NotchpayReference} : {mismatch}. Rien n'a été crédité, vérification manuelle requise.");
+        if (!changed || payment.Status != PrepaFeePayment.Paid) return changed;
 
         await CreditAsync(payment);
+        if (late) await AlertOverpaidAsync(payment);
+        await NotifyPaidAsync(payment);
+        return true;
+    }
+
+    /// <summary>
+    /// Confirmation tardive d'un paiement que le candidat avait déjà remplacé : l'argent encaissé revient à
+    /// l'établissement, qui rembourse par le bouton habituel ; l'administrateur est prévenu.
+    /// </summary>
+    private async Task AlertOverpaidAsync(PrepaFeePayment payment)
+    {
+        var total = await _db.PrepaFeeSchedules.AsNoTracking().Where(s => s.Id == payment.ScheduleId).SelectMany(s => s.Installments).SumAsync(i => i.AmountXaf);
+        var (paid, _) = await TotalsAsync(_db, payment.ScheduleId, payment.StudentId);
+        if (paid <= total) return;
+        await ModulePayments.AlertOnceAsync(_db, _ntfy, _logger, $"depassement:PFEE:{payment.Id}", "Frais de prépa payés plus que le total dû",
+            $"Paiement de frais #{payment.Id} confirmé tardivement (réf. {payment.NotchpayReference}) : l'élève #{payment.StudentId} a payé {paid:0} XAF pour {total:0} XAF dus. " +
+            $"Montant crédité à l'établissement #{payment.InstitutionId}, qui peut rembourser le trop-perçu.");
+    }
+
+    private async Task NotifyPaidAsync(PrepaFeePayment payment)
+    {
         var group = await _db.StudyGroups.AsNoTracking().Where(g => g.Id == payment.GroupId).Select(g => new { g.Name, g.OwnerId }).FirstOrDefaultAsync();
         var amount = $"{payment.AmountXaf:0}";
         try
@@ -258,22 +294,23 @@ public sealed class PrepaFeeService : IPrepaFeeService
 
     public async Task<int> ReconcilePendingAsync(DateTime now)
     {
-        var pending = await _db.PrepaFeePayments
-            .Where(p => p.Method == PrepaFeePayment.Online && p.Status == PrepaFeePayment.Pending && p.CreatedAt < now.AddMinutes(-10))
-            .OrderBy(p => p.Id).Take(100).ToListAsync();
+        var recent = now.AddMinutes(-10);
+        var lateSince = now - ModulePayments.LateCheckWindow;
+        var ids = await _db.PrepaFeePayments.AsNoTracking()
+            .Where(p => p.Method == PrepaFeePayment.Online
+                && ((p.Status == PrepaFeePayment.Pending && p.CreatedAt < recent)
+                    || (p.Status == PrepaFeePayment.Failed && p.NotchpayReference != null && p.CreatedAt >= lateSince)))
+            .OrderByDescending(p => p.Status == PrepaFeePayment.Pending).ThenBy(p => p.Id).Take(ModulePayments.BatchSize)
+            .Select(p => p.Id).ToListAsync();
         var done = 0;
-        foreach (var p in pending)
+        foreach (var id in ids)
         {
-            string? outcome = null;
-            if (p.NotchpayReference != null)
+            try { if (await ReconcileOneAsync(id, now)) done++; }
+            catch (Exception ex)
             {
-                try { outcome = MapNotchPayStatus((await _notchPay.GetTransactionStatusAsync(p.NotchpayReference))?.Status); }
-                catch (Exception ex) { _logger.LogWarning(ex, "Statut NotchPay illisible pour les frais {PaymentId}", p.Id); }
+                _logger.LogError(ex, "Rapprochement des frais {PaymentId} en échec", id);
+                _db.ChangeTracker.Clear();
             }
-            if (outcome == null && p.CreatedAt < now - AbandonedAfter) outcome = PrepaFeePayment.Failed;
-            if (outcome == null) continue;
-            await ApplyAsync(p, outcome);
-            done++;
         }
         // Rattrapage d'un crédit manqué (erreur passagère au moment de la confirmation).
         var paid = await _db.PrepaFeePayments.AsNoTracking()
@@ -282,6 +319,23 @@ public sealed class PrepaFeeService : IPrepaFeeService
         foreach (var p in paid)
             if (await _wallet.FindByKeyAsync(RevenueKey(p.Id)) == null) await CreditAsync(p);
         return done;
+    }
+
+    private async Task<bool> ReconcileOneAsync(int id, DateTime now)
+    {
+        var p = await _db.PrepaFeePayments.FirstOrDefaultAsync(x => x.Id == id);
+        if (p == null) return false;
+        var answer = p.NotchpayReference is { Length: > 0 } reference
+            ? await ModulePayments.AskAsync(_notchPay, reference, _logger)
+            : new ProviderAnswer(ProviderState.Pending, new NotchPayWebhookTransaction());
+        if (await SettleAsync(p, answer)) return true;
+        if (p.Status != PrepaFeePayment.Pending || !ModulePayments.IsAbandoned(p.CreatedAt, now, answer.State)) return false;
+
+        if (!await SettleAsync(p, new ProviderAnswer(ProviderState.Failed, answer.Transaction))) return false;
+        if (answer.State == ProviderState.Silent)
+            await ModulePayments.AlertOnceAsync(_db, _ntfy, _logger, $"silence:PFEE:{p.Id}", "Paiement de frais de prépa non vérifié chez NotchPay",
+                $"Paiement de frais #{p.Id}, élève #{p.StudentId}, {p.AmountXaf:0} XAF, réf. {p.NotchpayReference} : NotchPay ne répond pas depuis plus de 24 heures, le paiement est classé en échec. Vérifier à la main s'il a été encaissé.");
+        return true;
     }
 
     public async Task<int> SendRemindersAsync(DateTime today)

@@ -720,10 +720,6 @@ public class PaymentService : IPaymentService
             // Audit des accès du 28/11/2026 : même contrôle de montant que le webhook.
             mismatch = await DetectAmountMismatchAsync(payment, new NotchPayWebhookTransaction
                 { Status = tx.Status, Amount = tx.Amount, Currency = tx.Currency });
-            // Paiement combiné dont l'échec a déjà rendu la part solde : le complément seul ne paie pas la commande.
-            if (mismatch == null && newStatus == "completed" && await IsBalancePartReturnedAsync(payment.OrderId)
-                && await _db.Orders.AsNoTracking().AnyAsync(o => o.Id == payment.OrderId && (o.Status.ToLower() == "pending" || o.Status.ToLower() == "failed")))
-                mismatch = "la part réglée par le solde a déjà été restituée au client, le complément seul ne couvre pas la commande";
             if (mismatch != null) return false;
             if (resume)
             {
@@ -808,6 +804,11 @@ public class PaymentService : IPaymentService
                 ? $"montant du paiement {Xaf(payment.Amount)} XAF ≠ complément attendu {expected} XAF (total {Xaf(order.TotalAmount)} XAF, part solde {balancePart} XAF)"
                 : $"montant du paiement {Xaf(payment.Amount)} XAF ≠ total de la commande {Xaf(order.TotalAmount)} XAF";
         }
+
+        // Paiement combiné dont l'échec a déjà rendu la part solde : le complément seul ne paie pas la commande.
+        // Même refus pour la notification, la consultation et le rapprochement.
+        if (order.Status.ToLowerInvariant() is "pending" or "failed" && await IsBalancePartReturnedAsync(order.Id))
+            return "la part réglée par le solde a déjà été restituée au client, le complément seul ne couvre pas la commande";
 
         return null;
     }

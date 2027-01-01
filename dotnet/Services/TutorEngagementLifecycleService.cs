@@ -38,7 +38,7 @@ public class TutorEngagementLifecycleService : BackgroundService
         while (!stoppingToken.IsCancellationRequested)
         {
             // Chaque étape dans son propre scope : l'échec de l'une n'empêche pas les autres.
-            await RunStepAsync("paiements abandonnés", s => s.CancelAbandonedPaymentsAsync(DateTime.UtcNow));
+            await RunStepAsync("paiements vérifiés ou abandonnés", s => s.CancelAbandonedPaymentsAsync(DateTime.UtcNow));
             await RunStepAsync("demandes expirées", s => s.ExpireStaleRequestsAsync(DateTime.UtcNow));
             await RunStepAsync("engagements terminés", s => s.CompleteFinishedAsync(DateTime.UtcNow));
             await RunStepAsync("rappels de renouvellement", s => s.SendRenewalRemindersAsync(DateTime.UtcNow));

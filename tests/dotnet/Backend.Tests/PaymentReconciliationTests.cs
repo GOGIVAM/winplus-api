@@ -440,6 +440,25 @@ namespace Backend.Tests
             Assert.Equal(1, _w.AdminAlerts("Écart de montant"));
         }
 
+        [Theory]
+        [InlineData("pending", "pending")]
+        [InlineData("expired", "failed")]
+        public async Task La_notification_refuse_aussi_une_commande_dont_la_part_solde_a_ete_rendue(string payment, string order)
+        {
+            var p = await _w.SeedPurchaseAsync(paymentStatus: payment, orderStatus: order);
+            await _w.EditAsync(p, (x, o) => x.Amount = 600m);
+            using (var db = _w.Db())
+            {
+                var wallet = new WalletService(db, NullLogger<WalletService>.Instance);
+                var debit = await wallet.PostAsync(new WalletEntry(p.BuyerId, WalletEntryTypes.BalancePurchase, -400m, WalletService.BalancePurchaseKey(p.OrderId), "Part solde"));
+                await wallet.ReverseAsync(debit.Id, "Restituée");
+            }
+            await _w.WebhookAsync("evt-1", p.Reference, "complete", 600m);
+            await _w.WebhookAsync("evt-2", p.Reference, "complete", 600m);
+            await _w.AssertNotOpenedAsync(p, payment, order);
+            Assert.Equal(1, _w.AdminAlerts("Écart de montant"));
+        }
+
         // ── (b) Commande échouée ou close alors que l'argent est encaissé ──
 
         [Theory]

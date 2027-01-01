@@ -8,7 +8,9 @@ set -euo pipefail
 env_name="${1:-}"; action="${2:-}"; sha="${3:-}"
 case "$env_name" in
   production)  instance=i-01277d5f6fd35331a ;;
-  integration) instance=i-06ae3811f9b343cec ;;
+  # Provisoire (31/12/2026) : l'intégration tourne sur la machine de production, cloisonnée.
+  # Sa machine à elle, arrêtée : i-06ae3811f9b343cec.
+  integration) instance=i-01277d5f6fd35331a ;;
   *) echo "::error::environnement inconnu : '$env_name'"; exit 2 ;;
 esac
 [[ "$action" =~ ^(deploy|rollback|status)$ ]] || { echo "::error::action inconnue : '$action'"; exit 2; }
